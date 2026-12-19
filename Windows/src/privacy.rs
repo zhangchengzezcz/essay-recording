@@ -1,8 +1,7 @@
 use super::*;
-use dialogs::Action;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(super) struct Privacy {
     pub preset: usize,
     pub rect: [i32; 4],
@@ -23,6 +22,10 @@ impl Default for Privacy {
         }
     }
 }
+pub(super) struct Snapshot {
+    pub data: Vec<u8>,
+    pub size: [u32; 2],
+}
 impl Privacy {
     fn region(&self) -> Option<[i32; 4]> {
         match self.preset {
@@ -39,13 +42,14 @@ impl Privacy {
                 .iter()
                 .any(|s| s.eq_ignore_ascii_case(&self.exclude)))
     }
-    pub fn snapshot(&self, target: &str, automatic: bool) -> Result<Vec<u8>, String> {
+    pub fn snapshot(&self, target: &str, automatic: bool) -> Result<Snapshot, String> {
         if self.excluded()? {
             return Err("#excluded".into());
         }
         let region = self.region();
         let mut data = null();
         let mut len = 0usize;
+        let mut size = [0u32; 2];
         let error = unsafe {
             snap(
                 cs(target).as_ptr(),
@@ -53,6 +57,7 @@ impl Privacy {
                 automatic && self.smart,
                 &mut data,
                 &mut len,
+                size.as_mut_ptr(),
             )
         };
         if !error.is_null() {
@@ -73,7 +78,7 @@ impl Privacy {
         if check? {
             return Err("#excluded".into());
         }
-        Ok(bytes)
+        Ok(Snapshot { data: bytes, size })
     }
 }
 unsafe extern "system" fn collect_visible(window: HWND, param: isize) -> i32 {
@@ -88,7 +93,7 @@ unsafe extern "system" fn collect_visible(window: HWND, param: isize) -> i32 {
 }
 // Match executable names so a relaunched or multi-process application stays excluded.
 // A failed enumeration must never silently disable an existing exclusion.
-fn visible_apps() -> Result<Vec<String>, String> {
+pub fn visible_apps() -> Result<Vec<String>, String> {
     use std::collections::{BTreeSet, HashSet};
     let mut pids = HashSet::<u32>::new();
     let mut names = BTreeSet::new();
@@ -121,150 +126,173 @@ fn visible_apps() -> Result<Vec<String>, String> {
     }
     Ok(names.into_iter().collect())
 }
-fn configure_masks(d: Ui) {
-    for id in 702..=705 {
-        dialogs::enable(d, id, d.index(701) == 4);
-    }
+
+#[derive(Default, Clone)]
+pub struct Targets {
+    pub screens: Vec<(String, String)>,
+    pub windows: Vec<(String, String)>,
+    pub screen: String,
+    pub window: String,
+    pub scope: usize,
 }
-fn update_apps(d: Ui, previous: &str) -> Vec<String> {
-    let mut names = visible_apps().unwrap_or_default();
-    if !previous.is_empty() && !names.iter().any(|s| s == previous) {
-        names.push(previous.to_owned());
+impl Targets {
+    pub fn refresh(&mut self, initial: bool) {
+        self.screens.clear();
+        self.windows.clear();
+        unsafe {
+            for i in 0..32 {
+                let id = read(monitor(i, false));
+                if id.is_empty() {
+                    break;
+                }
+                let name = read(monitor(i, true));
+                self.screens.push((
+                    id,
+                    if name.is_empty() {
+                        format!("显示器 {}", i + 1)
+                    } else {
+                        name
+                    },
+                ));
+            }
+            if initial {
+                self.screen = self
+                    .screens
+                    .first()
+                    .map(|p| p.0.clone())
+                    .unwrap_or_default()
+            }
+            for i in 0..256 {
+                let id = read(window_option(i, false));
+                if id.is_empty() {
+                    break;
+                }
+                self.windows.push((id, read(window_option(i, true))));
+            }
+        }
     }
-    names.insert(0, String::new());
-    d.msg(706, CB_RESETCONTENT, 0);
-    for name in &names {
-        d.add(706, if name.is_empty() { "无" } else { name });
+    pub fn selected(&self) -> Result<Vec<String>, String> {
+        let list = match self.scope {
+            1 => self.screens.iter().map(|p| p.0.clone()).collect(),
+            2 => self
+                .windows
+                .iter()
+                .filter(|p| p.0 == self.window)
+                .map(|p| p.0.clone())
+                .collect(),
+            _ => self
+                .screens
+                .iter()
+                .filter(|p| p.0 == self.screen)
+                .map(|p| p.0.clone())
+                .collect(),
+        };
+        if Vec::<String>::is_empty(&list) {
+            Err("录制目标不可用，请重新选择。".into())
+        } else {
+            Ok(list)
+        }
     }
-    d.msg(
-        706,
-        CB_SETCURSEL,
-        names.iter().position(|s| s == previous).unwrap_or(0),
-    );
-    names
+    pub fn label(&self) -> &str {
+        match self.scope {
+            1 => "所有屏幕",
+            2 => self
+                .windows
+                .iter()
+                .find(|p| p.0 == self.window)
+                .map_or("选择窗口", |p| &p.1),
+            _ => self
+                .screens
+                .iter()
+                .find(|p| p.0 == self.screen)
+                .map_or("选择显示器", |p| &p.1),
+        }
+    }
 }
 impl App {
-    pub(super) fn targets(&self, u: Ui) -> Result<Vec<String>, String> {
-        let Some(selected) = self
-            .displays
-            .get(u.msg(ID_DISPLAY_LIST, CB_GETCURSEL, 0) as usize)
-        else {
-            return Err("请选择显示器或窗口。".into());
-        };
-        Ok(if selected == "*" {
-            self.displays
-                .iter()
-                .take_while(|s| *s != "*")
-                .cloned()
-                .collect()
-        } else {
-            vec![selected.clone()]
-        })
+    pub fn targets(&self) -> Result<Vec<String>, String> {
+        self.targets.selected()
     }
-    pub(super) fn edit_privacy(&mut self, u: Ui) {
-        if self.running && !self.paused || self.files_only {
+    pub fn refresh_targets(&mut self) {
+        self.form.target.refresh(false);
+        self.form.apps = visible_apps().unwrap_or_default();
+        let value = &self.form.options.exclude;
+        if !value.is_empty() && !self.form.apps.contains(value) {
+            self.form.apps.push(value.clone());
+        }
+        self.form.apps.insert(0, String::new());
+        self.clear_preview()
+    }
+    pub fn clear_preview(&mut self) {
+        self.form.previews.clear();
+        self.form.preview_page = 0;
+        self.reset_images = true;
+    }
+    pub fn check_mask(&mut self) -> Result<(), String> {
+        if self.form.options.preset != 4 {
+            return Ok(());
+        }
+        let mut rect = [0; 4];
+        for (i, item) in rect.iter_mut().enumerate() {
+            *item = self
+                .field(Field::Mask(i))
+                .parse::<i32>()
+                .ok()
+                .filter(|n| (0..=100).contains(n))
+                .ok_or("请填写 0 至 100 的整数。")?;
+        }
+        let [x, y, w, h] = rect;
+        if w == 0 || h == 0 || x + w > 100 || y + h > 100 {
+            return Err("遮挡区域不能超出画面，宽度和高度必须大于零。".into());
+        }
+        self.form.options.rect = rect;
+        Ok(())
+    }
+    pub fn mask_drag(&mut self, start: (f32, f32), end: (f32, f32)) {
+        let value = |x: f32| (x.clamp(0., 1.) * 100.).round() as i32;
+        let (x, y, x2, y2) = (value(start.0), value(start.1), value(end.0), value(end.1));
+        if x == x2 || y == y2 {
             return;
         }
-        let mut options = self.privacy.clone();
-        let mut names = vec![];
-        let saved = dialogs::modal(u, ID_PRIVACY_DIALOG, |d, action| {
-            match action {
-                Action::Init => {
-                    for title in ["无遮挡", "顶部 12%", "右侧 25%", "底部 15%", "自定义区域"]
-                    {
-                        d.add(701, title);
-                    }
-                    d.msg(701, CB_SETCURSEL, options.preset);
-                    for (i, v) in options.rect.iter().enumerate() {
-                        d.set(702 + i as i32, &v.to_string());
-                    }
-                    configure_masks(d);
-                    names = update_apps(d, &options.exclude);
-                    for (id, on) in [
-                        (707, options.smart),
-                        (708, options.input),
-                        (709, options.apps),
-                    ] {
-                        d.msg(id, BM_SETCHECK, usize::from(on));
-                    }
-                }
-                Action::Command(701, 1) => configure_masks(d),
-                Action::Command(711, _) => {
-                    let prior = names.get(d.index(706)).cloned().unwrap_or_default();
-                    names = update_apps(d, &prior);
-                    let target = self
-                        .displays
-                        .get(u.msg(ID_DISPLAY_LIST, CB_GETCURSEL, 0) as usize)
-                        .cloned();
-                    self.refresh_displays(u);
-                    if let Some(i) = self
-                        .displays
-                        .iter()
-                        .position(|s| Some(s) == target.as_ref())
-                    {
-                        u.msg(ID_DISPLAY_LIST, CB_SETCURSEL, i);
-                    }
-                    d.info("已更新应用列表和主窗口的录制目标。");
-                }
-                Action::Command(id @ (IDOK | 710), _) => {
-                    options.preset = d.index(701);
-                    if options.preset == 4 {
-                        for (i, n) in options.rect.iter_mut().enumerate() {
-                            let Some(v) = d
-                                .text(702 + i as i32)
-                                .parse::<i32>()
-                                .ok()
-                                .filter(|v| (0..=100).contains(v))
-                            else {
-                                d.error("请填写 0 至 100 的整数。");
-                                return false;
-                            };
-                            *n = v;
-                        }
-                        let [x, y, w, h] = options.rect;
-                        if w == 0 || h == 0 || x + w > 100 || y + h > 100 {
-                            d.error("遮挡区域宽高必须大于零，且不能超出画面。");
-                            return false;
-                        }
-                    }
-                    options.exclude = names.get(d.index(706)).cloned().unwrap_or_default();
-                    options.smart = d.check(707);
-                    options.input = d.check(708);
-                    options.apps = d.check(709);
-                    if id == IDOK {
-                        return true;
-                    }
-                    let targets = match self.targets(u) {
-                        Ok(t) => t,
-                        Err(e) => {
-                            d.error(&e);
-                            return false;
-                        }
-                    };
-                    for target in targets {
-                        match options.snapshot(&target, false) {
-                            Ok(bytes) => unsafe {
-                                read_document(d.0, bytes.as_ptr(), bytes.len(), false, 1, 1);
-                            },
-                            Err(e) if e == "#excluded" => {
-                                d.info("排除的应用仍有可见窗口。本次没有截图。");
-                                break;
-                            }
-                            Err(e) => {
-                                d.error(&e);
-                                break;
-                            }
-                        }
-                    }
-                }
-                _ => {}
-            }
-            false
-        });
-        if saved {
-            self.cancel_capture();
-            self.privacy = options;
-            u.set(ID_EXPORT_STATUS, "录制选项已应用，预览画面不会保存。");
+        let data = [x.min(x2), y.min(y2), (x - x2).abs(), (y - y2).abs()];
+        for (i, v) in data.into_iter().enumerate() {
+            self.set(Field::Mask(i), v.to_string());
         }
+        self.form.options.rect = data;
+        self.clear_preview();
+        self.changed();
+    }
+    pub fn preview(&mut self) -> Result<(), String> {
+        if self.running || self.capture_worker.pending() {
+            return Err("请先停止录制，再预览范围。".into());
+        }
+        self.check_mask()?;
+        self.clear_preview();
+        let targets = self.form.target.selected()?;
+        for target in targets {
+            let mut data = self
+                .form
+                .options
+                .snapshot(&target, false)
+                .map_err(|e| {
+                    if e == "#excluded" {
+                        "已排除的应用仍有可见窗口，未获取画面。".into()
+                    } else {
+                        e
+                    }
+                })?
+                .data;
+            let result = std::thread::spawn(move || {
+                let result = reader::decode(&data, false, 1, false);
+                data.fill(0);
+                result
+            })
+            .join()
+            .map_err(|_| "无法读取预览。")??;
+            if let Some(raster) = result.image {
+                self.form.previews.push(raster)
+            }
+        }
+        Ok(())
     }
 }

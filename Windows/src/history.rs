@@ -1,32 +1,6 @@
 use super::*;
 use essay_history::State;
 
-#[derive(Default)]
-pub(super) struct History {
-    pub state: State,
-    pub job: Option<std::thread::JoinHandle<Result<State, String>>>,
-    pub next: Option<Instant>,
-    monitor: Option<essay_history::watch::Monitor>,
-    operation: String,
-    pub search: Option<Vec<i64>>,
-    pub indices: Vec<usize>,
-    pub versions: Vec<usize>,
-    pub focused: String,
-    pub version_id: i64,
-    pub query: String,
-    pub diff_id: i64,
-    pub session_filter: String,
-    pub resource_filter: String,
-    pub limit: usize,
-    pub show_all: bool,
-}
-
-impl History {
-    pub fn archiving(&self) -> bool {
-        self.job.is_some() && self.operation == "archive"
-    }
-}
-
 pub(super) fn label(kind: &str) -> &str {
     match kind {
         "file.added" => "新增文件",
@@ -66,95 +40,222 @@ pub(super) fn label(kind: &str) -> &str {
     }
 }
 
-pub(super) fn pick(u: Ui, mode: i32, name: &str) -> String {
-    unsafe { read(choose_file(u.0, mode, cs(name).as_ptr())) }
+type Job = JoinHandle<Result<State, String>>;
+#[derive(Default)]
+pub struct History {
+    pub state: State,
+    pub next: Option<Instant>,
+    pub diff: State,
+    pub diff_for: Option<(i64, i64)>,
+    diff_job: Option<((i64, i64), Job)>,
+    monitor: Option<essay_history::watch::Monitor>,
+    job: Option<Job>,
+    operation: &'static str,
+    argument: String,
+    pub search: Option<(String, Vec<i64>)>,
+    pub search_due: Option<Instant>,
+    pending: std::collections::VecDeque<(&'static str, String)>,
+    pub batch_count: usize,
 }
-
+impl History {
+    pub fn busy(&self) -> bool {
+        self.job.is_some() || !self.pending.is_empty()
+    }
+    pub fn archiving(&self) -> bool {
+        self.operation == "archive" && self.busy()
+    }
+    pub fn entry(&self, id: i64) -> Option<&essay_history::Entry> {
+        self.state.entries.iter().find(|e| e.id == id)
+    }
+    pub fn source(&self, id: i64) -> Option<&essay_history::Source> {
+        self.state.sources.iter().find(|s| s.id == id)
+    }
+    pub fn versions(&self, resource: &str) -> Vec<&essay_history::Entry> {
+        self.state
+            .entries
+            .iter()
+            .filter(|e| library::is_version(e) && e.resource == resource)
+            .collect()
+    }
+    pub fn preview(&self, id: i64, base: i64) -> Option<&State> {
+        (self.diff_for == Some((id, base)) && self.diff_job.is_none()).then_some(&self.diff)
+    }
+}
+fn start_diff(dir: PathBuf, (id, base): (i64, i64)) -> Job {
+    std::thread::spawn(move || {
+        let arg = if base >= 0 {
+            format!("{id}\n{base}")
+        } else {
+            id.to_string()
+        };
+        essay_history::run(&dir, "diff", &arg).map_err(|e| e.to_string())
+    })
+}
 impl App {
-    pub(super) fn import_project(&mut self, u: Ui) {
-        let file = pick(u, 0, "");
-        if file.is_empty() {
+    pub fn request_diff(&mut self, id: i64, base: i64) {
+        let key = (id, base);
+        if self.history.diff_for == Some(key) {
             return;
         }
-        let result = (|| -> Result<Project, String> {
-            fs::create_dir_all(root()).map_err(|e| e.to_string())?;
-            let reply =
-                essay_history::run(&root(), "import-windows", &file).map_err(|e| e.to_string())?;
-            let data = fs::read(root().join(reply.message).join("project.json"))
-                .map_err(|e| e.to_string())?;
-            let p: Project = serde_json::from_slice(&data).map_err(|e| e.to_string())?;
-            if p.interval >= 4 {
-                return Err("无效的截图间隔".into());
+        self.history.diff_for = Some(key);
+        self.history.diff = State::default();
+        self.scroll_to(Zone::Diff, 0.);
+        if self.history.diff_job.is_none() {
+            if let Some(p) = self.project() {
+                self.history.diff_job = Some((key, start_diff(p.dir(), key)));
             }
-            Ok(p)
-        })();
-        match result {
-            Ok(p) => {
-                let heic = p
-                    .frames
-                    .iter()
-                    .any(|f| f.file.ends_with(".heic") && f.preview.is_none());
-                self.projects.insert(0, p);
-                self.selected = 0;
-                self.list(u);
-                self.navigate(u, ID_CAPTURE);
-                u.set(
-                    ID_EXPORT_STATUS,
-                    if heic {
-                        "已保留 HEIC 原件，部分 Windows 设备无法预览。"
-                    } else {
-                        "已导入独立项目。"
-                    },
-                );
-            }
-            Err(e) => u.error(&e),
         }
     }
-    pub(super) fn load_history(&mut self, u: Ui) {
-        self.history = History::default();
-        u.set(ID_QUERY, "");
-        u.set(ID_FIND, "");
-        u.msg(ID_TIMELINE_FILTER, CB_SETCURSEL, 0);
-        u.set(ID_HISTORY_TEXT, "");
-        self.update_library(u);
-        if self
-            .projects
-            .get(self.selected)
-            .is_some_and(|p| p.dir().join("history.sqlite").exists())
-        {
-            self.submit(u, "list", String::new());
-        }
-    }
-    pub(super) fn submit(&mut self, u: Ui, op: &'static str, arg: String) {
-        let Some(p) = self.projects.get(self.selected) else {
+    pub fn submit(&mut self, op: &'static str, arg: impl Into<String>) {
+        let Some(project) = self.project() else {
             return;
         };
-        if self.history.job.is_some() {
-            u.set(ID_EXPORT_STATUS, "请等待当前操作完成。");
+        let dir = project.dir();
+        let arg = arg.into();
+        if self.history.busy() {
+            if !matches!(op, "search" | "scan" | "batch") {
+                if self.history.archiving() {
+                    self.message("请等待归档完成。");
+                    return;
+                }
+                self.history.pending.push_back((op, arg));
+            }
             return;
         }
-        let dir = p.dir();
         if op == "archive" {
-            self.cancel_capture();
-            u.set(ID_EXPORT_STATUS, "正在导出项目归档…");
+            if self.running || self.capture_worker.pending() {
+                self.fail("请先停止录制并等待截图完成。");
+                return;
+            }
+            self.message("正在导出项目归档…");
         }
-        self.history.operation = op.into();
-        if op == "diff" {
-            self.history.diff_id = arg
-                .lines()
-                .next()
-                .and_then(|n| n.parse().ok())
-                .unwrap_or_default();
-        }
-        if op == "search" {
-            self.history.query = arg.clone();
-        }
+        self.history.operation = op;
+        self.history.argument = arg.clone();
         self.history.job = Some(std::thread::spawn(move || {
             essay_history::run(&dir, if op == "batch" { "scan" } else { op }, &arg)
                 .map_err(|e| e.to_string())
         }));
+        self.changed();
     }
-    pub(super) fn history_tick(&mut self, u: Ui) {
+    pub fn add_batch(&mut self, managed: bool, paths: Vec<PathBuf>) {
+        if self.busy() {
+            self.fail("请等待当前操作完成。");
+            return;
+        }
+        let Some(p) = self.project() else { return };
+        let dir = p.dir();
+        self.history.batch_count = paths.len();
+        let op = if managed { "add-managed" } else { "reference" };
+        self.history.operation = op;
+        self.history.job = Some(std::thread::spawn(move || {
+            let mut last = None;
+            let mut errors = vec![];
+            let count = paths.len();
+            for path in paths {
+                match essay_history::run(&dir, op, &path.to_string_lossy()) {
+                    Ok(state) => last = Some(state),
+                    Err(e) => errors.push(format!(
+                        "{} · {e}",
+                        path.file_name().unwrap_or_default().to_string_lossy()
+                    )),
+                }
+            }
+            let Some(mut state) = last else {
+                return Err(errors.join("\n"));
+            };
+            state.message = format!("已添加 {} 个文件。", count - errors.len());
+            if !errors.is_empty() {
+                state.message += &format!("另有 {} 个未添加。{}", errors.len(), errors[0])
+            }
+            Ok(state)
+        }));
+        self.message(format!("正在添加 {} 个文件…", self.history.batch_count));
+    }
+    fn complete(&mut self, op: &str, state: State) {
+        if op == "search" {
+            self.history.search = Some((self.history.argument.clone(), state.hits));
+            self.update_selection();
+            return;
+        }
+        let changed = op != "scan"
+            || self.history.state.entries.len() != state.entries.len()
+            || self.history.state.more != state.more
+            || self.history.state.root != state.root;
+        if !state.message.is_empty() {
+            self.message(state.message.clone())
+        }
+        if self.history.state.root != state.root {
+            self.history.monitor = None;
+            self.library = Default::default();
+        }
+        if matches!(
+            op,
+            "link" | "reference" | "add-managed" | "connect" | "managed"
+        ) {
+            self.set(Field::Query, "");
+            self.history.search = None;
+            self.library = Default::default();
+        }
+        if matches!(op, "prune" | "remove-reference" | "clear-cache") {
+            self.history.diff_for = None;
+            self.history.diff = State::default();
+        }
+        if op == "estimate" && self.panel() == Some(Panel::Storage) {
+            if state.usage.expiring > 0 && !state.token.is_empty() {
+                self.form.token = state.token.clone();
+                self.open_panel(Panel::Confirm(Confirm::Prune));
+            } else {
+                self.message("当前策略下没有可清理的版本。")
+            }
+        }
+        let more = state.more
+            && matches!(
+                op,
+                "connect"
+                    | "managed"
+                    | "rescan"
+                    | "policy"
+                    | "file-policy"
+                    | "add-managed"
+                    | "batch"
+            );
+        if self.panel() == Some(Panel::Reader) && matches!(op, "annotation" | "collect") {
+            self.close_panel();
+        } else if op == "associate" && matches!(self.panel(), Some(Panel::Associate(_))) {
+            self.close_panel();
+        }
+        self.history.state = state;
+        if changed {
+            self.update_selection();
+            if self.page.hub() {
+                self.refresh_summary()
+            }
+        }
+        if more && self.history.pending.is_empty() {
+            self.submit("batch", self.session.clone().unwrap_or_default());
+        }
+    }
+    pub fn history_tick(&mut self) {
+        if self
+            .history
+            .diff_job
+            .as_ref()
+            .is_some_and(|(_, j)| j.is_finished())
+        {
+            let (tag, job) = self.history.diff_job.take().unwrap();
+            if Some(tag) == self.history.diff_for {
+                self.history.diff = job
+                    .join()
+                    .unwrap_or_else(|_| Err("对比中断".into()))
+                    .unwrap_or_else(|e| State {
+                        preview: e,
+                        ..Default::default()
+                    });
+            } else if let (Some(tag), Some(p)) = (self.history.diff_for, self.project()) {
+                self.history.diff_job = Some((tag, start_diff(p.dir(), tag)))
+            }
+            self.changed()
+        }
         if self.history.job.as_ref().is_some_and(|j| j.is_finished()) {
             let result = self
                 .history
@@ -162,102 +263,62 @@ impl App {
                 .take()
                 .unwrap()
                 .join()
-                .unwrap_or_else(|_| Err("历史操作中断".into()));
+                .unwrap_or_else(|_| Err("历史操作异常中断。".into()));
+            let op = self.history.operation;
             self.history.next = Some(Instant::now() + Duration::from_secs(5));
+            self.history.batch_count = 0;
             match result {
-                Ok(mut state) => {
-                    for row in &mut state.entries {
-                        if let Ok(time) = chrono::DateTime::parse_from_rfc3339(&row.time) {
-                            row.time = time
-                                .with_timezone(&Local)
-                                .format("%Y-%m-%d %H:%M:%S")
-                                .to_string();
-                        }
-                    }
-                    if !state.message.is_empty() {
-                        u.set(ID_EXPORT_STATUS, &state.message)
-                    }
-                    if self.history.operation == "search" {
-                        self.history.search = if self.history.query.is_empty() {
-                            None
-                        } else {
-                            Some(state.hits.clone())
-                        };
-                    }
-                    if self.history.operation == "managed" {
-                        let _ = std::process::Command::new("explorer.exe")
-                            .arg(&state.root)
-                            .spawn();
-                    }
-                    if self.history.operation == "diff" {
-                        if self.history.diff_id == self.history.version_id
-                            && matches!(self.view, ID_WORKSPACE | ID_RESEARCH)
-                        {
-                            unsafe {
-                                show_diff(
-                                    GetDlgItem(u.0, ID_HISTORY_TEXT),
-                                    cs(&state.preview).as_ptr(),
-                                );
-                            }
-                        }
-                    } else {
-                        let changed = self.history.operation != "scan"
-                            || self.history.state.entries.len() != state.entries.len()
-                            || self.history.state.more != state.more;
-                        if self.history.state.root != state.root {
-                            self.history.monitor = None;
-                            self.history.show_all = false;
-                        }
-                        if matches!(
-                            self.history.operation.as_str(),
-                            "link" | "reference" | "add-managed" | "connect" | "managed"
-                        ) {
-                            self.history.focused.clear();
-                            self.history.query.clear();
-                            self.history.search = None;
-                            u.set(ID_QUERY, "");
-                        }
-                        self.history.state = state;
-                        if changed {
-                            self.update_library(u);
-                            self.refresh_rows(u);
-                            self.layout(u);
-                        }
-                        if self.history.state.more
-                            && matches!(
-                                self.history.operation.as_str(),
-                                "connect"
-                                    | "managed"
-                                    | "rescan"
-                                    | "policy"
-                                    | "file-policy"
-                                    | "add-managed"
-                                    | "batch"
-                            )
-                        {
-                            self.submit(u, "batch", String::new());
-                        }
-                    }
+                Ok(state) => self.complete(op, state),
+                Err(e) => {
+                    self.notice.clear();
+                    self.fail(e)
                 }
-                Err(e) => u.set(ID_EXPORT_STATUS, &e),
+            }
+            self.changed();
+        }
+        if self.history.job.is_none() && !self.history.pending.is_empty() {
+            let (op, arg) = self.history.pending.pop_front().unwrap();
+            let rest = std::mem::take(&mut self.history.pending);
+            self.submit(op, arg);
+            self.history.pending = rest;
+        }
+        if !self.history.busy() && self.history.search_due.is_some_and(|t| t <= Instant::now()) {
+            self.history.search_due = None;
+            if self.page == Page::Research && !self.field(Field::Query).is_empty() {
+                self.submit("search", self.field(Field::Query).to_owned())
             }
         }
         if !self.running || self.paused || self.history.state.root.is_empty() {
             self.history.monitor = None;
-        } else if self.history.job.is_none() {
-            if self.history.monitor.is_none()
-                && self.history.next.is_none_or(|d| Instant::now() >= d)
-            {
+            return;
+        }
+        if !self.history.busy() {
+            let retry = self.history.next.is_none_or(|t| t <= Instant::now());
+            if self.history.monitor.is_none() && retry {
                 self.history.monitor =
-                    essay_history::watch::Monitor::start(Path::new(&self.history.state.root)).ok();
+                    essay_history::watch::Monitor::start(Path::new(&self.history.state.root)).ok()
             }
-            let due = match self.history.monitor.as_mut() {
-                Some(w) => w.due(),
-                None => self.history.next.is_none_or(|d| Instant::now() >= d),
-            };
+            let due = self.history.monitor.as_mut().map_or(retry, |w| w.due());
             if due || self.history.state.more {
-                self.submit(u, "scan", self.session.clone().unwrap_or_default());
+                self.submit("scan", self.session.clone().unwrap_or_default());
             }
         }
+    }
+}
+
+impl App {
+    pub fn index_pdf(&mut self, id: i64) -> Result<(), String> {
+        if self.history.busy() {
+            return Err("请等待当前操作完成。".into());
+        }
+        let dir = self.project().ok_or("请先打开项目。")?.dir();
+        self.history.operation = "pages";
+        self.history.job = Some(std::thread::spawn(move || {
+            let bytes = essay_history::contents(&dir, id).map_err(|e| e.to_string())?;
+            let pages = reader::extract(&bytes, id)?;
+            let json = serde_json::to_string(&pages).map_err(|e| e.to_string())?;
+            essay_history::run(&dir, "pages", &format!("{id}\n{json}")).map_err(|e| e.to_string())
+        }));
+        Ok(())
     }
 }

@@ -153,3 +153,130 @@ pub(super) fn pdf(pages: &[PathBuf], out: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 #[path = "tests/export.rs"]
 mod tests;
+
+fn deliver(
+    project: Project,
+    kind: i32,
+    options: (usize, usize, bool, usize, bool),
+    dest: PathBuf,
+) -> Result<PathBuf, String> {
+    let generated = run(project, kind, options)?;
+    if kind == ID_EXPORT_PNG {
+        let mut dir = dest.join(format!("分镜-{}", stamp()));
+        fs::create_dir(&dir).map_err(|e| e.to_string())?;
+        for entry in fs::read_dir(&generated)
+            .map_err(|e| e.to_string())?
+            .flatten()
+        {
+            if entry.file_type().is_ok_and(|t| t.is_file())
+                && entry.path().extension() == Some("png".as_ref())
+            {
+                let data = fs::read(entry.path()).map_err(|e| e.to_string())?;
+                report::save_new(&dir.join(entry.file_name()), &data).map_err(|e| e.to_string())?;
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+        let _ = fs::remove_dir(&generated);
+        dir.push("page-001.png");
+        return Ok(dir);
+    }
+    let file = generated.join(if kind == ID_EXPORT_VIDEO {
+        "essay recording.mp4"
+    } else {
+        "Storyboard.pdf"
+    });
+    let mut src = fs::File::open(&file).map_err(|e| e.to_string())?;
+    let mut out = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&dest)
+        .map_err(|e| format!("请选择新的文件名。{e}"))?;
+    if let Err(e) = std::io::copy(&mut src, &mut out).and_then(|_| out.sync_all()) {
+        drop(out);
+        let _ = fs::remove_file(&dest);
+        return Err(e.to_string());
+    }
+    drop(src);
+    let _ = fs::remove_file(file);
+    let _ = fs::remove_dir(generated);
+    Ok(dest)
+}
+impl App {
+    pub fn export_media(&mut self, hwnd: HWND, panel: Panel) -> Result<(), String> {
+        use shell::PickFile;
+        if self.export.is_some() {
+            return Ok(());
+        }
+        let p = self.project().ok_or("请先打开项目。")?;
+        if p.selected_count() == 0 {
+            return Err("请先选择截图。".into());
+        }
+        let f = &self.form;
+        let (kind, mode) = if panel == Panel::Video {
+            (ID_EXPORT_VIDEO, PickFile::Save("essay recording.mp4"))
+        } else if f.format == 0 {
+            (ID_EXPORT_PDF, PickFile::Save("Storyboard.pdf"))
+        } else {
+            (ID_EXPORT_PNG, PickFile::Folder)
+        };
+        if let Some(dest) = shell::one(hwnd, mode)? {
+            if kind != ID_EXPORT_PNG && Path::new(&dest).exists() {
+                return Err("此文件已经存在，请使用新名称。".into());
+            }
+            let options = (f.resolution, f.duration, f.marks, f.grid, f.language == 0);
+            let project = p.clone();
+            self.form.output = None;
+            self.export = Some(std::thread::spawn(move || {
+                deliver(project, kind, options, dest.into())
+            }));
+        }
+        Ok(())
+    }
+    pub fn compose(&mut self) -> Result<(), String> {
+        if self.report_job.is_some() || self.history.busy() {
+            return Err("请先等待当前操作完成。".into());
+        }
+        let mut options = self.form.report.clone();
+        options.alias = self.field(Field::Alias).trim().to_owned();
+        options.author = self.field(Field::Byline).trim().to_owned();
+        options.redactions = self.field(Field::Redactions).to_owned();
+        let project = self.project().ok_or("请先打开项目。")?.clone();
+        let history = self.history.state.clone();
+        self.report_job = Some(std::thread::spawn(move || {
+            report::render(&project, &history, &options)
+        }));
+        Ok(())
+    }
+    pub fn export_tick(&mut self) {
+        if self.export.as_ref().is_some_and(|j| j.is_finished()) {
+            match self
+                .export
+                .take()
+                .unwrap()
+                .join()
+                .unwrap_or_else(|_| Err("导出中断。".into()))
+            {
+                Ok(path) => {
+                    self.form.output = Some(path);
+                    self.message("导出完成。")
+                }
+                Err(e) => self.fail(e),
+            }
+        }
+        if self.report_job.as_ref().is_some_and(|j| j.is_finished()) {
+            match self
+                .report_job
+                .take()
+                .unwrap()
+                .join()
+                .unwrap_or_else(|_| Err("报告生成失败。".into()))
+            {
+                Ok(bytes) => {
+                    self.reader = reader::Reader::report(bytes);
+                    self.open_panel(Panel::Reader)
+                }
+                Err(e) => self.fail(e),
+            }
+        }
+    }
+}

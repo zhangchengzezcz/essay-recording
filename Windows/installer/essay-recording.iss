@@ -8,7 +8,7 @@
 #define AppName "essay recording"
 #define AppExeName "essay recording.exe"
 #define AppPublisher "essay recording"
-#define AppURL "https://github.com/essay-recording"
+#define AppURL "https://github.com/zhangchengzezcz/essay-recording"
 
 [Setup]
 AppId={{8E9A7B2C-4F1D-4C6B-9E3A-2B7D5F8A1C4E}
@@ -21,6 +21,7 @@ AppSupportURL={#AppURL}
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
+AllowNoIcons=yes
 LicenseFile=..\..\LICENSE
 OutputDir=..\dist
 OutputBaseFilename=essay-recording-{#AppVersion}-Windows-x64-Setup
@@ -35,7 +36,7 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 CloseApplications=yes
 RestartApplications=no
-VersionInfoVersion={#AppVersion}.0
+VersionInfoVersion={#AppVersion}.1
 
 [Languages]
 Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
@@ -49,7 +50,7 @@ Source: "..\dist\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\{#AppExeName}"
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\{#AppExeName}"; Check: not WizardNoIcons
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Run]

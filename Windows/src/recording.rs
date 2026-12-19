@@ -17,7 +17,7 @@ struct Request {
 struct Response {
     request: Request,
     time: String,
-    images: Vec<Result<Vec<u8>, String>>,
+    images: Vec<Result<privacy::Snapshot, String>>,
 }
 #[derive(Default)]
 pub(super) struct Worker {
@@ -28,6 +28,9 @@ pub(super) struct Worker {
 impl Worker {
     pub fn invalidate(&mut self) {
         self.generation.fetch_add(1, Ordering::SeqCst);
+    }
+    pub fn pending(&self) -> bool {
+        self.pending.is_some()
     }
     fn launch(&mut self) {
         let (sender, requests) = sync_channel::<Request>(1);
@@ -69,15 +72,15 @@ impl App {
     pub(super) fn cancel_capture(&mut self) {
         self.capture_worker.invalidate();
     }
-    pub(super) fn capture(&mut self, u: Ui, automatic: bool) {
+    pub(super) fn capture(&mut self, automatic: bool) {
         if self.files_only || self.paused {
             return;
         }
-        let targets = match self.targets(u) {
+        let targets = match self.targets() {
             Ok(targets) if !targets.is_empty() => targets,
             _ => {
-                self.pause(u, "请选择录制范围");
-                u.set(ID_EXPORT_STATUS, "请选择显示器或窗口。");
+                self.pause("请选择录制范围");
+                self.message("请选择显示器或窗口。");
                 return;
             }
         };
@@ -85,7 +88,7 @@ impl App {
         let worker = &mut self.capture_worker;
         self.next = Some(Instant::now() + Duration::from_secs(p.interval_seconds()));
         if worker.pending.is_some() {
-            u.set(ID_EXPORT_STATUS, "正在读取上一个画面。");
+            self.message("正在读取上一个画面。");
             return;
         }
         if worker.channels.is_none() {
@@ -107,10 +110,10 @@ impl App {
             worker.pending = Some(Instant::now());
         } else {
             worker.channels = None;
-            self.pause(u, "录制线程已停止，请重新选择录制目标。");
+            self.pause("录制线程已停止，请重新选择录制目标。");
         }
     }
-    pub(super) fn finish_capture(&mut self, u: Ui) {
+    pub(super) fn finish_capture(&mut self) {
         let worker = &mut self.capture_worker;
         let Some(started) = worker.pending else {
             return;
@@ -121,6 +124,7 @@ impl App {
         match receiver.try_recv() {
             Ok(result) => {
                 worker.pending = None;
+                self.redraw = true;
                 if worker.generation.load(Ordering::SeqCst) != result.request.generation
                     || self.paused
                     || self.files_only
@@ -133,51 +137,63 @@ impl App {
                     return;
                 }
                 let mut saved = false;
-                for frame in result.images {
+                for (target, frame) in result.request.targets.iter().zip(result.images) {
+                    // Store the monitor label only. A window title may contain private filenames.
+                    let label = self
+                        .targets
+                        .screens
+                        .iter()
+                        .find(|(id, _)| id == target)
+                        .map(|(_, label)| label.clone());
                     let outcome = match frame {
                         Err(message) if message == "#skip" => {
-                            self.event(u, "capture.skipped", "");
+                            self.event("capture.skipped", "");
                             continue;
                         }
                         Err(message) if message == "#excluded" => {
-                            self.event(u, "capture.excluded", "");
-                            u.set(ID_EXPORT_STATUS, "已跳过画面，排除的应用仍有可见窗口。");
+                            self.event("capture.excluded", "");
+                            self.message("已跳过画面，排除的应用仍有可见窗口。");
                             continue;
                         }
                         Err(e) => Err(e),
                         Ok(data) => self.projects[self.selected]
-                            .store_frame(&data, result.time.clone(), self.session.clone())
+                            .store_frame(
+                                &data.data,
+                                data.size,
+                                label,
+                                result.time.clone(),
+                                self.session.clone(),
+                            )
                             .map_err(|e| e.to_string()),
                     };
                     if let Err(e) = outcome {
-                        self.event(u, "capture.failed", "未保存画面");
-                        self.pause(u, "截图失败");
-                        u.set(ID_EXPORT_STATUS, &e);
+                        self.event("capture.failed", "未保存画面");
+                        self.pause("截图失败");
+                        self.message(&e);
                         break;
                     }
                     saved = true;
                 }
                 if saved {
                     self.projects[self.selected].updated_at = Some(now());
-                    self.refresh_sidebar(u);
-                    let last = self.projects[self.selected].frames.len().saturating_sub(1);
-                    self.frames(u, last);
+                    self.timeline_rows();
+                    self.changed();
                 }
             }
             Err(TryRecvError::Disconnected) => {
                 worker.pending = None;
                 worker.channels = None;
-                self.pause(u, "录制线程已停止。");
+                self.pause("录制线程已停止。");
             }
             Err(TryRecvError::Empty) => {
                 if started.elapsed() > Duration::from_secs(12) && self.running && !self.paused {
-                    self.pause(u, "目标窗口响应超时，已丢弃本次画面。");
+                    self.pause("目标窗口响应超时，已丢弃本次画面。");
                 }
             }
         }
     }
 
-    pub(super) fn poll(&mut self, u: Ui, stop: bool) {
+    pub(super) fn poll(&mut self, stop: bool) {
         let p = &mut self.projects[self.selected];
         let mut counts = [0; 4];
         if self.track_input {
@@ -200,60 +216,116 @@ impl App {
             }
         }
         if stop || p.seconds.is_multiple_of(10) && delta > 0 {
-            self.save(u);
+            self.save();
         }
     }
-    pub(super) fn pause(&mut self, u: Ui, reason: &str) {
+    pub(super) fn pause(&mut self, reason: &str) {
         if !self.running || self.paused {
             return;
         }
         self.cancel_capture();
         self.history.next = None;
-        self.poll(u, true);
+        self.poll(true);
         self.paused = true;
-        self.event(u, "session.paused", reason);
-        u.set(ID_PAUSE_RECORDING, "继续");
+        self.event("session.paused", reason);
         if !reason.is_empty() {
-            u.set(ID_EXPORT_STATUS, reason);
+            self.message(reason);
         }
-        self.status(u);
+        self.changed();
     }
-    pub(super) fn stop(&mut self, u: Ui) {
+    pub(super) fn stop(&mut self) {
         self.cancel_capture();
         if self.running && !self.paused {
-            self.poll(u, true);
+            self.poll(true);
         }
         if self.running {
-            self.event(u, "session.ended", "");
+            self.event("session.ended", "");
         }
         self.session = None;
         self.running = false;
         self.files_only = false;
         self.paused = false;
-        u.set(ID_PAUSE_RECORDING, "暂停");
-        self.refresh_sidebar(u);
-        self.refresh_rows(u);
-        self.status(u);
+        self.changed();
     }
-    pub(super) fn tick(&mut self, u: Ui) {
-        self.finish_capture(u);
-        self.history_tick(u);
-        if self.job.as_ref().is_some_and(|j| j.is_finished()) {
-            match self.job.take().unwrap().join() {
-                Ok(Ok(p)) => {
-                    u.set(ID_EXPORT_STATUS, "导出完成");
-                    let _ = std::process::Command::new("explorer.exe").arg(p).spawn();
-                }
-                Ok(Err(e)) => u.error(&e),
-                Err(_) => u.error("导出失败"),
-            }
-        }
+    pub(super) fn tick(&mut self) {
+        self.finish_capture();
+        self.history_tick();
+        self.read_tick();
+        self.export_tick();
         if self.running && !self.paused {
-            self.poll(u, false);
+            let old = self.projects[self.selected].seconds;
+            self.poll(false);
             if !self.files_only && self.next.is_some_and(|v| Instant::now() >= v) {
-                self.capture(u, true);
+                self.capture(true)
             }
-            self.update_metrics(u);
+            if self.projects[self.selected].seconds != old {
+                self.changed()
+            }
         }
+    }
+}
+
+impl App {
+    pub fn start(&mut self, files_only: bool) -> Result<(), String> {
+        if self.project().is_none_or(|p| p.archived)
+            || self.capture_worker.pending()
+            || self.history.archiving()
+        {
+            return Err("当前无法开始录制。".into());
+        }
+        let resume = self.running && self.paused;
+        if self.running && !resume {
+            return Ok(());
+        }
+        let files_only = if resume { self.files_only } else { files_only };
+        if files_only {
+            if !Path::new(&self.history.state.root).is_dir() {
+                return Err("工作空间离线，请重新关联。".into());
+            }
+        } else {
+            self.targets()?;
+        }
+        self.cancel_capture();
+        self.notice.clear();
+        self.history.next = None;
+        self.files_only = files_only;
+        self.running = true;
+        self.paused = false;
+        self.track_input = !files_only && self.privacy.input;
+        if !resume {
+            self.session = Some(stamp())
+        }
+        self.last = Some(Instant::now());
+        if self.track_input {
+            unsafe { telemetry(1, null_mut()) }
+        }
+        self.event(
+            if resume {
+                "session.resumed"
+            } else {
+                "session.started"
+            },
+            if files_only { "仅记录文件" } else { "" },
+        );
+        if !files_only {
+            self.capture(false)
+        }
+        self.history_tick();
+        Ok(())
+    }
+    pub fn interrupt(&mut self, display_change: bool) {
+        self.cancel_capture();
+        self.pause(if display_change {
+            "显示器配置已更改，请重新选择录制范围。"
+        } else {
+            "锁屏、睡眠或会话切换，已暂停录制。"
+        });
+        if display_change {
+            self.targets.refresh(false);
+            if self.panel() == Some(Panel::Options) {
+                self.refresh_targets()
+            }
+        }
+        self.changed()
     }
 }

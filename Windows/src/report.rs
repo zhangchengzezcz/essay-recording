@@ -1,25 +1,24 @@
 use super::*;
-use dialogs::Action;
 use essay_history::State;
 use navigation::display_time;
 use std::collections::HashSet;
 
-#[derive(Clone, Copy, Hash, PartialEq, Eq)]
-enum Item {
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub enum Item {
     Version(i64),
     Source(i64),
     Picture(usize),
 }
-#[derive(Default)]
-struct Options {
-    alias: String,
-    author: String,
-    sessions: bool,
-    ai: bool,
-    names: bool,
-    diffs: bool,
-    redactions: String,
-    selected: HashSet<Item>,
+#[derive(Default, Clone)]
+pub struct Options {
+    pub alias: String,
+    pub author: String,
+    pub sessions: bool,
+    pub ai: bool,
+    pub names: bool,
+    pub diffs: bool,
+    pub redactions: String,
+    pub selected: HashSet<Item>,
 }
 fn redacted(text: &str, terms: &str) -> String {
     let mut output = text.to_owned();
@@ -228,7 +227,7 @@ fn summary(project: &Project, state: &State, options: &Options) -> Result<String
     );
     Ok(redacted(&lines.join("\n"), &options.redactions))
 }
-fn render(project: &Project, state: &State, options: &Options) -> Result<Vec<u8>, String> {
+pub fn render(project: &Project, state: &State, options: &Options) -> Result<Vec<u8>, String> {
     let text = summary(project, state, options)?;
     let dir = std::env::temp_dir().join(format!("essay-report-{}-{}", std::process::id(), stamp()));
     fs::create_dir(&dir).map_err(|e| e.to_string())?;
@@ -297,7 +296,7 @@ fn render(project: &Project, state: &State, options: &Options) -> Result<Vec<u8>
     let _ = fs::remove_dir_all(dir);
     result
 }
-fn save_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub fn save_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let mut file = fs::OpenOptions::new()
         .create_new(true)
@@ -309,100 +308,6 @@ fn save_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         return Err(e);
     }
     Ok(())
-}
-impl App {
-    pub(super) fn process_report(&self, u: Ui) {
-        if self.running && !self.paused {
-            u.error("请先暂停录制，再预览过程报告。");
-            return;
-        }
-        let p = &self.projects[self.selected];
-        let s = &self.history.state;
-        let mut items = Vec::new();
-        for e in s.entries.iter().filter(|v| library::is_version(v)) {
-            items.push((
-                Item::Version(e.id),
-                format!("版本   {}   {}", display_time(&e.time), e.name),
-            ));
-        }
-        for source in &s.sources {
-            items.push((
-                Item::Source(source.id),
-                format!("资料   {}", source.formatted),
-            ));
-        }
-        for (i, f) in p.frames.iter().enumerate().filter(|(_, f)| f.included) {
-            items.push((
-                Item::Picture(i),
-                format!("画面   #{:03}    {}", i + 1, display_time(&f.time)),
-            ));
-        }
-        let done = dialogs::modal(u, ID_REPORT_DIALOG, |d, a| {
-            match a {
-                Action::Init => {
-                    d.msg(724, BM_SETCHECK, 1);
-                    dialogs::enable(d, 722, !self.author.name.is_empty());
-                    for (_, text) in &items {
-                        unsafe {
-                            SendDlgItemMessageW(
-                                d.0,
-                                729,
-                                LB_ADDSTRING,
-                                0,
-                                wide(&text.replace(['\r', '\n'], " ")).as_ptr() as isize,
-                            );
-                        }
-                    }
-                    d.set(730, "已选 0 项");
-                }
-                Action::Command(722, _) => d.set(723, &self.author.name),
-                Action::Command(729, LBN_SELCHANGE) => {
-                    d.set(730, &format!("已选 {} 项", d.msg(729, LB_GETSELCOUNT, 0)))
-                }
-                Action::Command(IDOK, _) => {
-                    let selected = items
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, _)| d.msg(729, LB_GETSEL, *i) > 0)
-                        .map(|(_, v)| v.0)
-                        .collect::<HashSet<_>>();
-                    let settings = Options {
-                        alias: d.text(721),
-                        author: d.text(723),
-                        sessions: d.check(724),
-                        ai: d.check(725),
-                        names: d.check(726),
-                        diffs: d.check(727),
-                        redactions: d.text(728),
-                        selected,
-                    };
-                    let data = match render(p, s, &settings) {
-                        Ok(bytes) => bytes,
-                        Err(e) => {
-                            d.error(&e);
-                            return false;
-                        }
-                    };
-                    let action =
-                        unsafe { read(read_document(d.0, data.as_ptr(), data.len(), true, 2, 1)) };
-                    if action == "save" {
-                        let filename = history::pick(d, 2, "创作过程报告.pdf");
-                        if !filename.is_empty() {
-                            match save_new(Path::new(&filename), &data) {
-                                Ok(()) => return true,
-                                Err(e) => d.error(&format!("无法保存，请选择新的文件名。\n{e}")),
-                            }
-                        }
-                    }
-                }
-                _ => {}
-            }
-            false
-        });
-        if done {
-            u.set(ID_EXPORT_STATUS, "报告已保存。");
-        }
-    }
 }
 #[cfg(test)]
 mod tests {

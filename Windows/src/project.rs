@@ -55,6 +55,8 @@ pub(super) struct Project {
     pub(super) events: Vec<ProjectEvent>,
     pub(super) seconds: u64,
     pub(super) counts: [i64; 4],
+    #[serde(default, rename = "appUsageTrackingAuthorized")]
+    pub(super) apps_enabled: bool,
     pub(super) apps: BTreeMap<String, u64>,
     pub(super) frames: Vec<Frame>,
     pub(super) deleted: Vec<String>,
@@ -117,6 +119,8 @@ impl Project {
     pub fn store_frame(
         &mut self,
         data: &[u8],
+        [width, height]: [u32; 2],
+        display_name: Option<String>,
         time: String,
         session: Option<String>,
     ) -> std::io::Result<()> {
@@ -151,9 +155,9 @@ impl Project {
             included: true,
             sha256: hash,
             preview: None,
-            display_name: None,
-            width: 0,
-            height: 0,
+            display_name,
+            width,
+            height,
             session,
         });
         if let Err(e) = self.save() {
@@ -215,5 +219,64 @@ impl Frame {
                 )
         };
         valid(&self.file) && self.preview.as_deref().is_none_or(valid)
+    }
+}
+
+impl Project {
+    pub fn load(dir: &Path) -> Result<Self, String> {
+        let bytes = fs::read(dir.join("project.json")).map_err(|e| e.to_string())?;
+        let project: Self = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        if project.dir() != dir
+            || Path::new(&project.id).file_name() != Some(project.id.as_ref())
+            || project.interval >= CAPTURE_INTERVALS_SECONDS.len()
+            || !project.frames.iter().all(Frame::valid_paths)
+        {
+            return Err("项目路径、截图或记录间隔无效。".into());
+        }
+        Ok(project)
+    }
+    pub fn set_interval(&mut self, s: u64) -> Result<(), String> {
+        if !(5..=3600).contains(&s) {
+            return Err("截图间隔必须为 5 至 3600 秒。".into());
+        }
+        if let Some(index) = CAPTURE_INTERVALS_SECONDS.iter().position(|v| *v == s) {
+            self.interval = index;
+            self.custom_seconds = None;
+        } else {
+            self.custom_seconds = Some(s);
+        }
+        Ok(())
+    }
+    pub fn selected_count(&self) -> usize {
+        self.frames.iter().filter(|f| f.included).count()
+    }
+    pub fn remove_excluded(&mut self) -> Result<(), String> {
+        let mut updated = self.clone();
+        updated.deleted.extend(
+            self.frames
+                .iter()
+                .filter(|f| !f.included)
+                .map(|f| f.time.clone()),
+        );
+        updated.frames.retain(|f| f.included);
+        updated.updated_at = Some(now());
+        updated.save().map_err(|e| e.to_string())?;
+        let names = |frames: &[Frame]| {
+            frames
+                .iter()
+                .flat_map(|f| std::iter::once(&f.file).chain(f.preview.iter()))
+                .cloned()
+                .collect::<std::collections::HashSet<_>>()
+        };
+        let old = names(&self.frames);
+        *self = updated;
+        for name in old.difference(&names(&self.frames)) {
+            if let Err(e) = fs::remove_file(self.dir().join(name)) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    return Err(format!("已移除记录，无法清理部分图片。{e}"));
+                }
+            }
+        }
+        Ok(())
     }
 }
