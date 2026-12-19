@@ -14,6 +14,8 @@ trap 'rm -r "$stage"' EXIT
 app="$stage/$name.app"
 ditto "$cache/Xcode/Build/Products/Release/$name.app" "$app"
 install -m 644 LICENSE "$app/Contents/Resources/LICENSE"
+# Keep debug symbols in DerivedData. Only strip the staging copy, then sign the final bundle.
+xcrun strip -S -x "$app/Contents/MacOS/$name"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 ./build/Scripts/Package.command "$stage"
