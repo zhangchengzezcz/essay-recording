@@ -90,7 +90,7 @@ private struct MaskEditor: View {
             let w = max(area.size.width, 1)
             let h = max(area.size.height, 1)
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 8).fill(.blue.opacity(0.09))
+                RoundedRectangle(cornerRadius: 8).fill(StudioSurface.group)
                 Image(systemName: "rectangle.inset.filled").foregroundStyle(.tertiary)
                     .frame(width: w, height: h)
                 Rectangle().fill(.black.opacity(0.82))

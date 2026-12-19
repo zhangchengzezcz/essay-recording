@@ -1,5 +1,6 @@
 // Keep the original private GDI+ session and encoders in one translation unit.
 #include "writing_process_native.cpp"
+#include "theme.h"
 using namespace writing_process;
 static thread_local std::string text;
 extern "C" {
@@ -65,7 +66,9 @@ static bool draw(Gdiplus::Graphics& g,const char* file,int x,int y,int w,int h){
 }
 void preview(DRAWITEMSTRUCT* item,const char* file){
   if(!GdiplusSession::EnsureStarted())return;
-  Gdiplus::Graphics g(item->hDC);g.Clear(Gdiplus::Color(234,237,239));
+  const auto paper = essay_native_colors().group;
+  Gdiplus::Graphics g(item->hDC);
+  g.Clear(Gdiplus::Color(GetRValue(paper), GetGValue(paper), GetBValue(paper)));
   if(file)draw(g,file,0,0,item->rcItem.right,item->rcItem.bottom);
 }
 bool page(const char* out,bool png,const char* title,const char* summary,const char** paths,const char** labels,int n,int cols,int rows){
@@ -145,26 +148,74 @@ extern "C" bool report_page(const char* out, const char* content) {
 }
 
 #include <richedit.h>
+namespace {
+constexpr auto diffProperty = L"EssayRecording.Diff";
+void text_style(HWND view, WPARAM scope, COLORREF color, bool removed=false) {
+  CHARFORMAT2W style{};
+  style.cbSize=sizeof(style);
+  style.dwMask=CFM_COLOR | CFM_STRIKEOUT;
+  style.dwEffects=removed ? CFE_STRIKEOUT : 0;
+  style.crTextColor=color;
+  SendMessageW(view,EM_SETCHARFORMAT,scope,reinterpret_cast<LPARAM>(&style));
+}
+}
+
+// Keep the current selection and scroll position when the system appearance changes.
+extern "C" void refresh_history_colors(HWND view) {
+  const auto colors = essay_native_colors();
+  SendMessageW(view,EM_SETBKGNDCOLOR,0,colors.group);
+  CHARRANGE selection{};
+  POINT scroll{};
+  SendMessageW(view,EM_EXGETSEL,0,reinterpret_cast<LPARAM>(&selection));
+  SendMessageW(view,EM_GETSCROLLPOS,0,reinterpret_cast<LPARAM>(&scroll));
+  text_style(view,SCF_DEFAULT,colors.text);
+  text_style(view,SCF_ALL,colors.text);
+  if(GetPropW(view,diffProperty)) {
+    // GT_DEFAULT uses one CR per paragraph, matching RichEdit selection offsets.
+    // Visual word wrapping must not split a marked paragraph during recoloring.
+    const auto length=GetWindowTextLengthW(view);
+    std::wstring source(length+1,L'\0');
+    GETTEXTEX request{static_cast<DWORD>(source.size()*sizeof(wchar_t)),GT_DEFAULT,1200,nullptr,nullptr};
+    const auto count=SendMessageW(view,EM_GETTEXTEX,reinterpret_cast<WPARAM>(&request),
+                                  reinterpret_cast<LPARAM>(source.data()));
+    source.resize(static_cast<size_t>(std::max<LRESULT>(0,count)));
+    for(size_t start=0; start<source.size();) {
+      auto end=source.find(L'\r',start);
+      if(end==std::wstring::npos)end=source.size();
+      const bool removed=source.compare(start,2,L"- ")==0;
+      if(removed || source.compare(start,2,L"+ ")==0) {
+        SendMessageW(view,EM_SETSEL,start,end);
+        text_style(view,SCF_SELECTION,removed?colors.removed:colors.added,removed);
+      }
+      start=end+1;
+    }
+  }
+  SendMessageW(view,EM_EXSETSEL,0,reinterpret_cast<LPARAM>(&selection));
+  SendMessageW(view,EM_SETSCROLLPOS,0,reinterpret_cast<LPARAM>(&scroll));
+}
+
+extern "C" void set_history_text(HWND view,const wchar_t* value) {
+  RemovePropW(view,diffProperty);
+  const auto ink = essay_native_colors().text;
+  text_style(view,SCF_DEFAULT,ink);
+  SetWindowTextW(view,value);
+  text_style(view,SCF_ALL,ink);
+}
+
 extern "C" void show_diff(HWND view,const char* value) {
   auto source=Utf8ToWide(value);
+  const auto colors=essay_native_colors();
+  SetPropW(view,diffProperty,reinterpret_cast<HANDLE>(1));
   SendMessageW(view,EM_SETREADONLY,FALSE,0);
   SendMessageW(view,EM_EXLIMITTEXT,0,250000);
   SetWindowTextW(view,L"");
-  CHARFORMAT2W style{};
-  style.cbSize=sizeof(style);
-  style.dwMask=CFM_COLOR|CFM_STRIKEOUT;
-  HIGHCONTRASTW contrast{sizeof(contrast)};
-  SystemParametersInfoW(SPI_GETHIGHCONTRAST,sizeof(contrast),&contrast,0);
   size_t start=0;
   while(start<source.size()){
     size_t end=source.find(L'\n',start);
     auto line=source.substr(start,end-start);
     const bool removed=line.rfind(L"- ",0)==0;
     const bool added=line.rfind(L"+ ",0)==0;
-    style.dwEffects=removed?CFE_STRIKEOUT:0;
-    style.crTextColor=(contrast.dwFlags&HCF_HIGHCONTRASTON)?GetSysColor(COLOR_WINDOWTEXT):
-        removed?RGB(174,38,32):added?RGB(14,111,58):GetSysColor(COLOR_WINDOWTEXT);
-    SendMessageW(view,EM_SETCHARFORMAT,SCF_SELECTION,reinterpret_cast<LPARAM>(&style));
+    text_style(view,SCF_SELECTION,removed?colors.removed:added?colors.added:colors.text,removed);
     line+=L"\r";
     SendMessageW(view,EM_REPLACESEL,FALSE,reinterpret_cast<LPARAM>(line.c_str()));
     if(end==std::wstring::npos)break;
@@ -180,7 +231,9 @@ extern "C" void draw_thumbnail(DRAWITEMSTRUCT* item,const char* file){
   if (!GdiplusSession::EnsureStarted() || item->itemID==UINT(-1)) return;
   bool selected=(item->itemState&ODS_SELECTED)!=0;
   RECT rect=item->rcItem;
-  FillRect(item->hDC,&rect,GetSysColorBrush(selected?COLOR_HIGHLIGHT:COLOR_WINDOW));
+  const auto colors = essay_native_colors();
+  SetDCBrushColor(item->hDC,selected?GetSysColor(COLOR_HIGHLIGHT):colors.canvas);
+  FillRect(item->hDC,&rect,static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
   InflateRect(&rect,-4,-4);
   TEXTMETRICW metrics{};
   GetTextMetricsW(item->hDC,&metrics);
@@ -196,6 +249,6 @@ extern "C" void draw_thumbnail(DRAWITEMSTRUCT* item,const char* file){
   SendMessageW(item->hwndItem,LB_GETTEXT,item->itemID,reinterpret_cast<LPARAM>(title.data()));
   rect.top=rect.bottom-caption;
   SetBkMode(item->hDC,TRANSPARENT);
-  SetTextColor(item->hDC,GetSysColor(selected?COLOR_HIGHLIGHTTEXT:COLOR_WINDOWTEXT));
+  SetTextColor(item->hDC,selected?GetSysColor(COLOR_HIGHLIGHTTEXT):colors.text);
   DrawTextW(item->hDC,title.data(),-1,&rect,DT_CENTER|DT_END_ELLIPSIS|DT_SINGLELINE|DT_NOPREFIX);
 }

@@ -5,7 +5,11 @@ pub(super) struct Ui(pub(super) HWND);
 impl Ui {
     pub(super) fn set(self, id: i32, s: &str) {
         unsafe {
-            SetDlgItemTextW(self.0, id, wide(s).as_ptr());
+            if matches!(id, ID_HISTORY_TEXT | 685) {
+                set_history_text(GetDlgItem(self.0, id), wide(s).as_ptr());
+            } else {
+                SetDlgItemTextW(self.0, id, wide(s).as_ptr());
+            }
         }
     }
     pub(super) fn text(self, id: i32) -> String {

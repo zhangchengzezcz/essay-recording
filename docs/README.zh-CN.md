@@ -37,7 +37,14 @@ Your work. Your process. Your proof.
 | 工作空间 | 对比已保存的版本，固定重要版本，用新文件名恢复副本。绿色加号表示新增，红色减号表示删除。文本和 DOCX 正文支持内容对比，部分格式和批注可能无法还原。PDF 等复杂文件会尽可能保留快照。 |
 | 资料 | 保存 PDF、文档、图片和网页链接，添加笔记、引用、页面批注及版本关联。可以搜索已提取的正文和保存的 OCR 文字。Mac 支持索引 PDF 文字层，Windows 可按页识别，支持的语言取决于系统语言包。 |
 
-[Mac 工作空间](images/mac-workspace.png) · [Windows 工作空间](images/windows-workspace.jpg)
+## 浅色与深色外观
+
+工作空间跟随系统切换。浅色用纯白底，深色用纯黑底，侧栏和文件详情用中性灰分区。切换外观不会改变已保存的截图、文档和导出文件。
+
+| 工作空间 | 浅色 | 深色 |
+| --- | --- | --- |
+| macOS | [白色背景](images/mac-workspace.png) | [黑色背景](images/mac-workspace-dark.png) |
+| Windows | [白色背景](images/windows-workspace.jpg) | [黑色背景](images/windows-workspace-dark.jpg) |
 
 ## 选择分享范围
 

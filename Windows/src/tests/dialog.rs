@@ -89,7 +89,29 @@ fn dialog_project_flow() {
             GetDlgItem(h, ID_HISTORY_TEXT),
             cs("- draft\n+ revision").as_ptr(),
         );
-        assert!(u.text(ID_HISTORY_TEXT).contains("revision"));
+        let view = GetDlgItem(h, ID_HISTORY_TEXT);
+        let original = u.text(ID_HISTORY_TEXT);
+        assert!(original.contains("revision"));
+        SendMessageW(view, 0x00B1, 2, 7); // EM_SETSEL
+        for mode in [theme::Mode::Dark, theme::Mode::Light] {
+            theme::apply(h, mode);
+            assert_eq!(theme::palette().mode, mode);
+            assert_eq!(u.text(ID_HISTORY_TEXT), original);
+            assert_eq!(SendMessageW(view, 0x00B0, 0, 0), 2 | (7 << 16)); // EM_GETSEL
+        }
+        SendMessageW(h, WM_SETTINGCHANGE, 0, 0);
+        let actual = theme::palette().mode;
+        theme::apply(
+            h,
+            if actual == theme::Mode::Light {
+                theme::Mode::Dark
+            } else {
+                theme::Mode::Light
+            },
+        );
+        SendMessageW(h, WM_THEMECHANGED, 0, 0);
+        assert_eq!(theme::palette().mode, actual);
+        assert_eq!(u.text(ID_HISTORY_TEXT), original);
         DestroyWindow(h);
         CoUninitialize();
         fs::remove_dir_all(dir).unwrap();
@@ -288,19 +310,43 @@ fn platform_exchange() {
         ShowWindow(h, SW_SHOWNOACTIVATE);
         let own = format!("window:{}:{}", h as usize, std::process::id());
         let options = privacy::Privacy::default();
-        for (id, name) in [
-            (ID_CAPTURE, "capture"),
-            (ID_WORKSPACE, "files"),
-            (ID_RESEARCH, "research"),
-            (ID_TIMELINE, "timeline"),
-            (ID_EXPORT, "export"),
-            (ID_HUB, "hub"),
-        ] {
-            SendMessageW(h, WM_COMMAND, id as usize, 0);
+        for (mode, suffix) in [(theme::Mode::Light, ""), (theme::Mode::Dark, "-dark")] {
+            theme::apply(h, mode);
+            for (id, name) in [
+                (ID_CAPTURE, "capture"),
+                (ID_WORKSPACE, "files"),
+                (ID_RESEARCH, "research"),
+                (ID_TIMELINE, "timeline"),
+                (ID_EXPORT, "export"),
+                (ID_HUB, "hub"),
+            ] {
+                SendMessageW(h, WM_COMMAND, id as usize, 0);
+                windows_sys::Win32::Graphics::Gdi::UpdateWindow(h);
+                let bytes = options.snapshot(&own, false).unwrap();
+                fs::write(folder.join(format!("win-{name}{suffix}.jpg")), bytes).unwrap();
+            }
+            SendMessageW(h, WM_COMMAND, ID_WORKSPACE as usize, 0);
+            show_diff(
+                GetDlgItem(h, ID_HISTORY_TEXT),
+                cs("开头\n- 旧段落\n+ 新段落\n结尾").as_ptr(),
+            );
             windows_sys::Win32::Graphics::Gdi::UpdateWindow(h);
-            let bytes = options.snapshot(&own, false).unwrap();
-            fs::write(folder.join(format!("win-{name}.jpg")), bytes).unwrap();
+            fs::write(
+                folder.join(format!("win-diff{suffix}.jpg")),
+                options.snapshot(&own, false).unwrap(),
+            )
+            .unwrap();
         }
+        // Return to system colors before opening the synthetic app's own dialogs.
+        SendMessageW(h, WM_SETTINGCHANGE, 0, 0);
+        for (id, name) in [(ID_PROFILE, "welcome"), (ID_PRIVACY, "privacy")] {
+            SetTimer(h, 73, 180, Some(inspect_dialog));
+            SendMessageW(h, WM_COMMAND, id as usize, 0);
+            KillTimer(h, 73);
+            assert!(folder.join(format!("win-{name}-dark.jpg")).is_file());
+        }
+        SendMessageW(h, WM_SETTINGCHANGE, 0, 0);
+        SendMessageW(h, WM_COMMAND, ID_HUB as usize, 0);
         let mut mask = options.clone();
         mask.preset = 4;
         mask.rect = [15, 25, 35, 45];
@@ -316,4 +362,32 @@ fn platform_exchange() {
         CoUninitialize();
     }
     fs::remove_dir_all(dir).unwrap();
+}
+
+unsafe extern "system" fn inspect_dialog(parent: HWND, _: u32, id: usize, _: u32) {
+    let window = GetLastActivePopup(parent);
+    if window == parent || window.is_null() {
+        return;
+    }
+    KillTimer(parent, id);
+    let mut process_id = 0;
+    GetWindowThreadProcessId(window, &mut process_id);
+    if process_id != std::process::id() {
+        return;
+    }
+    let name = if !GetDlgItem(window, 601).is_null() {
+        "welcome"
+    } else {
+        "privacy"
+    };
+    let target = format!("window:{}:{}", window as usize, std::process::id());
+    let folder = PathBuf::from(std::env::var_os("ESSAY_EXCHANGE").unwrap_or_default());
+    for (mode, suffix) in [(theme::Mode::Light, ""), (theme::Mode::Dark, "-dark")] {
+        theme::apply(window, mode);
+        windows_sys::Win32::Graphics::Gdi::UpdateWindow(window);
+        if let Ok(data) = privacy::Privacy::default().snapshot(&target, false) {
+            let _ = fs::write(folder.join(format!("win-{name}{suffix}.jpg")), data);
+        }
+    }
+    PostMessageW(window, WM_COMMAND, IDCANCEL as usize, 0);
 }

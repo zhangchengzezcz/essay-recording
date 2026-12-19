@@ -33,6 +33,7 @@ mod project;
 mod recording;
 mod report;
 mod surface;
+mod theme;
 mod workspace;
 use controls::Ui;
 use native::*;
@@ -70,17 +71,9 @@ thread_local! {static INTERRUPTED:std::cell::Cell<bool>=const{std::cell::Cell::n
 thread_local! {static STATE:RefCell<App>=RefCell::new(App::default());}
 unsafe extern "system" fn dialog(h: HWND, m: u32, w: usize, l: isize) -> isize {
     let u = Ui(h);
-    if matches!(m, WM_CTLCOLORSTATIC | WM_CTLCOLORLISTBOX | WM_ERASEBKGND)
-        && !appearance::high_contrast()
-    {
-        if m == WM_ERASEBKGND {
-            surface::erase(h, w as _);
-            return 1;
-        }
-        let brush = surface::colors(w as _, l as _);
-        if brush != 0 {
-            return brush;
-        }
+    let paint = theme::essay_dialog_theme(h, m, w, l);
+    if paint != 0 {
+        return paint;
     }
     STATE.with(|state| {
         let Ok(mut a) = state.try_borrow_mut() else {

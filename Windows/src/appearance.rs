@@ -1,7 +1,7 @@
 use super::*;
 use dialogs::Action;
 use windows_sys::Win32::{
-    Graphics::{Dwm::*, Gdi::*, GdiPlus as gp},
+    Graphics::{Gdi::*, GdiPlus as gp},
     UI::{
         Controls::{DRAWITEMSTRUCT, ODS_FOCUS, ODS_NOFOCUSRECT, ODS_SELECTED},
         HiDpi::GetDpiForWindow,
@@ -13,31 +13,9 @@ pub const SLOGAN: &str = "Your work. Your process. Your proof.";
 pub const SLOGAN_ZH: &str = "你的作品，你的过程，你的佐证。";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-pub(super) fn rgb(r: u32, g: u32, b: u32) -> u32 {
-    r | (g << 8) | (b << 16)
-}
-pub(super) unsafe fn high_contrast() -> bool {
-    use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
-    let mut value: HIGHCONTRASTW = std::mem::zeroed();
-    value.cbSize = std::mem::size_of_val(&value) as u32;
-    SystemParametersInfoW(
-        SPI_GETHIGHCONTRAST,
-        value.cbSize,
-        &mut value as *mut _ as _,
-        0,
-    );
-    value.dwFlags & HCF_HIGHCONTRASTON != 0
-}
+use theme::{high_contrast, palette, rgb};
+
 pub unsafe fn initialize(h: HWND) {
-    if !high_contrast() {
-        let material = DWMSBT_MAINWINDOW;
-        DwmSetWindowAttribute(
-            h,
-            DWMWA_SYSTEMBACKDROP_TYPE as _,
-            &material as *const _ as _,
-            4,
-        );
-    }
     // These fonts belong to their dialog. Release them when that dialog closes.
     for (id, size) in [
         (ID_BRAND, 17),
@@ -97,17 +75,10 @@ pub unsafe fn tab(l: isize, active: bool) {
     let high = high_contrast();
     let selected = active || item.itemState & ODS_SELECTED != 0;
     let saved = SaveDC(dc);
-    let outer = if high {
-        GetSysColor(COLOR_WINDOW)
-    } else {
-        rgb(230, 237, 248)
-    };
-    let inside = if high {
-        GetSysColor(COLOR_HIGHLIGHT)
-    } else {
-        rgb(255, 255, 255)
-    };
-    let brush = CreateSolidBrush(if high { outer } else { rgb(255, 255, 255) });
+    let p = palette();
+    let outer = if high { p.canvas } else { p.control };
+    let inside = p.tab;
+    let brush = CreateSolidBrush(p.canvas);
     FillRect(dc, &rect, brush);
     DeleteObject(brush);
     let face = CreateSolidBrush(outer);
@@ -162,9 +133,9 @@ pub unsafe fn tab(l: isize, active: bool) {
                 COLOR_WINDOWTEXT
             })
         } else if selected {
-            rgb(0, 87, 188)
+            p.accent
         } else {
-            rgb(46, 61, 83)
+            p.text
         },
     );
     DrawTextW(
@@ -286,15 +257,13 @@ pub unsafe fn draw_author(l: isize, profile: &Author, draft: bool) {
     let item = &*(l as *const DRAWITEMSTRUCT);
     let dc = item.hDC;
     let mut r = item.rcItem;
-    FillRect(
-        dc,
-        &r,
-        GetSysColorBrush(if item.CtlID == ID_PROFILE as u32 || !high_contrast() {
-            COLOR_WINDOW
-        } else {
-            COLOR_BTNFACE
-        }),
-    );
+    let bg = if high_contrast() && item.CtlID != ID_PROFILE as u32 {
+        GetSysColor(COLOR_BTNFACE)
+    } else {
+        palette().canvas
+    };
+    SetDCBrushColor(dc, bg);
+    FillRect(dc, &r, GetStockObject(DC_BRUSH));
     let w = r.right.min(r.bottom) - 4;
     let left = (r.right - w) / 2;
     let top = (r.bottom - w) / 2;
@@ -354,7 +323,14 @@ pub unsafe fn draw_author(l: isize, profile: &Author, draft: bool) {
         );
         let prev = SelectObject(dc, font);
         SetBkMode(dc, TRANSPARENT as i32);
-        SetTextColor(dc, GetSysColor(COLOR_HIGHLIGHTTEXT));
+        SetTextColor(
+            dc,
+            if high_contrast() {
+                GetSysColor(COLOR_HIGHLIGHTTEXT)
+            } else {
+                rgb(255, 255, 255)
+            },
+        );
         DrawTextW(
             dc,
             wide(if symbol.is_empty() { &initial } else { symbol }).as_ptr(),
@@ -389,7 +365,10 @@ pub fn edit(owner: Ui, profile: &mut Author, first: bool) {
                     SendMessageW(d.0, WM_SETICON, 0, icon as isize);
                     SendMessageW(d.0, DM_SETDEFID, IDOK as usize, 0);
                 }
-                d.set(602, &format!("{VERSION}   ·   本次更新"));
+                d.set(
+                    602,
+                    &format!("{VERSION}   ·   本次更新 · 跟随系统浅色与深色外观"),
+                );
                 d.set(604, &proposed.name);
                 for s in ["首字母", "铅笔", "叶子", "月亮", "星星", "光芒"] {
                     d.add(607, s);

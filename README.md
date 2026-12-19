@@ -37,7 +37,14 @@ These are development builds. The Mac app has an ad hoc signature and has not be
 | Workspace | Compare saved versions, pin important ones and restore under a new filename. Additions and deletions are marked with + and −. Text and DOCX body comparisons omit some formatting. PDFs and other complex formats retain snapshots where possible. |
 | Research | Save PDFs, documents, images and web links. Add notes, citations, page annotations and links to draft versions. Search extracted text and saved OCR. Mac can index a PDF text layer. Windows uses on-demand page OCR and installed recognition languages. |
 
-[Mac workspace](docs/images/mac-workspace.png) · [Windows workspace](docs/images/windows-workspace.jpg)
+## Light and dark appearance
+
+The workspace follows the system appearance. A white or black canvas keeps the draft in focus. Neutral gray separates navigation and file details. Changing appearance leaves saved screenshots, documents and exports unchanged.
+
+| Workspace | Light | Dark |
+| --- | --- | --- |
+| macOS | [White canvas](docs/images/mac-workspace.png) | [Black canvas](docs/images/mac-workspace-dark.png) |
+| Windows | [White canvas](docs/images/windows-workspace.jpg) | [Black canvas](docs/images/windows-workspace-dark.jpg) |
 
 ## Choose what to share
 

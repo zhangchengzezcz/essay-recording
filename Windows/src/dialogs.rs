@@ -19,21 +19,20 @@ unsafe extern "system" fn dispatch(h: HWND, m: u32, w: usize, l: isize) -> isize
         SetWindowLongPtrW(h, GWLP_USERDATA, l);
         appearance::initialize(h);
     }
-    if matches!(m, WM_ERASEBKGND | WM_CTLCOLORSTATIC | WM_DRAWITEM) && !GetDlgItem(h, 601).is_null()
+    let paint = theme::essay_dialog_theme(h, m, w, l);
+    if paint != 0 {
+        return paint;
+    }
+    if m == WM_DRAWITEM && w as i32 == ID_WELCOME_ICON {
+        surface::welcome_icon(l);
+        return 1;
+    }
+    if m == WM_DRAWITEM
+        && matches!(w as i32, IDOK | IDCANCEL | 605 | 606)
+        && !GetDlgItem(h, 601).is_null()
     {
-        if m == WM_DRAWITEM && matches!(w as i32, IDOK | IDCANCEL | 605 | 606) {
-            surface::button(l, false);
-            return 1;
-        }
-        if !appearance::high_contrast() {
-            if m == WM_ERASEBKGND {
-                surface::profile_background(h, w as _);
-                return 1;
-            }
-            if m == WM_CTLCOLORSTATIC {
-                return surface::profile_label(w as _, l as _);
-            }
-        }
+        surface::button(l, false);
+        return 1;
     }
     let state = GetWindowLongPtrW(h, GWLP_USERDATA) as *const Callback;
     if state.is_null() {

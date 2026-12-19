@@ -1,5 +1,6 @@
 #define NOMINMAX
 #include <windows.h>
+#include "theme.h"
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Data.Pdf.h>
 #include <winrt/Windows.Graphics.Imaging.h>
@@ -66,6 +67,7 @@ struct Reader {
 };
 
 INT_PTR CALLBACK reader_proc(HWND dialog,UINT message,WPARAM w,LPARAM l) {
+  if(auto paint=essay_dialog_theme(dialog,message,w,l))return paint;
   auto* r=reinterpret_cast<Reader*>(GetWindowLongPtrW(dialog,DWLP_USER));
   if (message==WM_INITDIALOG) {
     r=reinterpret_cast<Reader*>(l);
@@ -87,7 +89,8 @@ INT_PTR CALLBACK reader_proc(HWND dialog,UINT message,WPARAM w,LPARAM l) {
   else if (message==WM_DRAWITEM && w==501) {
     auto item=reinterpret_cast<DRAWITEMSTRUCT*>(l);
     RECT area=item->rcItem;
-    FillRect(item->hDC,&area,GetSysColorBrush(COLOR_WINDOW));
+    SetDCBrushColor(item->hDC,essay_native_colors().group);
+    FillRect(item->hDC,&area,static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
     if(r->pixels.empty())return TRUE;
     BITMAPINFO info{};
     info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);

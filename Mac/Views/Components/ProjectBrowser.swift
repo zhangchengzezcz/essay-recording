@@ -200,7 +200,7 @@ struct ProjectTimeline: View {
                             Button("补充或修订…") { store.draft = item.detail; store.noteID = item.id; store.prompt = "revise" }
                         }
                     }
-                }.frame(maxWidth: .infinity,alignment: .leading).padding(12).background(.quinary,in: .rect(cornerRadius: 12)).padding(.leading, 104)
+                }.frame(maxWidth: .infinity,alignment: .leading).padding(12).background(StudioSurface.group, in: .rect(cornerRadius: 12)).padding(.leading, 104)
             }
         }
     }

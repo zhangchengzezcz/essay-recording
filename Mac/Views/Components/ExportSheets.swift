@@ -105,6 +105,7 @@ struct WritingVideoExportSheet: View {
         }
         .padding(20)
         .frame(width: 480)
+        .presentationBackground(StudioSurface.canvas)
     }
 
     private func chooseAndExport() {
@@ -246,6 +247,7 @@ struct WritingStoryboardExportSheet: View {
         }
         .padding(20)
         .frame(width: 480)
+        .presentationBackground(StudioSurface.canvas)
     }
 
     private func chooseAndExport() {

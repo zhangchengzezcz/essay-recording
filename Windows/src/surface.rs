@@ -1,6 +1,6 @@
 //! Native Win32 controls keep keyboard navigation and accessible names. Only their paint changes.
 use super::*;
-use appearance::{high_contrast, rgb};
+use theme::{high_contrast, palette, rgb};
 use windows_sys::Win32::{
     Graphics::Gdi::*,
     UI::{
@@ -26,9 +26,9 @@ fn side(id: i32) -> bool {
 }
 fn paper(id: i32) -> u32 {
     if side(id) {
-        rgb(233, 241, 253)
+        palette().group
     } else {
-        rgb(255, 255, 255)
+        palette().canvas
     }
 }
 fn units(h: HWND, n: i32) -> i32 {
@@ -66,33 +66,56 @@ pub unsafe fn prepare(h: HWND) {
     for id in [ID_HISTORY_TEXT, ID_QUERY, ID_FIND, ID_FRAME_NOTE] {
         SendDlgItemMessageW(h, id, 0x00d3, 3, (inset | (inset << 16)) as isize);
     }
-    if !high_contrast() {
-        SendDlgItemMessageW(
-            h,
-            ID_HISTORY_TEXT,
-            WM_USER + 67,
-            0,
-            rgb(247, 249, 253) as isize,
-        );
-    }
 }
 pub unsafe fn erase(h: HWND, dc: HDC) {
     let mut client = std::mem::zeroed();
     GetClientRect(h, &mut client);
-    fill(dc, &client, paper(ID_HUB));
-    let mut left: RECT = std::mem::zeroed();
-    GetWindowRect(GetDlgItem(h, ID_PROJECT_HEADING), &mut left);
-    MapWindowPoints(null_mut(), h, &mut left as *mut RECT as _, 2);
-    client.left = left.left - units(h, 17);
-    client.top += units(h, 4);
-    client.right -= units(h, 6);
+    let p = palette();
+    fill(dc, &client, p.canvas);
+    let mut edge: RECT = std::mem::zeroed();
+    GetWindowRect(GetDlgItem(h, ID_PROJECT_LIST), &mut edge);
+    MapWindowPoints(null_mut(), h, &mut edge as *mut RECT as _, 2);
+    client.left = units(h, 6);
+    client.top += units(h, 5);
+    client.right = edge.right + units(h, 12);
     client.bottom -= units(h, 6);
-    rounded(dc, client, paper(0), units(h, 18));
+    rounded(dc, client, p.group, units(h, 18));
 }
-pub unsafe fn profile_background(h: HWND, dc: HDC) {
+
+// Draw the transparent ICO onto the current canvas. A static ICON control caches
+// its initial matte and can leave white corners after a change to dark mode.
+pub unsafe fn welcome_icon(l: isize) {
+    let item = &*(l as *const DRAWITEMSTRUCT);
+    let r = item.rcItem;
+    fill(item.hDC, &r, palette().canvas);
+    let size = (r.right - r.left).min(r.bottom - r.top);
+    let icon = LoadImageW(
+        GetModuleHandleW(null()),
+        1 as _,
+        IMAGE_ICON,
+        size,
+        size,
+        LR_SHARED,
+    );
+    DrawIconEx(
+        item.hDC,
+        (r.right + r.left - size) / 2,
+        (r.bottom + r.top - size) / 2,
+        icon,
+        size,
+        size,
+        0,
+        null_mut(),
+        DI_NORMAL,
+    );
+}
+pub unsafe fn dialog_background(h: HWND, dc: HDC, welcome: bool) {
     let mut window = std::mem::zeroed();
     GetClientRect(h, &mut window);
-    fill(dc, &window, rgb(255, 255, 255));
+    fill(dc, &window, palette().canvas);
+    if !welcome {
+        return;
+    }
     let mut features = RECT {
         left: 16,
         top: 53,
@@ -100,33 +123,25 @@ pub unsafe fn profile_background(h: HWND, dc: HDC) {
         bottom: 124,
     };
     MapDialogRect(h, &mut features);
-    rounded(dc, features, rgb(233, 241, 253), units(h, 17));
+    rounded(dc, features, palette().group, units(h, 17));
 }
 
-pub unsafe fn profile_label(dc: HDC, child: HWND) -> isize {
+pub unsafe fn colors(dc: HDC, child: HWND, main: bool, welcome: bool, message: u32) -> isize {
+    let p = palette();
     let id = GetDlgCtrlID(child);
-    let ink = match id {
-        780 | 782 | 784 => rgb(0, 89, 186),
-        602 | 786 | 787 => rgb(76, 96, 124),
-        _ => rgb(21, 43, 74),
-    };
-    let paper = if (780..=785).contains(&id) {
-        rgb(233, 241, 253)
-    } else {
-        rgb(255, 255, 255)
-    };
-    SetTextColor(dc, ink);
-    SetBkColor(dc, paper);
-    SetDCBrushColor(dc, paper);
-    GetStockObject(DC_BRUSH) as isize
-}
-
-pub unsafe fn colors(dc: HDC, child: HWND) -> isize {
-    let id = GetDlgCtrlID(child);
-    if id == ID_HISTORY_TEXT {
+    if matches!(id, ID_HISTORY_TEXT | 685) {
+        // RichEdit owns its text formatting, including red/green diff ranges.
         return 0;
     }
-    let color = if matches!(
+    let field = message == WM_CTLCOLOREDIT;
+    let base = if field || (welcome && (780..=785).contains(&id)) {
+        p.group
+    } else if main && message != WM_CTLCOLORDLG {
+        paper(id)
+    } else {
+        p.canvas
+    };
+    let muted = matches!(
         id,
         ID_EXPORT_STATUS
             | ID_TAGLINE_ZH
@@ -136,14 +151,14 @@ pub unsafe fn colors(dc: HDC, child: HWND) -> isize {
             | ID_LIBRARY_INFO
             | ID_EMPTY_BODY
             | ID_PROJECTS_LABEL
-    ) {
-        rgb(80, 99, 125)
-    } else {
-        rgb(22, 42, 70)
-    };
+            | 602
+            | 786
+            | 787
+    );
+    let color = if muted { p.secondary } else { p.text };
     SetTextColor(dc, color);
-    SetBkColor(dc, paper(id));
-    SetDCBrushColor(dc, paper(id));
+    SetBkColor(dc, base);
+    SetDCBrushColor(dc, base);
     GetStockObject(DC_BRUSH) as isize
 }
 unsafe fn font_of(dc: HDC, h: HWND) {
@@ -173,6 +188,7 @@ pub unsafe fn button(l: isize, active: bool) {
     let h = item.hwndItem;
     let id = item.CtlID as i32;
     let high = high_contrast();
+    let p = palette();
     let disabled = item.itemState & ODS_DISABLED != 0;
     let down = item.itemState & ODS_SELECTED != 0;
     let saved = SaveDC(dc);
@@ -199,7 +215,7 @@ pub unsafe fn button(l: isize, active: bool) {
             COLOR_BTNFACE
         })
     } else if disabled {
-        rgb(246, 248, 250)
+        p.group
     } else if primary {
         if down {
             rgb(0, 78, 167)
@@ -207,11 +223,11 @@ pub unsafe fn button(l: isize, active: bool) {
             rgb(0, 104, 219)
         }
     } else if down || active {
-        rgb(206, 226, 252)
-    } else if side(id) {
-        rgb(247, 250, 255)
+        p.selected
+    } else if side(id) && p.mode == theme::Mode::Light {
+        p.canvas
     } else {
-        rgb(238, 243, 250)
+        p.control
     };
     let color = if high {
         GetSysColor(if disabled {
@@ -222,15 +238,15 @@ pub unsafe fn button(l: isize, active: bool) {
             COLOR_BTNTEXT
         })
     } else if disabled {
-        rgb(119, 131, 151)
+        p.disabled
     } else if primary {
         rgb(255, 255, 255)
     } else if matches!(id, ID_STOP_RECORDING | ID_DELETE_FRAME) {
-        rgb(182, 44, 45)
+        p.removed
     } else if active || id == ID_EXPORT {
-        rgb(0, 89, 194)
+        p.accent
     } else {
-        rgb(29, 51, 83)
+        p.text
     };
     fill(dc, &r, background);
     let pad = units(h, 1);
@@ -298,6 +314,7 @@ pub unsafe fn list_row(l: isize) {
     let id = item.CtlID as i32;
     let selected = item.itemState & ODS_SELECTED != 0;
     let high = high_contrast();
+    let p = palette();
     let n = SendMessageW(h, LB_GETTEXTLEN, item.itemID as usize, 0);
     if !(0..=262144).contains(&n) {
         return;
@@ -318,13 +335,7 @@ pub unsafe fn list_row(l: isize) {
     } else {
         paper(id)
     };
-    let focus = if high {
-        GetSysColor(COLOR_HIGHLIGHT)
-    } else if side(id) {
-        rgb(204, 225, 252)
-    } else {
-        rgb(226, 239, 255)
-    };
+    let focus = p.selected;
     let ink = if high {
         GetSysColor(if selected {
             COLOR_HIGHLIGHTTEXT
@@ -332,11 +343,11 @@ pub unsafe fn list_row(l: isize) {
             COLOR_WINDOWTEXT
         })
     } else if selected {
-        rgb(0, 78, 171)
+        p.accent
     } else {
-        rgb(20, 43, 72)
+        p.text
     };
-    let muted = if high { ink } else { rgb(77, 98, 128) };
+    let muted = if high { ink } else { p.secondary };
     fill(dc, &r, background);
     InflateRect(&mut r, -units(h, 1), -units(h, 2));
     if selected {
@@ -358,11 +369,11 @@ pub unsafe fn list_row(l: isize) {
         let color = if high {
             ink
         } else if note.contains("移除") || note.contains("删除") {
-            rgb(185, 53, 53)
+            p.removed
         } else if note.contains("版本") || note.contains("新增") {
-            rgb(27, 137, 82)
+            p.added
         } else {
-            rgb(39, 115, 214)
+            p.accent
         };
         rounded(dc, mark, color, units(h, 3));
         content.left += units(h, 16);

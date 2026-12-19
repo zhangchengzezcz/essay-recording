@@ -76,7 +76,7 @@ struct SourceInspector: View {
                     }.padding(.vertical, 4)
                 }
             }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        }.background(.quinary.opacity(0.4))
+        }.background(StudioSurface.group, ignoresSafeAreaEdges: [])
     }
     private func hint(_ value: String) -> some View { Text(value).font(.callout).foregroundStyle(.secondary) }
 }
@@ -103,7 +103,8 @@ struct CitationEditor: View {
                 Button("保存") { store.submit("citation", info, id: item.id); close() }
                     .modifier(PrimaryRecordingButton()).keyboardShortcut(.defaultAction)
             }
-        }.padding(24).frame(width: 450).onAppear { info = store.source(item)?.citation ?? CitationInfo() }
+        }.padding(24).frame(width: 450)
+        .presentationBackground(StudioSurface.canvas).onAppear { info = store.source(item)?.citation ?? CitationInfo() }
     }
 }
 
@@ -128,6 +129,7 @@ struct AssociateSource: View {
             }.overlay { if versions.isEmpty { ContentUnavailableView("没有可关联的版本", systemImage: "doc.on.doc") } }
             HStack { Spacer(); Button("取消") { close() }.keyboardShortcut(.cancelAction) }
         }.padding(22).frame(width: 490, height: 420)
+        .presentationBackground(StudioSurface.canvas)
     }
 }
 
@@ -180,5 +182,6 @@ private struct TextPrompt: View {
                 }.disabled(store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).modifier(PrimaryRecordingButton())
             }
         }.padding(22).frame(width: 460)
+        .presentationBackground(StudioSurface.canvas)
     }
 }

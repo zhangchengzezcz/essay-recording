@@ -8,7 +8,7 @@ nonisolated enum Product {
     static let name = "essay recording"
     static let english = "Your work. Your process. Your proof."
     static let chinese = "你的作品，你的过程，你的佐证。"
-    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.0" }
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.1" }
 
     // Decode only the selected photo, downsample it and discard metadata before saving.
     static func profileImage(_ data: Data) throws -> Data {
@@ -32,32 +32,6 @@ nonisolated enum Product {
         CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
         guard CGImageDestinationFinalize(dest) else { throw CocoaError(.fileWriteUnknown) }
         return result as Data
-    }
-}
-
-struct StudioBackdrop: View {
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceTransparency) private var solid
-    var body: some View {
-        let paper = scheme == .dark
-            ? Color(.sRGB, red: 0.09, green: 0.14, blue: 0.21)
-            : Color(.sRGB, red: 233/255, green: 241/255, blue: 253/255)
-        (solid ? Color(nsColor: .windowBackgroundColor) : paper).ignoresSafeArea()
-    }
-}
-
-struct FloatingSurface: ViewModifier {
-    var radius: CGFloat
-    @Environment(\.accessibilityReduceTransparency) private var solid
-    @ViewBuilder func body(content: Content) -> some View {
-        if solid {
-            content.background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: radius))
-        } else if #available(macOS 26, *) {
-            content.glassEffect(.regular, in: .rect(cornerRadius: radius))
-        } else {
-            content.background(.regularMaterial, in: .rect(cornerRadius: radius))
-                .overlay(RoundedRectangle(cornerRadius: radius).stroke(.quaternary, lineWidth: 0.6).allowsHitTesting(false))
-        }
     }
 }
 
@@ -130,7 +104,7 @@ struct WelcomeView: View {
 
     var body: some View {
         ZStack {
-            StudioBackdrop()
+            Rectangle().fill(StudioSurface.canvas).ignoresSafeArea()
             VStack(spacing: 20) {
                 HStack(spacing: 14) {
                     Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72)
@@ -142,11 +116,11 @@ struct WelcomeView: View {
                     Text(Product.version).font(.body.monospacedDigit()).foregroundStyle(.secondary)
                 }
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("本次更新").font(.headline)
+                    Text("本次更新 · 跟随系统浅色与深色外观").font(.headline)
                     feature("doc.on.doc", "文件版本", "关联写作文件夹，对比任意两版，恢复为新副本。")
                     feature("clock.arrow.circlepath", "创作时间线", "把截图、保存记录和参考资料放在同一条时间线上。")
                     feature("text.page", "分享过程", "选择公开内容，先预览再导出 PDF。")
-                }.padding(20).frame(maxWidth: .infinity, alignment: .leading).modifier(FloatingSurface(radius: 22))
+                }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(StudioSurface.group, in: .rect(cornerRadius: 22))
                 HStack(spacing: 18) {
                     AuthorBadge(image: selectedImage, symbol: selectedSymbol, diameter: 68)
                     VStack(alignment: .leading, spacing: 9) {

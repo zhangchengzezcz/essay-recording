@@ -236,13 +236,14 @@ struct ReportComposer: View {
                                     Toggle(frame.capturedAt.formatted(date: .numeric, time: .standard), isOn: member(frame.id, in: $options.screenshots))
                                 }
                             }
-                        }.listStyle(.inset)
+                        }.listStyle(.inset).scrollContentBackground(.hidden)
                         Text("默认隐藏正文、截图、应用名称、私人备注和绝对路径。").font(.caption).foregroundStyle(.secondary)
                     }
                 }.disabled(working)
             }
             if !error.isEmpty { Text(error).foregroundStyle(.red) }
         }.padding(20).frame(width: 802, height: 548)
+        .presentationBackground(StudioSurface.canvas)
     }
 
     private func member<T: Hashable>(_ id: T, in set: Binding<Set<T>>) -> Binding<Bool> {

@@ -13,6 +13,8 @@ extern "C" {
         mode: i32,
         page: u32,
     ) -> Str;
+    pub(super) fn set_history_text(view: HWND, value: *const u16);
+    pub(super) fn refresh_history_colors(view: HWND);
     pub(super) fn show_diff(view: HWND, value: Str);
     pub(super) fn report_page(out: Str, content: Str) -> bool;
     pub(super) fn monitor(i: i32, name: bool) -> Str;

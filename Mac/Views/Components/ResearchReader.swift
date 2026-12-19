@@ -115,6 +115,7 @@ struct ResearchReader: View {
                 }
             }
         }.padding(20).frame(width: 788, height: 572)
+        .presentationBackground(StudioSurface.canvas)
     }
 
     private func find() {

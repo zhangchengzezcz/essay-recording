@@ -190,7 +190,7 @@ struct WorkspaceView: View {
                     }
                 }
             }
-        }.padding(17).background(.quinary.opacity(0.42))
+        }.padding(17).background(StudioSurface.group, ignoresSafeAreaEdges: [])
     }
 
     private func versionRow(_ item: HistoryItem, number: Int?) -> some View {

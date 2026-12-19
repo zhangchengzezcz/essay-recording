@@ -68,7 +68,7 @@ struct VersionInspector: View {
                         }.textSelection(.enabled)
                     }
                 }
-            }.padding(12).background(.background, in: .rect(cornerRadius: 14))
+            }.padding(12).background(StudioSurface.group, in: .rect(cornerRadius: 14))
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     if current.name.lowercased().hasSuffix(".docx") { Text("仅比较正文和表格，忽略已删除修订、页眉、批注和样式。") }
@@ -81,6 +81,7 @@ struct VersionInspector: View {
             }
             if !store.message.isEmpty { Text(store.message).font(.caption).foregroundStyle(.secondary) }
         }.padding(22).frame(width: 738, height: 528)
+        .presentationBackground(StudioSurface.canvas)
             .task(id: key) {
                 guard let folder = store.folder else { return }
                 waiting = true
@@ -179,6 +180,7 @@ struct WorkspaceSettings: View {
                     .disabled(!(0...1_048_576).contains(settings.quota))
             }
         }.padding(24).frame(width: 488)
+        .presentationBackground(StudioSurface.canvas)
     }
 }
 
@@ -209,7 +211,7 @@ struct ProjectStorage: View {
                 metric("去重压缩后的对象", stats.stored)
                 Text("\(stats.versions) 个版本 · \(stats.objects) 个独立对象 · \(stats.deltas) 个增量")
                     .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-            }.padding(16).background(.background, in: .rect(cornerRadius: 14))
+            }.padding(16).background(StudioSurface.group, in: .rect(cornerRadius: 14))
             HStack {
                 Button("校验完整性") { store.send("verify") }
                 Button("清除缓存 · \(fileSize(stats.cache))") { store.send("clear-cache") }
@@ -233,6 +235,7 @@ struct ProjectStorage: View {
             }.disabled(store.busy || store.recording)
             Text(store.message.isEmpty ? "容量上限可在工作空间的记录设置中调整。" : store.message).font(.callout).foregroundStyle(.secondary)
         }.frame(width: 460).padding(24)
+        .presentationBackground(StudioSurface.canvas)
             .task { await store.perform("storage", "") }
             .alert("清理历史版本？", isPresented: $confirm) {
                 Button("取消", role: .cancel) {}

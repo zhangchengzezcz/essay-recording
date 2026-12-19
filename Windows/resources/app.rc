@@ -110,9 +110,9 @@ STYLE DS_SETFONT | DS_CENTER | WS_CAPTION | WS_SYSMENU
 CAPTION "欢迎使用 essay recording"
 FONT 9, "Microsoft YaHei UI"
 BEGIN
-ICON 1,-1,16,15,32,32
+CONTROL "",ID_WELCOME_ICON,"STATIC",SS_OWNERDRAW,16,10,35,36
 LTEXT "essay recording",601,59,13,271,19
-LTEXT "1.2.0   ·   本次更新",602,59,34,240,13
+LTEXT "1.2.1   ·   本次更新 · 跟随系统浅色与深色外观",602,59,34,240,13
 LTEXT "文件版本",780,26,62,58,14
 LTEXT "对比任意两版，恢复为副本，原件保持不变。",781,92,62,237,14
 LTEXT "创作时间线",782,26,83,58,14

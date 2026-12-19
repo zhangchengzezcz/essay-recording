@@ -52,7 +52,7 @@ struct MacWritingProcessView: View {
     var body: some View {
         HStack(spacing: 0) {
             projectsSidebar.frame(width: 232)
-                .modifier(FloatingSurface(radius: 23))
+                .modifier(ProjectSidebarSurface())
                 .padding(.leading, 11).padding(.vertical, 11)
                 .padding(.trailing, 10)
             Group {
@@ -68,7 +68,6 @@ struct MacWritingProcessView: View {
                     detailWorkspace
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(nsColor: .textBackgroundColor).opacity(0.93), in: .rect(cornerRadius: 23))
                 .clipShape(.rect(cornerRadius: 23))
                 .padding(.trailing, 11).padding(.vertical, 11)
         }
@@ -79,7 +78,7 @@ struct MacWritingProcessView: View {
                     .padding(24).background(.regularMaterial, in: .rect(cornerRadius: 18))
             }
         }
-        .background(StudioBackdrop())
+        .background(StudioSurface.canvas)
         .modifier(HistoryPanels(store: history, timeline: goToEvent))
         .onChange(of: history.selectedReference?.id) { if history.selectedReference != nil { section = 3 } }
         .onChange(of: controller.recordingState, initial: true) {
@@ -296,7 +295,7 @@ struct MacWritingProcessView: View {
                 .fontWeight(hub == archived ? .semibold : .regular)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12).padding(.vertical, 9)
-                .background(hub == archived ? Color.accentColor.opacity(0.14) : .clear, in: .rect(cornerRadius: 11))
+                .background(hub == archived ? Color.primary.opacity(0.11) : .clear, in: .rect(cornerRadius: 11))
                 .contentShape(.rect)
         }.buttonStyle(.plain).padding(.horizontal, 9)
             .disabled(history.busy && !controller.recordingState.isActive)
@@ -399,7 +398,6 @@ struct MacWritingProcessView: View {
                         .frame(maxWidth: .infinity).padding(.top, 2)
                 }
                 .padding(.horizontal, 22).padding(.top, 19).padding(.bottom, 13)
-                .background(Color(nsColor: .textBackgroundColor))
                 Divider()
                 if !history.message.isEmpty {
                     HStack {

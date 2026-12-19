@@ -37,6 +37,7 @@ struct NewWritingProjectSheet: View {
         }
         .padding(20)
         .frame(width: 460)
+        .presentationBackground(StudioSurface.canvas)
     }
 }
 
@@ -68,6 +69,7 @@ struct RenameWritingProjectSheet: View {
         }
         .padding(20)
         .frame(width: 380)
+        .presentationBackground(StudioSurface.canvas)
         .onAppear { title = project.title }
     }
 }

@@ -72,7 +72,7 @@ struct WritingFrameCard: View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topLeading) {
                 Rectangle()
-                    .fill(Color.black.opacity(0.08))
+                    .fill(.quinary)
                     .aspectRatio(16.0 / 10.0, contentMode: .fit)
                     .overlay {
                         if let thumbnail {
@@ -156,7 +156,7 @@ struct WritingFrameCard: View {
         .padding(10)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
+                .fill(StudioSurface.group)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -266,6 +266,7 @@ struct WritingFrameLightboxSheet: View {
         }
         .padding(18)
         .frame(minWidth: 820, minHeight: 580)
+        .presentationBackground(StudioSurface.canvas)
         .alert(
             WritingProcessController.localized("Delete Screenshot?", "确认删除截图？"),
             isPresented: $isConfirmingDelete

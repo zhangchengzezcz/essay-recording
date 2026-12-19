@@ -5,6 +5,17 @@ import SwiftUI
     @MainActor static func main() {
         let application = NSApplication.shared
         application.setActivationPolicy(.prohibited)
+        for scheme in [ColorScheme.light, .dark] {
+            var environment = EnvironmentValues()
+            environment.colorScheme = scheme
+            let base = StudioSurface.canvas.resolve(in: environment).resolve(in: environment)
+            let panel = StudioSurface.group.resolve(in: environment).resolve(in: environment)
+            let target: Float = scheme == .light ? 1 : 0
+            precondition(base.red == target && base.green == target && base.blue == target && base.opacity == 1)
+            precondition(panel.red == panel.green && panel.green == panel.blue && panel.opacity == 1)
+            precondition(abs(panel.red - target) > 0.03)
+        }
+        print("Opaque white and black canvases with neutral secondary panels passed")
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let recorder = WritingProcessController(storage: WritingProcessStorage(rootDirectory: directory))

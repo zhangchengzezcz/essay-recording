@@ -37,11 +37,17 @@ Use an empty folder accessible from both machines, or transfer only the files li
    cargo test --locked --release platform_exchange -- --ignored --nocapture
    ```
 
-   This test opens its own sample window. It imports the archive, checks the custom interval, shared frames and session, exports a storyboard, saves an additional disclosure, and exports `from-windows.zip`. It captures only that test window for the UI, mask and similar-frame checks.
+   This test opens its own sample window. It imports the archive, checks the custom interval, shared frames and session, exports a storyboard, saves an additional disclosure, and exports `from-windows.zip`. It captures only the sample window and its own profile and privacy dialogs. It renders light and dark variants without changing system settings. Check the paired images in the exchange folder, including the red and green text in the version comparison.
 
 3. Place `from-windows.zip` beside the original Mac fixture. In the same Mac shell, run `build/.cache/Tests/RecordingExportTests` again. Look for `Windows return archive verified on Mac`. It checks the original HEIC digest, file version and session link, Windows disclosure and absence of a live folder binding.
 
 Use a fresh folder for each round trip. Existing output files are protected against accidental replacement.
+
+## Appearance checks
+
+- The Mac navigation test checks opaque white and black content backgrounds, neutral panels and the native navigation control. With a project open, switch the system appearance and check all four sections, including the inspector, without restarting.
+- Windows tests check the contrast of foreground text on the supported light and dark surfaces. They switch the test dialog between appearances and check that changing the theme preserves the text and its selection. The interactive test also checks the two dialogs in each appearance.
+- Check high contrast separately on each system. On Mac, check Reduce Transparency with and without Increase Contrast. Verify that the source image and PDF page colors are unchanged.
 
 ## Manual checks before distribution
 
