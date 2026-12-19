@@ -1,0 +1,9 @@
+在 Icon Composer 打开 Mac/Resources/EssayRecording.icon。三张纸各占一组，展开「印刷与录制」可分别移动标题、正文、录制外圈、红点和彩蛋。Layers 指向当前图标的 SVG 源文件。
+
+换彩蛋时先保存并关闭 Icon Composer 的文档。编辑 Caption.txt 的单行文字并保存，再双击「更新彩蛋.command」。这会只更新彩蛋的字形轮廓和 PNG 预览，保留原始标题。短句效果最好。
+
+浅色和深色外观下的图标背景均使用纯色 sRGB #0088FF，正文采用同一蓝色，Essay 标题使用深蓝色 #092E80。系统渲染会在边缘加入高光。layout.mjs 是初始排版脚本，重新运行会重置手动排版。
+
+在项目根目录运行 build/Build.command 重新生成开发版 DMG。
+
+末尾的蓝色手写笔画里藏有 10 像素高的彩蛋（1024 像素画布）。标题使用第一版 Snell Roundhand Black 的原始 SVG，彩蛋使用 New York Small Semibold Italic。

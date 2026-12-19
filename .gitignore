@@ -1,3 +1,9 @@
-windows/target/
 .DS_Store
-dist/
+xcuserdata/
+*.xcuserstate
+/build/Output/
+/build/Archive/
+/build/.cache/
+/Windows/dist/
+/Windows/target/
+/Shared/target/

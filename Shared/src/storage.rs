@@ -1,0 +1,147 @@
+use super::*;
+
+#[derive(Default, Serialize, Deserialize, Debug, Clone)]
+pub struct Usage {
+    pub objects: i64,
+    pub logical: i64,
+    pub files: i64,
+    pub versions: i64,
+    pub sources: i64,
+    pub indexed: i64,
+    pub stored: i64,
+    pub cache: i64,
+    pub database: i64,
+    pub screenshots: i64,
+    pub managed: i64,
+    pub exports: i64,
+    pub recent: String,
+    pub last_check: String,
+    pub deltas: i64,
+    pub reclaimable: i64,
+    pub expiring: i64,
+    pub pending: i64,
+}
+
+fn disk_stats(dir: &Path, usage: &mut Usage) {
+    for file in walkdir::WalkDir::new(dir)
+        .follow_links(false)
+        .into_iter()
+        .flatten()
+    {
+        if !file.file_type().is_file() {
+            continue;
+        }
+        let Ok(meta) = file.metadata() else { continue };
+        let Ok(path) = file.path().strip_prefix(dir) else {
+            continue;
+        };
+        let size = meta.len() as i64;
+        if path.starts_with("Managed") {
+            usage.managed += size;
+        } else if path.starts_with("frames")
+            || path.starts_with("originals")
+            || (path.components().count() == 1
+                && matches!(
+                    path.extension().and_then(|s| s.to_str()),
+                    Some("jpg" | "heic" | "png")
+                ))
+        {
+            usage.screenshots += size;
+        } else if file
+            .file_name()
+            .to_string_lossy()
+            .starts_with("history.sqlite")
+        {
+            usage.database += size;
+        } else if path != Path::new("project.json") {
+            usage.exports += size;
+        }
+    }
+}
+
+pub fn stats(db: &Connection, dir: &Path, full: bool) -> Result<Usage> {
+    let mut s = Usage::default();
+    (s.files, s.indexed, s.pending) = db.query_row(
+        "SELECT count(*),coalesce(sum(bytes),0),coalesce(sum(pending),0) FROM files",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    (s.objects, s.stored, s.deltas) = db.query_row(
+        "SELECT count(*),coalesce(sum(length(data)),0),coalesce(sum(depth>0),0) FROM objects",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    s.recent = db.query_row(
+        "SELECT coalesce((SELECT time FROM events ORDER BY id DESC LIMIT 1),'')",
+        [],
+        |r| r.get(0),
+    )?;
+    s.last_check = schema::get(db, "verified")?;
+    (s.versions,s.sources,s.logical)=db.query_row("SELECT coalesce(sum(e.kind IN ('file.added','version.saved') AND e.hash<>''),0),coalesce(sum(e.kind IN ('reference.added','reference.link')),0),coalesce(sum(o.bytes),0) FROM events e LEFT JOIN objects o ON o.hash=e.hash WHERE e.kind IN ('file.added','version.saved','reference.added','reference.link')",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
+    if full {
+        disk_stats(dir, &mut s);
+        s.cache=db.query_row("SELECT coalesce((SELECT sum(length(cast(content AS BLOB))) FROM search),0)+coalesce((SELECT sum(length(content)) FROM diff_cache),0)",[],|r|r.get(0))?;
+    }
+    Ok(s)
+}
+pub fn verify(db: &Connection) -> Result<String> {
+    let events = schema::validate(db)?;
+    let mut stmt = db.prepare("SELECT hash FROM objects")?;
+    let mut n = 0;
+    for key in stmt.query_map([], |r| r.get::<_, String>(0))? {
+        objects::read(db, &key?)?;
+        n += 1;
+    }
+    schema::set(db, "verified", &Utc::now().to_rfc3339())?;
+    Ok(format!("已校验 {n} 个版本对象及 {events} 条历史事件"))
+}
+
+// A deletion always needs a fresh preview token. Archive and restore transactions
+// hold the same database lock. The dependency graph is recalculated before removal.
+pub fn retention(db: &Connection, arg: &str, commit: bool) -> Result<(i64, i64, String)> {
+    let (raw, token) = arg.split_once('\n').unwrap_or((arg, ""));
+    let keep = raw.parse::<i64>()?;
+    ensure!((1..=10000).contains(&keep), "至少保留一个版本");
+    let head = schema::get(db, "head")?;
+    db.execute_batch("CREATE TEMP TABLE retire(id INTEGER PRIMARY KEY);CREATE TEMP TABLE live(hash TEXT PRIMARY KEY);")?;
+    db.execute("INSERT INTO retire SELECT id FROM (
+        SELECT id,row_number() OVER (PARTITION BY resource ORDER BY id DESC) AS rank FROM events
+        WHERE resource!='' AND hash!='' AND kind IN ('version.saved','file.added')
+        ) WHERE rank>? AND id NOT IN (SELECT id FROM pins) AND id NOT IN (SELECT related FROM events WHERE related>0 AND kind='reference.added')
+        AND id NOT IN (SELECT e.related FROM events e WHERE e.kind='reference.associated'
+             AND NOT EXISTS (SELECT 1 FROM events d WHERE d.resource=e.resource AND d.related=e.related
+                AND d.kind='reference.detached' AND d.id>e.id))",[keep])?;
+    db.execute_batch("INSERT OR IGNORE INTO live SELECT hash FROM files WHERE hash!='';
+        INSERT OR IGNORE INTO live SELECT hash FROM events WHERE hash!='' AND id NOT IN (SELECT id FROM retire)
+            AND (kind NOT IN ('file.moved','file.renamed','file.deleted','version.restoredCopy') OR id IN (SELECT id FROM pins));
+        INSERT OR IGNORE INTO live WITH RECURSIVE ancestors(hash) AS (SELECT hash FROM live UNION SELECT base FROM objects JOIN ancestors USING(hash) WHERE base!='') SELECT hash FROM ancestors;")?;
+    let amount: i64 = db.query_row("SELECT count(*) FROM retire", [], |r| r.get(0))?;
+    let reclaim:i64=db.query_row("SELECT coalesce(sum(length(data)),0) FROM objects WHERE hash NOT IN (SELECT hash FROM live)",[],|r|r.get(0))?;
+    let ids: String = db.query_row(
+        "SELECT coalesce(group_concat(id,','),'') FROM (SELECT id FROM retire ORDER BY id)",
+        [],
+        |r| r.get(0),
+    )?;
+    let proof = objects::hash(format!("{head}|{keep}|{ids}|{reclaim}").as_bytes());
+    if commit {
+        ensure!(proof == token, "记录已变化，请重新预览清理范围");
+        verify(db)?;
+        db.execute_batch("UPDATE events SET kind='version.expired',detail='已按保留策略移除快照',hash='',parent='' WHERE id IN (SELECT id FROM retire);
+          UPDATE events SET hash='' WHERE hash!='' AND hash NOT IN (SELECT hash FROM live);
+          UPDATE events SET parent='' WHERE parent!='' AND parent NOT IN (SELECT hash FROM events WHERE hash!='');
+          DELETE FROM objects WHERE hash NOT IN (SELECT hash FROM live);
+          DELETE FROM diff_cache;
+          DELETE FROM search;")?;
+        schema::reseal(db)?;
+        event(
+            db,
+            "storage.cleaned",
+            "",
+            "",
+            "",
+            &format!("移除 {amount} 个旧版本，每个文件保留最近 {keep} 版及固定版本"),
+        )?;
+        verify(db)?;
+    }
+    Ok((amount, reclaim, proof))
+}

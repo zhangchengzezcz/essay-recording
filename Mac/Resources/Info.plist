@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>essay recording</string>
+<key>CFBundleDisplayName</key><string>essay recording</string>
+<key>CFBundleExecutable</key><string>essay recording</string>
+<key>CFBundleIdentifier</key><string>com.zhangchengze.essayrecording</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIconFile</key><string>EssayRecording</string>
+<key>CFBundleIconName</key><string>EssayRecording</string>
+<key>CFBundleShortVersionString</key><string>1.2.0</string>
+<key>CFBundleVersion</key><string>3</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
+<key>NSScreenCaptureUsageDescription</key><string>Save periodic screenshots of your selected screen or window during writing sessions.</string>
+<key>NSPhotoLibraryUsageDescription</key><string>Choose a profile picture for this device. Only the selected image is used.</string>
+</dict></plist>
