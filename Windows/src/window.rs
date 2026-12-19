@@ -599,13 +599,13 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
         }
         _ => {}
     }
-    WINDOW.with(|cell| {
+    // Default title-bar handling can synchronously dispatch WM_CLOSE.
+    // Call it after releasing the mutable borrow of the window state.
+    let handled = WINDOW.with(|cell| {
         let Ok(mut guard) = cell.try_borrow_mut() else {
-            return if msg == WM_CLOSE { 0 } else { default() };
+            return if msg == WM_CLOSE { Some(0) } else { None };
         };
-        let Some(win) = guard.as_mut() else {
-            return default();
-        };
+        let win = guard.as_mut()?;
         let interrupted = INTERRUPT.with(|i| i.replace(0));
         if interrupted > 0 {
             win.app.interrupt(interrupted == 2);
@@ -686,7 +686,7 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
                     None => IDC_ARROW,
                 };
                 SetCursor(LoadCursorW(null_mut(), icon));
-                return 1;
+                return Some(1);
             }
             WM_TIMER => {
                 win.read_edit();
@@ -722,17 +722,18 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
                 if win.app.busy() {
                     win.app.fail("正在处理项目，请等当前操作完成后再关闭。");
                     win.invalidate();
-                    return 0;
+                    return Some(0);
                 }
                 win.app.stop();
                 win.edit = None;
                 let _ = fs::remove_file(appearance::draft());
                 DestroyWindow(hwnd);
             }
-            _ => return default(),
+            _ => return None,
         }
-        0
-    })
+        Some(0)
+    });
+    handled.unwrap_or_else(default)
 }
 unsafe fn open() -> Result<(), String> {
     let class = wide(CLASS);

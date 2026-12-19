@@ -1,5 +1,5 @@
 1 VERSIONINFO
- FILEVERSION 1,3,0,1
+ FILEVERSION 1,3,0,2
  PRODUCTVERSION 1,3,0,0
  FILEOS VOS_NT_WINDOWS32
  FILETYPE VFT_APP
@@ -11,7 +11,7 @@ BEGIN
    VALUE "FileDescription","essay recording\0"
    VALUE "ProductName","essay recording\0"
    VALUE "OriginalFilename","essay recording.exe\0"
-   VALUE "FileVersion","1.3.0.1\0"
+   VALUE "FileVersion","1.3.0.2\0"
    VALUE "ProductVersion","1.3.0\0"
   END
  END
