@@ -10,4 +10,21 @@ cargo --config "%flags%" build --release --locked || exit /b 1
 if not exist "dist" mkdir "dist"
 if not defined CARGO_TARGET_DIR set "CARGO_TARGET_DIR=target"
 copy /Y "%CARGO_TARGET_DIR%\release\essay_recording.exe" "dist\essay recording.exe" || exit /b 1
+
+rem Read package version from Cargo.toml for the installer filename.
+for /f "tokens=3 delims== " %%V in ('findstr /r /c:"^version *=" Cargo.toml') do set "APP_VER=%%~V"
+if not defined APP_VER set "APP_VER=1.3.0"
+
+rem Build Inno Setup installer when ISCC.exe is available.
+set "ISCC="
+where iscc.exe >nul 2>nul && set "ISCC=iscc.exe"
+if not defined ISCC if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
+if not defined ISCC if exist "%ProgramFiles%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
+if not defined ISCC if exist "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
+if defined ISCC (
+    "%ISCC%" "/DAppVersion=%APP_VER%" "installer\essay-recording.iss" || exit /b 1
+    echo Ready: dist\essay-recording-%APP_VER%-Windows-x64-Setup.exe
+) else (
+    echo Note: Inno Setup 6 ^(ISCC.exe^) not found. Skipping Setup.exe; portable exe is in dist\essay recording.exe
+)
 popd

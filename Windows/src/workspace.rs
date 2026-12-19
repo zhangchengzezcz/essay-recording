@@ -296,6 +296,7 @@ impl App {
                 id,
                 &[
                     "打开项目文件夹",
+                    "管理存储空间…",
                     "重命名…",
                     if p.archived {
                         "取消归档"
@@ -307,9 +308,10 @@ impl App {
             );
             let target = match selected {
                 1 => ID_OPEN_FOLDER,
-                2 => ID_RENAME_PROJECT,
-                3 => ID_ARCHIVE,
-                4 => ID_DELETE_PROJECT,
+                2 => ID_STORAGE,
+                3 => ID_RENAME_PROJECT,
+                4 => ID_ARCHIVE,
+                5 => ID_DELETE_PROJECT,
                 _ => return,
             };
             self.command(u, target, BN_CLICKED);

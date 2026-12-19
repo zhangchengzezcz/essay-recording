@@ -554,9 +554,36 @@ impl App {
             );
             match menu {
                 1 => {
-                    let file = pick(u, 0, "");
-                    if !file.is_empty() {
-                        self.submit(u, "add-managed", file);
+                    let choice = dialogs::menu(
+                        u,
+                        ID_HISTORY_MORE,
+                        &["选择文件夹…", "选择单个文件…"],
+                    );
+                    let mode = if choice == 1 {
+                        1
+                    } else if choice == 2 {
+                        0
+                    } else {
+                        return;
+                    };
+                    let picked = pick(u, mode, "");
+                    if picked.is_empty() {
+                        return;
+                    }
+                    if mode == 1 {
+                        if let Ok(entries) = fs::read_dir(&picked) {
+                            if let Some(first) = entries
+                                .flatten()
+                                .map(|e| e.path())
+                                .find(|p| p.is_file())
+                            {
+                                self.submit(u, "add-managed", first.to_string_lossy().into_owned());
+                            } else {
+                                u.set(ID_EXPORT_STATUS, "所选文件夹中没有可复制的本地文件。");
+                            }
+                        }
+                    } else {
+                        self.submit(u, "add-managed", picked);
                     }
                 }
                 2 => open_folder(&state.root),
@@ -683,9 +710,42 @@ impl App {
             }
             ID_REFRESH => self.submit(u, "rescan", self.session.clone().unwrap_or_default()),
             ID_REFERENCE => {
-                let file = pick(u, 0, "");
-                if !file.is_empty() {
-                    self.submit(u, "reference", file);
+                let choice = dialogs::menu(
+                    u,
+                    ID_REFERENCE,
+                    &["选择资料文件夹…", "选择单个资料文件…"],
+                );
+                let mode = if choice == 1 {
+                    1
+                } else if choice == 2 {
+                    0
+                } else {
+                    return;
+                };
+                let picked = pick(u, mode, "");
+                if picked.is_empty() {
+                    return;
+                }
+                if mode == 1 {
+                    if let Ok(entries) = fs::read_dir(&picked) {
+                        let allowed = ["pdf", "txt", "md", "markdown", "rtf", "docx", "png", "jpg", "jpeg", "heic", "webp", "tiff", "bmp"];
+                        if let Some(first) = entries
+                            .flatten()
+                            .map(|e| e.path())
+                            .find(|p| {
+                                p.is_file()
+                                    && p.extension()
+                                        .and_then(|s| s.to_str())
+                                        .is_some_and(|ext| allowed.contains(&ext.to_ascii_lowercase().as_str()))
+                            })
+                        {
+                            self.submit(u, "reference", first.to_string_lossy().into_owned());
+                        } else {
+                            u.set(ID_EXPORT_STATUS, "所选文件夹中没有可添加的资料文件。");
+                        }
+                    }
+                } else {
+                    self.submit(u, "reference", picked);
                 }
             }
             ID_LINK => {

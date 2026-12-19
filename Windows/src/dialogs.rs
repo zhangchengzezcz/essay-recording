@@ -28,7 +28,7 @@ unsafe extern "system" fn dispatch(h: HWND, m: u32, w: usize, l: isize) -> isize
         return 1;
     }
     if m == WM_DRAWITEM
-        && matches!(w as i32, IDOK | IDCANCEL | 605 | 606)
+        && matches!(w as i32, IDOK | IDCANCEL | ID_WIZARD_BACK | 605 | 606)
         && !GetDlgItem(h, 601).is_null()
     {
         surface::button(l, false);

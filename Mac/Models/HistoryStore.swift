@@ -48,15 +48,82 @@ final class HistoryStore {
     }
     func pickManaged() {
         let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = true
         panel.prompt = "复制到工作空间"
-        guard panel.runModal() == .OK, let file = panel.url else { return }
-        let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        panel.message = "可选择文件夹或多个文件。原件保持不变，已有文件不会被覆盖。"
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        let files = expandSelectedFiles(panel.urls)
+        guard !files.isEmpty else {
+            message = "所选位置没有可复制的本地文件。"
+            return
+        }
+        let bytes = files.reduce(Int64(0)) { sum, url in
+            sum + Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
         let confirm = NSAlert()
-        confirm.messageText = "复制「\(file.lastPathComponent)」？"
-        confirm.informativeText = "托管副本约 \(fileSize(Int64(bytes)))。原文件保持不变，已有文件不会被覆盖。"
+        confirm.messageText = files.count == 1 ? "复制「\(files[0].lastPathComponent)」？" : "复制 \(files.count) 个文件到托管工作空间？"
+        confirm.informativeText = "托管副本约 \(fileSize(bytes))。原文件保持不变，已有文件不会被覆盖。"
         confirm.addButton(withTitle: "复制")
         confirm.addButton(withTitle: "取消")
-        if confirm.runModal() == .alertFirstButtonReturn { send("add-managed", file.path) }
+        if confirm.runModal() == .alertFirstButtonReturn {
+            Task {
+                for url in files {
+                    await perform("add-managed", url.path)
+                }
+            }
+        }
+    }
+
+    func chooseResearch() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = "添加资料"
+        panel.message = "可选择资料文件夹或多个文档、图片。"
+        panel.allowedContentTypes = [.pdf, .plainText, .image, .rtf] + ["docx", "md"].compactMap { UTType(filenameExtension: $0) }
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        let allowedExtensions: Set<String> = ["pdf", "txt", "md", "markdown", "rtf", "docx", "png", "jpg", "jpeg", "heic", "webp", "tiff", "bmp"]
+        let files = expandSelectedFiles(panel.urls).filter { url in
+            allowedExtensions.contains(url.pathExtension.lowercased())
+        }
+        guard !files.isEmpty else {
+            message = "所选位置没有可添加的资料文件。"
+            return
+        }
+        Task {
+            for url in files {
+                await perform("reference", url.path)
+            }
+        }
+    }
+
+    private func expandSelectedFiles(_ urls: [URL]) -> [URL] {
+        let manager = FileManager.default
+        var results = [URL]()
+        for url in urls {
+            guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                  values.isSymbolicLink != true else { continue }
+            if values.isDirectory == true {
+                guard let enumerator = manager.enumerator(
+                    at: url,
+                    includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isHiddenKey],
+                    options: [.skipsHiddenFiles, .skipsPackageDescendants]
+                ) else { continue }
+                for case let child as URL in enumerator {
+                    guard results.count < 200 else { break }
+                    if let info = try? child.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                       info.isSymbolicLink != true, info.isRegularFile == true {
+                        results.append(child)
+                    }
+                }
+            } else {
+                results.append(url)
+            }
+        }
+        return results
     }
     func index(_ item: HistoryItem) {
         guard let folder, !busy else { return }

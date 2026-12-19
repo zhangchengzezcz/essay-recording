@@ -54,7 +54,6 @@ struct App {
     archived: bool,
     sidebar: Vec<usize>,
     hub_cache: BTreeMap<String, navigation::HubSummary>,
-    wheel: f32,
     view: i32,
     history: history::History,
     rows: Vec<navigation::Target>,
@@ -109,8 +108,16 @@ unsafe extern "system" fn dialog(h: HWND, m: u32, w: usize, l: isize) -> isize {
                 SendMessageW(h, WM_SETICON, 1, icon as isize);
             }
             m if m == WM_APP + 1 => appearance::edit(u, &mut a.author, true),
-            WM_DRAWITEM if appearance::TABS.contains(&(w as i32)) => {
-                appearance::tab(l, a.view == w as i32)
+            WM_DRAWITEM
+                if appearance::TABS.contains(&(w as i32))
+                    || matches!(w as i32, ID_HUB | ID_ARCHIVES) =>
+            {
+                let active = match w as i32 {
+                    ID_HUB => a.view == ID_HUB && !a.archived,
+                    ID_ARCHIVES => a.view == ID_HUB && a.archived,
+                    id => a.view == id,
+                };
+                appearance::sidebar_item(l, active);
             }
             WM_DRAWITEM if w == ID_PROFILE as usize => appearance::draw_author(l, &a.author, false),
             WM_DPICHANGED => {
@@ -119,6 +126,7 @@ unsafe extern "system" fn dialog(h: HWND, m: u32, w: usize, l: isize) -> isize {
                 return 0;
             }
             m if m == WM_APP + 2 => {
+                appearance::refresh_fonts(h);
                 resize_layout(h);
                 surface::prepare(h);
             }
@@ -150,42 +158,7 @@ unsafe extern "system" fn dialog(h: HWND, m: u32, w: usize, l: isize) -> isize {
                 surface::list_row(l)
             }
             WM_DRAWITEM => {
-                let id = w as i32;
-                surface::button(
-                    l,
-                    if a.view == ID_HUB {
-                        if a.archived {
-                            id == ID_ARCHIVES
-                        } else {
-                            id == ID_HUB
-                        }
-                    } else {
-                        a.view == id
-                    },
-                );
-            }
-            WM_MOUSEHWHEEL => {
-                let delta = ((w >> 16) as i16) as f32;
-                let point = POINT {
-                    x: l as i16 as i32,
-                    y: (l >> 16) as i16 as i32,
-                };
-                let hovered = GetDlgCtrlID(WindowFromPoint(point));
-                if !appearance::TABS.contains(&hovered) {
-                    return 0;
-                }
-                if let Some(i) = appearance::TABS.iter().position(|id| *id == a.view) {
-                    a.wheel += delta;
-                    if a.wheel.abs() >= 120. {
-                        let next = if a.wheel < 0. {
-                            i.saturating_sub(1)
-                        } else {
-                            (i + 1).min(3)
-                        };
-                        a.wheel = 0.;
-                        a.navigate(u, appearance::TABS[next]);
-                    }
-                }
+                surface::button(l, false);
             }
             WM_DISPLAYCHANGE => {
                 a.cancel_capture();

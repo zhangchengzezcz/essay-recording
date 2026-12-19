@@ -22,4 +22,5 @@ with DSStore.open(store, "r") as db:
     assert b"/Users/" not in Path(store).read_bytes()
     for name, position in positions.items():
         assert (volume / name).exists() and tuple(db[name]["Iloc"]) == position
-    print("Verified Finder background", alias.target.posix_path, "and all three positions")
+    assert (volume / ".VolumeIcon.icns").exists(), f"missing .VolumeIcon.icns in {list(p.name for p in volume.iterdir())}"
+    print("Verified Finder background", alias.target.posix_path, ", volume icon, and all three positions")

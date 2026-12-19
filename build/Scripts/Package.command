@@ -45,6 +45,15 @@ mount_image() {
     [[ "$volume" == /Volumes/* ]] || exit 1
 }
 xcrun swift "$art/Background.swift" "$stage/installation.png"
+icon_src="$root/build/IconTools/Previews/EssayRecording-1024.png"
+iconset="$stage/VolumeIcon.iconset"
+mkdir -p "$iconset"
+for size in 16 32 128 256 512; do
+    sips -z "$size" "$size" "$icon_src" --out "$iconset/icon_${size}x${size}.png" >/dev/null
+    double=$((size * 2))
+    sips -z "$double" "$double" "$icon_src" --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$iconset" -o "$stage/VolumeIcon.icns"
 hdiutil create -quiet -size 64m -volname "$name $version" -fs HFS+ "$stage/editable.dmg"
 mount_image "$stage/editable.dmg" -readwrite
 ditto "$app" "$volume/$name.app"
@@ -59,12 +68,20 @@ for attempt in {1..30}; do
     sleep 0.2
 done
 [[ -s "$volume/.DS_Store" ]]
+# Write .VolumeIcon.icns after Finder closes; Finder removes it during layout updates on macOS 27.
+cp "$stage/VolumeIcon.icns" "$volume/.VolumeIcon.icns"
+SetFile -c icnC "$volume/.VolumeIcon.icns"
+SetFile -a V "$volume/.VolumeIcon.icns"
+SetFile -a C "$volume"
 
 detach
 hdiutil convert -quiet "$stage/editable.dmg" -format UDZO -imagekey zlib-level=9 -o "$stage/package.dmg"
 hdiutil verify -quiet "$stage/package.dmg"
+xcrun swift "$art/DmgIcon.swift" "$stage/package.dmg" "$icon_src"
 mount_image "$stage/package.dmg" -readonly
 "$tools/bin/python" "$art/Layout.py" "$volume"
+[[ -s "$volume/.VolumeIcon.icns" ]]
+cmp "$stage/VolumeIcon.icns" "$volume/.VolumeIcon.icns"
 [[ "$(readlink "$volume/Applications")" == /Applications ]]
 cmp "$art/Guide.txt" "$volume/安装说明.txt"
 cmp "$stage/installation.png" "$volume/.background/installation.png"

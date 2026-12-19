@@ -273,6 +273,19 @@ struct MacWritingProcessView: View {
                 }.listStyle(.sidebar).scrollContentBackground(.hidden)
                     .disabled(controller.recordingState.isActive || history.busy)
             }
+            if controller.activeProject != nil && hub == nil {
+                Divider().padding(.horizontal, 14).padding(.top, 6)
+                Text(t("Current Project", "当前项目"))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 19)
+                    .padding(.top, 4)
+                ProjectSidebarSections(
+                    selection: $section,
+                    versionCount: history.snapshot.usage.versions,
+                    sourceCount: history.snapshot.sources.count
+                )
+            }
             if let project = controller.recordingProject {
                 Button {
                     controller.activeProjectID = project.id
@@ -376,40 +389,39 @@ struct MacWritingProcessView: View {
                             controller.setAppUsageConsent(projectID: project.id, authorized: !project.appUsageTrackingAuthorized)
                         }.disabled(controller.recordingState.isActive)
                     } label: { Image(systemName: "ellipsis.circle") }.fixedSize().disabled(history.busy)
-                    Menu {
-                        Button(t("Storyboard · PDF / PNG", "分镜 · PDF / PNG")) {
-                            controller.flushActiveSessionMetrics()
-                            isShowingStoryboardExport = true
-                        }.disabled(project.selectedFrames.isEmpty)
-                        Button(t("Video · MP4", "视频 · MP4")) { isShowingVideoExport = true }
-                            .disabled(project.selectedFrames.isEmpty)
-                        Divider()
-                        Button("创作过程报告 · PDF…") {
-                            controller.flushActiveSessionMetrics()
-                            history.reportProject = controller.activeProject ?? project
-                        }
-                        Button("完整项目归档 · ZIP…") { history.archiveConfirmation = true }
-                            .disabled(history.busy || controller.recordingState.isActive || controller.isCapturingFrame)
-                    } label: { Label(t("Export", "导出"), systemImage: "square.and.arrow.up") }.fixedSize()
                         ProfileButton().padding(.leading, 4)
                     }
                     recordingControlHeader(for: project)
-                    ProjectNavigation(selection: $section)
-                        .frame(maxWidth: .infinity).padding(.top, 2)
                 }
-                .padding(.horizontal, 22).padding(.top, 19).padding(.bottom, 13)
+                .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 13)
                 Divider()
                 if !history.message.isEmpty {
                     HStack {
                         Text(history.message).font(.caption)
                         Spacer()
                         Button("关闭") { history.message = "" }.buttonStyle(.borderless)
-                    }.padding(10)
+                    }.padding(.horizontal, 18).padding(.vertical, 8)
                 }
                 if section == 0 && !project.frames.isEmpty { selectionActionBar(for: project) }
-                if section == 1 {
+                if section == 4 {
+                    ProjectExportView(
+                        project: project,
+                        store: history,
+                        isRecording: controller.recordingState.isActive,
+                        isCapturing: controller.isCapturingFrame,
+                        exportStoryboard: {
+                            controller.flushActiveSessionMetrics()
+                            isShowingStoryboardExport = true
+                        },
+                        exportVideo: { isShowingVideoExport = true },
+                        exportReport: {
+                            controller.flushActiveSessionMetrics()
+                            history.reportProject = controller.activeProject ?? project
+                        }
+                    )
+                } else if section == 1 {
                     ProjectTimeline(project: project, storage: controller.storage, store: history) { previewFrameID = $0 }
-                } else if section >= 2 {
+                } else if section == 2 || section == 3 {
                     WorkspaceView(store: history, research: section == 3, startFiles: {
                         Task { await controller.startRecording(projectID: project.id, onlyFiles: true) }
                     }, timeline: goToEvent).id(section)

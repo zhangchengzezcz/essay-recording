@@ -52,14 +52,13 @@ extern "C" void resize_layout(HWND window){
     switch(control.id){
       case ID_EMPTY_TITLE:case ID_EMPTY_BODY:case ID_GET_STARTED:x+=dx/2;y+=dy/2;break;
       case ID_PROJECT_LIST:h+=dy;break;
-      case ID_TAGLINE:case ID_TAGLINE_ZH:case ID_PROJECT_ACTIONS:case ID_STORAGE:case ID_ARCHIVES:y+=dy;break;
+      case ID_SECTIONS_LABEL:case ID_CAPTURE:case ID_TIMELINE:case ID_WORKSPACE:case ID_RESEARCH:case ID_EXPORT:case ID_ARCHIVES:y+=dy;break;
       case ID_ACTIVITY:case ID_OVERVIEW:w+=dx;h+=dy;break;
       case ID_HISTORY_TEXT:x+=dx/2;w+=dx-dx/2;h+=dy;break;
       case ID_VERSIONS:x+=dx/2;w+=dx-dx/2;break;
       case ID_LIBRARY:w+=dx/2;h+=dy;break;
-      case ID_CAPTURE:case ID_TIMELINE:case ID_WORKSPACE:case ID_RESEARCH:x+=dx/2;break;
       case ID_QUERY:case ID_SEARCH:case ID_CITATION:case ID_FILE_RECORD:case ID_FILTER_SCOPE:case ID_TIMELINE_FILTER:
-      case ID_PROFILE:case ID_CAPTURE_NOW:case ID_RECORDING_STATUS:x+=dx;break;
+      case ID_PROFILE:case ID_PROJECT_ACTIONS:case ID_CAPTURE_NOW:case ID_RECORDING_STATUS:x+=dx;break;
       case ID_DISPLAY_LIST:w+=dx;break;
       case ID_CAPTURE_INTERVAL:case ID_CUSTOM:x+=dx;break;
       case ID_FRAME_LIST:w+=dx/2;h+=dy;break;
@@ -67,9 +66,9 @@ extern "C" void resize_layout(HWND window){
       case ID_FIND:case ID_LIBRARY_INFO:case ID_INPUT_SUMMARY:case ID_PROJECT_HEADING:w+=dx;break;
       case ID_FRAME_NOTE:case ID_EXPORT_STATUS:y+=dy;w+=dx;break;
       case ID_SAVE_NOTE:case ID_DELETE_FRAME:case ID_DECLARATION:x+=dx;y+=dy;break;
-      case ID_EXPORT:x+=dx;break;
       case ID_TOGGLE_FRAME:case ID_SELECT_ALL_FRAMES:case ID_INVERT:case ID_NONE:
       case ID_DETAIL:case ID_COPY:case ID_RESOURCES:case ID_HISTORY_MORE:y+=dy;break;
+      case ID_EXPORT_VIDEO:case ID_EXPORT_PDF:case ID_EXPORT_PNG:x+=dx;break;
       default:break;
     }
     SetWindowPos(control.handle,nullptr,x,y,w,h,SWP_NOACTIVATE|SWP_NOZORDER);
@@ -77,11 +76,11 @@ extern "C" void resize_layout(HWND window){
 }
 extern "C" void set_hub_layout(HWND window, bool hub, bool recording) {
   int next = 0;
-  if (hub) {
+  if (hub && !recording) {
     int search = 0, action = 0;
     for (const auto& control : controls) {
       if (control.id == ID_FIND) search = control.initial.top;
-      if (control.id == (recording ? ID_CAPTURE : ID_START_RECORDING)) action = control.initial.top;
+      if (control.id == ID_START_RECORDING) action = control.initial.top;
     }
     next = std::max(0, search - action);
   }

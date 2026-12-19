@@ -4,6 +4,43 @@
 using namespace writing_process;
 static thread_local std::string text;
 extern "C" {
+void draw_rounded_aa(HDC dc, int x, int y, int w, int h, int radius, COLORREF color) {
+  if (!GdiplusSession::EnsureStarted() || w <= 0 || h <= 0) return;
+  Gdiplus::Graphics g(dc);
+  g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+  g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+  int d = std::min({radius * 2, w, h});
+  Gdiplus::GraphicsPath path;
+  if (d <= 0) {
+    path.AddRectangle(Gdiplus::Rect(x, y, w, h));
+  } else {
+    path.AddArc(x, y, d, d, 180.f, 90.f);
+    path.AddArc(x + w - d, y, d, d, 270.f, 90.f);
+    path.AddArc(x + w - d, y + h - d, d, d, 0.f, 90.f);
+    path.AddArc(x, y + h - d, d, d, 90.f, 90.f);
+    path.CloseFigure();
+  }
+  Gdiplus::SolidBrush brush(Gdiplus::Color(255, GetRValue(color), GetGValue(color), GetBValue(color)));
+  g.FillPath(&brush, &path);
+}
+bool draw_circle_aa(HDC dc, int x, int y, int diameter, COLORREF fill, const wchar_t* image_path) {
+  if (!GdiplusSession::EnsureStarted() || diameter <= 0) return false;
+  Gdiplus::Graphics g(dc);
+  g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+  g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+  Gdiplus::GraphicsPath clip;
+  clip.AddEllipse(x, y, diameter, diameter);
+  g.SetClip(&clip);
+  Gdiplus::SolidBrush brush(Gdiplus::Color(255, GetRValue(fill), GetGValue(fill), GetBValue(fill)));
+  g.FillEllipse(&brush, x, y, diameter, diameter);
+  if (image_path && image_path[0]) {
+    Gdiplus::Image image(image_path);
+    if (image.GetWidth() > 0 && image.GetHeight() > 0) {
+      return g.DrawImage(&image, x, y, diameter, diameter) == Gdiplus::Ok;
+    }
+  }
+  return false;
+}
 const char* monitor(int i, bool name) {
   auto screens=ListDisplays();
   if(i>=screens.size())return nullptr;
@@ -164,6 +201,7 @@ void text_style(HWND view, WPARAM scope, COLORREF color, bool removed=false) {
 extern "C" void refresh_history_colors(HWND view) {
   const auto colors = essay_native_colors();
   SendMessageW(view,EM_SETBKGNDCOLOR,0,colors.group);
+  SendMessageW(view,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELPARAM(10,10));
   CHARRANGE selection{};
   POINT scroll{};
   SendMessageW(view,EM_EXGETSEL,0,reinterpret_cast<LPARAM>(&selection));
@@ -182,10 +220,15 @@ extern "C" void refresh_history_colors(HWND view) {
     for(size_t start=0; start<source.size();) {
       auto end=source.find(L'\r',start);
       if(end==std::wstring::npos)end=source.size();
-      const bool removed=source.compare(start,2,L"- ")==0;
-      if(removed || source.compare(start,2,L"+ ")==0) {
-        SendMessageW(view,EM_SETSEL,start,end);
-        text_style(view,SCF_SELECTION,removed?colors.removed:colors.added,removed);
+      const bool removed=source.compare(start,2,L"− ")==0 || source.compare(start,2,L"- ")==0;
+      const bool added=source.compare(start,2,L"+ ")==0;
+      if(removed || added) {
+        SendMessageW(view,EM_SETSEL,start,std::min(start+2,end));
+        text_style(view,SCF_SELECTION,removed?colors.removed:colors.added,false);
+        if(end>start+2){
+          SendMessageW(view,EM_SETSEL,start+2,end);
+          text_style(view,SCF_SELECTION,removed?colors.removed:colors.added,removed);
+        }
       }
       start=end+1;
     }
@@ -196,6 +239,7 @@ extern "C" void refresh_history_colors(HWND view) {
 
 extern "C" void set_history_text(HWND view,const wchar_t* value) {
   RemovePropW(view,diffProperty);
+  SendMessageW(view,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELPARAM(10,10));
   const auto ink = essay_native_colors().text;
   text_style(view,SCF_DEFAULT,ink);
   SetWindowTextW(view,value);
@@ -206,6 +250,8 @@ extern "C" void show_diff(HWND view,const char* value) {
   auto source=Utf8ToWide(value);
   const auto colors=essay_native_colors();
   SetPropW(view,diffProperty,reinterpret_cast<HANDLE>(1));
+  SendMessageW(view,EM_SETBKGNDCOLOR,0,colors.group);
+  SendMessageW(view,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELPARAM(10,10));
   SendMessageW(view,EM_SETREADONLY,FALSE,0);
   SendMessageW(view,EM_EXLIMITTEXT,0,250000);
   SetWindowTextW(view,L"");
@@ -213,11 +259,21 @@ extern "C" void show_diff(HWND view,const char* value) {
   while(start<source.size()){
     size_t end=source.find(L'\n',start);
     auto line=source.substr(start,end-start);
-    const bool removed=line.rfind(L"- ",0)==0;
+    const bool removed=line.rfind(L"- ",0)==0 || line.rfind(L"− ",0)==0;
     const bool added=line.rfind(L"+ ",0)==0;
-    text_style(view,SCF_SELECTION,removed?colors.removed:added?colors.added:colors.text,removed);
-    line+=L"\r";
-    SendMessageW(view,EM_REPLACESEL,FALSE,reinterpret_cast<LPARAM>(line.c_str()));
+    if(removed || added) {
+      std::wstring prefix=removed?L"− ":L"+ ";
+      std::wstring body=line.size()>2?line.substr(2):L"";
+      body+=L"\r";
+      text_style(view,SCF_SELECTION,removed?colors.removed:colors.added,false);
+      SendMessageW(view,EM_REPLACESEL,FALSE,reinterpret_cast<LPARAM>(prefix.c_str()));
+      text_style(view,SCF_SELECTION,removed?colors.removed:colors.added,removed);
+      SendMessageW(view,EM_REPLACESEL,FALSE,reinterpret_cast<LPARAM>(body.c_str()));
+    } else {
+      line+=L"\r";
+      text_style(view,SCF_SELECTION,colors.text,false);
+      SendMessageW(view,EM_REPLACESEL,FALSE,reinterpret_cast<LPARAM>(line.c_str()));
+    }
     if(end==std::wstring::npos)break;
     start=end+1;
   }
@@ -232,12 +288,16 @@ extern "C" void draw_thumbnail(DRAWITEMSTRUCT* item,const char* file){
   bool selected=(item->itemState&ODS_SELECTED)!=0;
   RECT rect=item->rcItem;
   const auto colors = essay_native_colors();
-  SetDCBrushColor(item->hDC,selected?GetSysColor(COLOR_HIGHLIGHT):colors.canvas);
+  SetDCBrushColor(item->hDC,colors.canvas);
   FillRect(item->hDC,&rect,static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
-  InflateRect(&rect,-4,-4);
+  InflateRect(&rect,-3,-3);
+  if(selected){
+    draw_rounded_aa(item->hDC,rect.left,rect.top,rect.right-rect.left,rect.bottom-rect.top,8,colors.group);
+  }
+  InflateRect(&rect,-3,-3);
   TEXTMETRICW metrics{};
   GetTextMetricsW(item->hDC,&metrics);
-  int caption=metrics.tmHeight+3;
+  int caption=metrics.tmHeight+4;
   if(file){
     Gdiplus::Graphics g(item->hDC);
     g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBilinear);
@@ -249,6 +309,6 @@ extern "C" void draw_thumbnail(DRAWITEMSTRUCT* item,const char* file){
   SendMessageW(item->hwndItem,LB_GETTEXT,item->itemID,reinterpret_cast<LPARAM>(title.data()));
   rect.top=rect.bottom-caption;
   SetBkMode(item->hDC,TRANSPARENT);
-  SetTextColor(item->hDC,selected?GetSysColor(COLOR_HIGHLIGHTTEXT):colors.text);
+  SetTextColor(item->hDC,colors.text);
   DrawTextW(item->hDC,title.data(),-1,&rect,DT_CENTER|DT_END_ELLIPSIS|DT_SINGLELINE|DT_NOPREFIX);
 }

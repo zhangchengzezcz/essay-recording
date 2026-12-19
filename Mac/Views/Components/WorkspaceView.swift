@@ -80,7 +80,7 @@ struct WorkspaceView: View {
                     Button("关联本地文件夹…") { store.choose(true) }.disabled(store.recording)
                     Button("使用托管文件夹") { managing = true }.disabled(store.recording || state.managed)
                     if !state.root.isEmpty {
-                        if state.managed { Button("复制文件到工作空间…") { store.pickManaged() } }
+                        if state.managed { Button("添加文件夹或文件…") { store.pickManaged() } }
                         Button("在访达中打开") { NSWorkspace.shared.open(URL(fileURLWithPath: state.root)) }
                         Button("记录范围与容量…") { store.pendingFolder = nil; store.policyEditor = true }
                         Divider()
@@ -114,7 +114,7 @@ struct WorkspaceView: View {
                 .background(.quinary, in: .capsule)
             if research {
                 Menu {
-                    Button("添加文件…") { store.choose(false) }
+                    Button("添加文件夹或文件…") { store.chooseResearch() }
                     Button("添加网页链接…") { store.prompt = "link" }
                 } label: { Label("添加资料", systemImage: "plus") }.fixedSize()
             } else if !state.root.isEmpty && !store.recording {
@@ -148,7 +148,8 @@ struct WorkspaceView: View {
                 }.listStyle(.inset).scrollContentBackground(.hidden)
                 if let current {
                     Divider()
-                    versionList(current).frame(width: min(356, max(282, area.size.width * 0.41)))
+                    InlineFileHistoryPanel(store: store, file: current, timeline: timeline) { reveal(current) }
+                        .frame(width: min(410, max(308, area.size.width * 0.45)))
                 }
             }
         }
@@ -157,40 +158,6 @@ struct WorkspaceView: View {
     private func reveal(_ file: WorkspaceFile) {
         let url = URL(fileURLWithPath: state.root).appendingPathComponent(file.name)
         NSWorkspace.shared.activateFileViewerSelecting([url])
-    }
-
-    private func versionList(_ file: WorkspaceFile) -> some View {
-        let items = store.versions(file.id)
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(file.title).font(.headline).lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Button { reveal(file) } label: { Image(systemName: "folder") }.buttonStyle(.borderless).help("在访达中显示")
-            }
-            let parent = (file.name as NSString).deletingLastPathComponent
-            if !parent.isEmpty { Text(parent).foregroundStyle(.secondary).font(.caption).lineLimit(2).textSelection(.enabled) }
-            Picker("记录方式", selection: Binding(get: { file.policy }, set: {
-                store.send("file-policy", file.id + "\n" + $0)
-            })) {
-                Text("跟随项目").tag("")
-                Text("仅索引").tag("index")
-                Text("保存版本").tag("versions")
-            }.disabled(store.busy)
-            Divider()
-            if items.isEmpty {
-                Text("没有已保存的版本").font(.headline)
-                Text("仅索引会记录文件名、大小和变动时间。开启保存版本后，可以比较正文并恢复副本。").font(.callout).foregroundStyle(.secondary)
-                Spacer()
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 3) {
-                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                            versionRow(item, number: items.count - index)
-                        }
-                    }
-                }
-            }
-        }.padding(17).background(StudioSurface.group, ignoresSafeAreaEdges: [])
     }
 
     private func versionRow(_ item: HistoryItem, number: Int?) -> some View {
@@ -229,7 +196,7 @@ struct WorkspaceView: View {
                 if query.isEmpty {
                     Text("保存文章、图片和网页链接，将引用关联到写作版本。").foregroundStyle(.secondary)
                     HStack {
-                        Button("添加文件…") { store.choose(false) }.modifier(PrimaryRecordingButton())
+                        Button("添加文件夹或文件…") { store.chooseResearch() }.modifier(PrimaryRecordingButton())
                         Button("添加链接…") { store.prompt = "link" }.modifier(QuietControl())
                     }.controlSize(.large)
                 }
@@ -258,6 +225,177 @@ struct WorkspaceView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+struct InlineFileHistoryPanel: View {
+    @Bindable var store: HistoryStore
+    let file: WorkspaceFile
+    let timeline: (Int64) -> Void
+    let reveal: () -> Void
+
+    @State private var selectedVersionID: Int64?
+    @State private var changes = [LineChange]()
+    @State private var preview = ""
+    @State private var loading = false
+    @State private var showDetails = false
+
+    private var items: [HistoryItem] { store.versions(file.id) }
+    private var current: HistoryItem? {
+        items.first { $0.id == selectedVersionID } ?? items.first
+    }
+    private var addedCount: Int { changes.filter { $0.kind == "add" }.count }
+    private var removedCount: Int { changes.filter { $0.kind == "remove" }.count }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Text(file.title).font(.headline).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Button(action: reveal) { Image(systemName: "folder") }
+                    .buttonStyle(.borderless)
+                    .help("在访达中显示")
+            }
+            let parent = (file.name as NSString).deletingLastPathComponent
+            if !parent.isEmpty {
+                Text(parent).foregroundStyle(.secondary).font(.caption).lineLimit(1).truncationMode(.middle)
+            }
+            HStack {
+                Picker("记录方式", selection: Binding(get: { file.policy }, set: {
+                    store.send("file-policy", file.id + "\n" + $0)
+                })) {
+                    Text("跟随项目").tag("")
+                    Text("仅索引").tag("index")
+                    Text("保存版本").tag("versions")
+                }
+                .labelsHidden()
+                .frame(width: 112)
+                .disabled(store.busy)
+                Spacer()
+                Text(items.isEmpty ? "无快照" : "\(items.count) 个版本")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            Divider()
+            if let current {
+                HStack(spacing: 8) {
+                    Picker("版本", selection: Binding(
+                        get: { current.id },
+                        set: { selectedVersionID = $0 }
+                    )) {
+                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                            Text("第 \(items.count - index) 版 · \(item.date?.formatted(date: .numeric, time: .shortened) ?? item.time)")
+                                .tag(item.id)
+                        }
+                    }
+                    .labelsHidden()
+                    Menu {
+                        Button("对比任意两版…") { store.openVersion = current }
+                        Button("恢复为副本…") { store.save(current) }
+                        Button(current.pinned ? "取消固定" : "固定此版本") { store.send(current.pinned ? "unpin" : "pin", String(current.id)) }
+                        Button("加入资料库") { store.send("collect", String(current.id)) }
+                        Button("在时间线中显示") { timeline(current.id) }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                }
+                if !changes.isEmpty && !current.parent.isEmpty {
+                    HStack(spacing: 10) {
+                        Text("+\(addedCount)").font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(.green)
+                        Text("−\(removedCount)").font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(.red)
+                        Text("较上一版").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                }
+                Group {
+                    if loading {
+                        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if !changes.isEmpty {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 3) {
+                                ForEach(Array(changes.prefix(16).enumerated()), id: \.offset) { _, line in
+                                    DiffLine(line: line, plain: current.parent.isEmpty)
+                                }
+                                if changes.count > 16 {
+                                    Button("查看全部 \(changes.count) 行变动…") { store.openVersion = current }
+                                        .buttonStyle(.borderless)
+                                        .font(.caption)
+                                        .padding(.top, 4)
+                                }
+                            }
+                            .textSelection(.enabled)
+                        }
+                    } else if !preview.isEmpty {
+                        ScrollView {
+                            Text(preview)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .textSelection(.enabled)
+                        }
+                    } else {
+                        Text("此版本无文本差异预览，可打开完整对比或恢复副本。")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(StudioSurface.canvas, in: .rect(cornerRadius: 12))
+
+                DisclosureGroup("校验与详情", isExpanded: $showDetails) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(current.date?.formatted(date: .abbreviated, time: .standard) ?? current.time)
+                        Text("SHA-256  " + current.hash.prefix(24) + "…")
+                            .monospaced()
+                            .textSelection(.enabled)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 4)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+                HStack {
+                    Button("完整对比…") { store.openVersion = current }
+                    Spacer()
+                    Button("恢复副本…") { store.save(current) }
+                        .modifier(QuietControl())
+                }
+            } else {
+                Text("没有已保存的版本").font(.headline)
+                Text("仅索引会记录文件名、大小和变动时间。切换为「保存版本」后，这里将直接显示修改摘要和差异预览。")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+        }
+        .padding(17)
+        .background(StudioSurface.group, ignoresSafeAreaEdges: [])
+        .onChange(of: file.id) { selectedVersionID = nil }
+        .task(id: "\(file.id)-\(current?.id ?? 0)") {
+            guard let folder = store.folder, let current else {
+                changes = []
+                preview = ""
+                loading = false
+                return
+            }
+            loading = true
+            let keyID = current.id
+            do {
+                let reply = try await HistoryEngine.shared.run(folder, "diff", String(keyID))
+                guard !Task.isCancelled else { return }
+                changes = reply.changes
+                preview = reply.preview
+            } catch {
+                guard !Task.isCancelled else { return }
+                changes = []
+                preview = error.localizedDescription
+            }
+            loading = false
         }
     }
 }

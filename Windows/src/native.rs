@@ -2,6 +2,23 @@ use super::*;
 
 pub(super) type Str = *const c_char;
 extern "C" {
+    pub(super) fn draw_rounded_aa(
+        dc: windows_sys::Win32::Graphics::Gdi::HDC,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        radius: i32,
+        color: u32,
+    );
+    pub(super) fn draw_circle_aa(
+        dc: windows_sys::Win32::Graphics::Gdi::HDC,
+        x: i32,
+        y: i32,
+        diameter: i32,
+        fill: u32,
+        image_path: *const u16,
+    ) -> bool;
     pub(super) fn attach_record_icon(button: HWND);
     pub(super) fn release_record_icon(button: HWND);
     pub(super) fn choose_file(owner: HWND, mode: i32, suggested: Str) -> Str;

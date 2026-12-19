@@ -111,6 +111,9 @@ impl App {
             self.history.session_filter.clear();
             self.history.resource_filter.clear();
             self.history.limit = 200;
+            self.history.versions.clear();
+            self.history.version_id = 0;
+            u.msg(ID_VERSIONS, CB_RESETCONTENT, 0);
             u.set(ID_QUERY, "");
             u.msg(ID_TIMELINE_FILTER, CB_SETCURSEL, 0);
         }
@@ -141,13 +144,13 @@ impl App {
         unsafe { set_hub_layout(u.0, hub, self.running) }
         show(ID_RECORDING_STATUS, !hub || self.running);
         let capture = self.view == ID_CAPTURE && has_frames;
-        for id in appearance::TABS.into_iter().chain([
-            ID_EXPORT,
-            ID_DISPLAY_LIST,
-            ID_CAPTURE_INTERVAL,
-            ID_PRIVACY,
-        ]) {
-            show(id, !hub);
+        let show_sections = project.is_some() && !hub;
+        show(ID_SECTIONS_LABEL, show_sections);
+        for id in appearance::TABS {
+            show(id, show_sections);
+        }
+        for id in [ID_DISPLAY_LIST, ID_CAPTURE_INTERVAL, ID_PRIVACY, ID_PROJECT_ACTIONS] {
+            show(id, !hub && project.is_some());
         }
         u.set(
             ID_PROJECT_HEADING,
@@ -249,7 +252,7 @@ impl App {
                     && (empty.is_none() || matches!(id, ID_LIBRARY_INFO | ID_DECLARATION)),
             );
         }
-        for id in [ID_REPORT, ID_PACKAGE, ID_VERIFY] {
+        for id in [ID_REPORT, ID_PACKAGE, ID_VERIFY, ID_STORAGE] {
             show(id, self.view == ID_EXPORT);
         }
         show(ID_INPUT_SUMMARY, capture);

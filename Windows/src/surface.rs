@@ -13,15 +13,17 @@ fn side(id: i32) -> bool {
         id,
         ID_BRAND
             | ID_PROJECT_LIST
-            | ID_TAGLINE
-            | ID_TAGLINE_ZH
             | ID_PROJECTS_LABEL
+            | ID_SECTIONS_LABEL
             | ID_HUB
             | ID_ARCHIVES
-            | ID_STORAGE
             | ID_IMPORT
-            | ID_PROJECT_ACTIONS
             | ID_CREATE_PROJECT
+            | ID_CAPTURE
+            | ID_TIMELINE
+            | ID_WORKSPACE
+            | ID_RESEARCH
+            | ID_EXPORT
     )
 }
 fn paper(id: i32) -> u32 {
@@ -38,13 +40,17 @@ unsafe fn fill(dc: HDC, rect: &RECT, color: u32) {
     SetDCBrushColor(dc, color);
     FillRect(dc, rect, GetStockObject(DC_BRUSH));
 }
-unsafe fn rounded(dc: HDC, r: RECT, color: u32, radius: i32) {
-    let saved = SaveDC(dc);
-    SelectObject(dc, GetStockObject(DC_BRUSH));
-    SelectObject(dc, GetStockObject(NULL_PEN));
-    SetDCBrushColor(dc, color);
-    RoundRect(dc, r.left, r.top, r.right, r.bottom, radius * 2, radius * 2);
-    RestoreDC(dc, saved);
+pub(super) unsafe fn rounded(dc: HDC, r: RECT, color: u32, radius: i32) {
+    if high_contrast() {
+        let saved = SaveDC(dc);
+        SelectObject(dc, GetStockObject(DC_BRUSH));
+        SelectObject(dc, GetStockObject(NULL_PEN));
+        SetDCBrushColor(dc, color);
+        RoundRect(dc, r.left, r.top, r.right, r.bottom, radius * 2, radius * 2);
+        RestoreDC(dc, saved);
+        return;
+    }
+    draw_rounded_aa(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, radius, color);
 }
 pub unsafe fn prepare(h: HWND) {
     for (id, height) in [
@@ -63,8 +69,11 @@ pub unsafe fn prepare(h: HWND) {
         SendDlgItemMessageW(h, id, 0x1501, 0, wide(label).as_ptr() as isize);
     }
     let inset = units(h, 8);
-    for id in [ID_HISTORY_TEXT, ID_QUERY, ID_FIND, ID_FRAME_NOTE] {
-        SendDlgItemMessageW(h, id, 0x00d3, 3, (inset | (inset << 16)) as isize);
+    for id in [ID_HISTORY_TEXT, ID_QUERY, ID_FIND, ID_FRAME_NOTE, 604] {
+        let ctrl = GetDlgItem(h, id);
+        if !ctrl.is_null() {
+            SendMessageW(ctrl, 0x00d3, 3, (inset | (inset << 16)) as isize);
+        }
     }
 }
 pub unsafe fn erase(h: HWND, dc: HDC) {
@@ -116,14 +125,17 @@ pub unsafe fn dialog_background(h: HWND, dc: HDC, welcome: bool) {
     if !welcome {
         return;
     }
-    let mut features = RECT {
-        left: 16,
-        top: 53,
-        right: 338,
-        bottom: 124,
-    };
-    MapDialogRect(h, &mut features);
-    rounded(dc, features, palette().group, units(h, 17));
+    let feature = GetDlgItem(h, 780);
+    if !feature.is_null() && IsWindowVisible(feature) != 0 {
+        let mut features = RECT {
+            left: 20,
+            top: 76,
+            right: 328,
+            bottom: 186,
+        };
+        MapDialogRect(h, &mut features);
+        rounded(dc, features, palette().group, units(h, 16));
+    }
 }
 
 pub unsafe fn colors(dc: HDC, child: HWND, main: bool, welcome: bool, message: u32) -> isize {
@@ -144,13 +156,14 @@ pub unsafe fn colors(dc: HDC, child: HWND, main: bool, welcome: bool, message: u
     let muted = matches!(
         id,
         ID_EXPORT_STATUS
-            | ID_TAGLINE_ZH
-            | ID_TAGLINE
             | ID_INPUT_SUMMARY
             | ID_RECORDING_STATUS
             | ID_LIBRARY_INFO
             | ID_EMPTY_BODY
             | ID_PROJECTS_LABEL
+            | ID_SECTIONS_LABEL
+            | ID_WIZARD_DESC
+            | ID_WIZARD_STEP
             | 602
             | 786
             | 787
@@ -342,8 +355,6 @@ pub unsafe fn list_row(l: isize) {
         } else {
             COLOR_WINDOWTEXT
         })
-    } else if selected {
-        p.accent
     } else {
         p.text
     };
