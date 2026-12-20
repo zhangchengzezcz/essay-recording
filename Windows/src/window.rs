@@ -153,6 +153,7 @@ impl TextEdit {
 enum Drag {
     Scroll(Scroll, f32, f32),
     Mask(Rect, (f32, f32)),
+    Picture(Rect, (f32, f32)),
 }
 pub struct Window {
     hwnd: HWND,
@@ -276,7 +277,11 @@ impl Window {
             }
         }
         if let Some((key, offset)) = self.scene.initial.take() {
-            self.app.timeline.focus = None;
+            if key == Zone::Modal {
+                self.app.ai.focus = 0;
+            } else {
+                self.app.timeline.focus = None;
+            }
             self.app.scroll_to(key, offset);
             unsafe {
                 PostMessageW(self.hwnd, REFRESH, 0, 0);
@@ -337,6 +342,8 @@ impl Window {
         } else if let Some(hit) = self.scene.hit(pos) {
             if hit.action == Action::MaskDrag {
                 self.drag = Some(Drag::Mask(hit.rect, pos));
+            } else if hit.action == Action::ChatDrag {
+                self.drag = self.scene.picture.map(|r| Drag::Picture(r, pos));
             }
             self.pointer.pressed = hit.action.clone();
         } else {
@@ -360,6 +367,7 @@ impl Window {
                     let offset = base + (pos.1 - y) * s.max / (s.area.h - s.thumb.h).max(1.);
                     self.app.scroll_to(s.zone, offset.min(s.max));
                 }
+                Drag::Picture(r, start) => self.chat_drag(r, start, pos, false),
                 Drag::Mask(r, start) => {
                     let local = |(x, y): (f32, f32)| ((x - r.x) / r.w, (y - r.y) / r.h);
                     self.app.mask_drag(local(start), local(pos))
@@ -373,7 +381,16 @@ impl Window {
             self.invalidate();
         }
     }
+    fn chat_drag(&mut self, r: Rect, start: (f32, f32), pos: (f32, f32), finished: bool) {
+        if let Some(pic) = &mut self.app.editor.picture {
+            let local = |(x, y): (f32, f32)| ((x - r.x) / r.w, (y - r.y) / r.h);
+            pic.drag(local(start), local(pos), finished);
+        }
+    }
     fn up(&mut self, pos: (f32, f32)) {
+        if let Some(Drag::Picture(r, start)) = self.drag {
+            self.chat_drag(r, start, pos, true);
+        }
         let pressed = std::mem::take(&mut self.pointer.pressed);
         self.drag = None;
         unsafe {
@@ -431,7 +448,14 @@ impl Window {
                     }
                     return true;
                 }
-                Some(Field::Query | Field::Search | Field::Find | Field::Associate) => return true,
+                Some(
+                    Field::Query
+                    | Field::Search
+                    | Field::Find
+                    | Field::Associate
+                    | Field::AiQuery
+                    | Field::AiTool,
+                ) => return true,
                 Some(Field::Annotation | Field::Excerpt) if ctrl => {
                     if self.scene.find(&Action::Annotate).is_some() {
                         self.perform(Action::Annotate, Rect::default())
@@ -681,7 +705,7 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
             WM_SETCURSOR if l & 65535 == HTCLIENT as isize => {
                 let icon = match win.scene.hit(win.pointer.pos).map(|h| &h.action) {
                     Some(Action::Focus(_)) => IDC_IBEAM,
-                    Some(Action::MaskDrag) => IDC_CROSS,
+                    Some(Action::MaskDrag | Action::ChatDrag) => IDC_CROSS,
                     Some(_) => IDC_HAND,
                     None => IDC_ARROW,
                 };
@@ -721,6 +745,18 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
             WM_CLOSE => {
                 if win.app.busy() {
                     win.app.fail("正在处理项目，请等当前操作完成后再关闭。");
+                    win.invalidate();
+                    return Some(0);
+                }
+                win.read_edit();
+                if win.app.panels.contains(&Panel::Statement)
+                    && (win.app.editor.dirty || win.app.editor.picture.is_some())
+                {
+                    if win.app.panel() == Some(Panel::Statement) {
+                        win.app.open_panel(Panel::Confirm(Confirm::DiscardNote));
+                    } else if win.app.panel() != Some(Panel::Confirm(Confirm::DiscardNote)) {
+                        win.app.fail("请先完成或取消当前说明的编辑。");
+                    }
                     win.invalidate();
                     return Some(0);
                 }

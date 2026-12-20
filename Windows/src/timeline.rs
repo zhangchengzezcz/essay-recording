@@ -33,7 +33,7 @@ impl Timeline {
     pub fn rebuild(&mut self, p: &Project, state: &essay_history::State, query: &str) {
         let query = query.to_lowercase();
         let mut rows = vec![];
-        let visits=self.filter==4;
+        let visits = self.filter == 4;
         let mut add =
             |key: Key, time: &str, kind: &str, detail: String, session: &str, resource: &str| {
                 if !self.session.is_empty() && !session.eq_ignore_ascii_case(&self.session) {
@@ -128,13 +128,45 @@ impl Timeline {
             )
         }
         for e in &state.entries {
-            if e.kind=="ai.image" || (e.kind=="ai.visit" && !visits) {continue;}
-            let detail = if e.kind=="ai.visit" {
-                state.activity.visit(e.id).map(|v|format!("{} · {} · {}",v.observation.tool,essay_history::report::interval(v),essay_history::ai::label(&v.status))).unwrap_or_default()
-            } else if e.kind=="ai.note" {
-                state.activity.note(e.id).map(|n|[n.statement.tool.as_str(),essay_history::ai::label(&n.statement.status),n.statement.purpose.as_str(),n.statement.markdown.as_str()].into_iter().filter(|s|!s.is_empty()).collect::<Vec<_>>().join(" · ")).unwrap_or_default()
+            if e.kind == "ai.image" || (e.kind == "ai.visit" && !visits) {
+                continue;
+            }
+            let detail = if e.kind == "ai.visit" {
+                state
+                    .activity
+                    .visit(e.id)
+                    .map(|v| {
+                        format!(
+                            "{} · {} · {}",
+                            v.observation.tool,
+                            essay_history::report::interval(v),
+                            essay_history::ai::label(&v.status)
+                        )
+                    })
+                    .unwrap_or_default()
+            } else if e.kind == "ai.note" {
+                state
+                    .activity
+                    .note(e.id)
+                    .map(|n| {
+                        [
+                            n.statement.tool.as_str(),
+                            essay_history::ai::label(&n.statement.status),
+                            n.statement.purpose.as_str(),
+                            n.statement.markdown.as_str(),
+                        ]
+                        .into_iter()
+                        .filter(|s| !s.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(" · ")
+                    })
+                    .unwrap_or_default()
             } else if library::is_version(e) {
-                [file_title(&e.name), &e.detail].into_iter().filter(|s|!s.is_empty()).collect::<Vec<_>>().join(" · ")
+                [file_title(&e.name), &e.detail]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" · ")
             } else {
                 [e.name.clone(), library::detail(e)]
                     .into_iter()
@@ -151,30 +183,39 @@ impl Timeline {
                 &e.resource,
             )
         }
-        rows.sort_by(|a, b| b.millis.cmp(&a.millis));
-        let eligible = state.entries.iter().filter(|e| match e.kind.as_str(){
-            "file.added" => e.hash.is_empty(),
-            "version.saved" => e.parent.is_empty(),
-            _ => false,
-        }).map(|e|Key::Entry(e.id)).collect();
+        rows.sort_by_key(|row| std::cmp::Reverse(row.millis));
+        let eligible = state
+            .entries
+            .iter()
+            .filter(|e| match e.kind.as_str() {
+                "file.added" => e.hash.is_empty(),
+                "version.saved" => e.parent.is_empty(),
+                _ => false,
+            })
+            .map(|e| Key::Entry(e.id))
+            .collect();
         self.rows = coalesce(rows, query.is_empty(), &eligible);
         self.limit = self.limit.max(250);
     }
 }
 // A resource can produce both an index event and its first saved snapshot.
 // Match within a session only. Collapsing is for presentation, never persistence.
-fn coalesce(mut rows: Vec<Row>, group: bool, eligible:&HashSet<Key>) -> Vec<Row> {
+fn coalesce(mut rows: Vec<Row>, group: bool, eligible: &HashSet<Key>) -> Vec<Row> {
     let mut consumed = HashSet::new();
     let mut added: HashMap<(String, String), usize> = HashMap::new();
     for i in (0..rows.len()).rev() {
         let row = &rows[i];
-        if !eligible.contains(&row.key){continue}
+        if !eligible.contains(&row.key) {
+            continue;
+        }
         let id = (row.resource.clone(), row.session.clone());
         if row.kind == "file.added" {
             added.insert(id, i);
         } else if row.kind == "version.saved" && !row.resource.is_empty() {
             if let Some(idx) = added.remove(&id) {
-                if row.millis - rows[idx].millis <= 3000 && row.time.get(..10) == rows[idx].time.get(..10) {
+                if row.millis - rows[idx].millis <= 3000
+                    && row.time.get(..10) == rows[idx].time.get(..10)
+                {
                     consumed.insert(idx);
                     let Key::Entry(key) = rows[idx].key else {
                         continue;
@@ -249,10 +290,18 @@ impl App {
     pub fn jump(&mut self, id: i64) {
         self.navigate(Page::Timeline);
         self.timeline.index = true;
-        self.set(Field::Find,"");
-        self.timeline.filter=if self.history.entry(id).is_some_and(|e|e.kind.starts_with("ai.")){4}else{0};
+        self.set(Field::Find, "");
+        self.timeline.filter = if self
+            .history
+            .entry(id)
+            .is_some_and(|e| e.kind.starts_with("ai."))
+        {
+            4
+        } else {
+            0
+        };
         self.timeline.session.clear();
-        self.timeline.expanded=None;
+        self.timeline.expanded = None;
         self.timeline_rows();
         if let Some((index, row)) = self
             .timeline

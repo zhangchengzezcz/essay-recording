@@ -11,27 +11,45 @@ pub struct PageData {
     pub text: String,
 }
 fn render_pdf(data: Arc<Vec<u8>>, page: u32, ocr: bool) -> anyhow::Result<PageData> {
-    use hayro::{hayro_syntax::Pdf, vello_cpu::color::palette::css::WHITE, PixmapSettings, RenderCache};
+    use hayro::{
+        hayro_syntax::Pdf, vello_cpu::color::palette::css::WHITE, PixmapSettings, RenderCache,
+    };
     let doc = Pdf::new(data).map_err(|_| anyhow::anyhow!("无法读取 PDF"))?;
     let total = u32::try_from(doc.pages().len())?;
     anyhow::ensure!((1..=total).contains(&page), "页码超出范围");
-    let source = &doc.pages()[page as usize-1];
-    let (w,h) = source.render_dimensions();
-    anyhow::ensure!(w.is_finite() && h.is_finite() && w > 0. && h > 0., "页面尺寸无效");
+    let source = &doc.pages()[page as usize - 1];
+    let (w, h) = source.render_dimensions();
+    anyhow::ensure!(
+        w.is_finite() && h.is_finite() && w > 0. && h > 0.,
+        "页面尺寸无效"
+    );
     let scale = (1800. / w).min(2400. / h);
-    anyhow::ensure!(scale.is_finite() && w*scale >= 1. && h*scale >= 1., "页面比例无效");
+    anyhow::ensure!(
+        scale.is_finite() && w * scale >= 1. && h * scale >= 1.,
+        "页面比例无效"
+    );
     let pix = hayro::render(
-        source, &RenderCache::new(), &Default::default(), &Default::default(),
-        &PixmapSettings { x_scale:scale, y_scale:scale, bg_color:WHITE }
+        source,
+        &RenderCache::new(),
+        &Default::default(),
+        &Default::default(),
+        &PixmapSettings {
+            x_scale: scale,
+            y_scale: scale,
+            bg_color: WHITE,
+        },
     );
     if ocr {
         return load_image(&pix.into_png()?, total, true);
     }
     let mut pixels = pix.data_as_u8_slice().to_vec();
-    for px in pixels.chunks_exact_mut(4) { px.swap(0,2); }
+    for px in pixels.as_chunks_mut::<4>().0 {
+        px.swap(0, 2);
+    }
     Ok(PageData {
-        image: Some(Raster::new(pix.width().into(),pix.height().into(),pixels)),
-        total, ..Default::default()
+        image: Some(Raster::new(pix.width().into(), pix.height().into(), pixels)),
+        total,
+        ..Default::default()
     })
 }
 
@@ -101,10 +119,10 @@ fn load_image(data: &[u8], total: u32, ocr: bool) -> anyhow::Result<PageData> {
     })
 }
 pub fn decode(data: &[u8]) -> Result<PageData, String> {
-    read_result(load_image(data,1,false), false)
+    read_result(load_image(data, 1, false), false)
 }
 
-fn read_result(result:anyhow::Result<PageData>,ocr:bool) -> Result<PageData,String> {
+fn read_result(result: anyhow::Result<PageData>, ocr: bool) -> Result<PageData, String> {
     let result = result.map_err(|e| {
         if ocr {
             format!("无法识别，请检查系统 OCR 语言包。{e}")
@@ -195,8 +213,12 @@ impl Reader {
         }
         let (bytes, pdf, page) = (self.data.clone(), self.pdf, self.page);
         self.job = Some(std::thread::spawn(move || {
-            let result = if pdf { render_pdf(bytes,page,ocr) } else { load_image(&bytes,1,ocr) };
-            read_result(result,ocr)
+            let result = if pdf {
+                render_pdf(bytes, page, ocr)
+            } else {
+                load_image(&bytes, 1, ocr)
+            };
+            read_result(result, ocr)
         }));
     }
     pub fn text(&self) -> &str {

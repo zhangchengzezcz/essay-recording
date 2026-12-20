@@ -132,10 +132,13 @@ impl App {
         self.selected = selected;
         self.history = history::History::default();
         self.filter = 0;
-        self.activity = false;
+        self.clear_editor();
         self.finish_ai();
-        self.ai=Default::default();
-        self.ai.consent=self.project().map(activity::Consent::load).unwrap_or_default();
+        self.ai = Default::default();
+        self.ai.consent = self
+            .project()
+            .map(activity::Consent::load)
+            .unwrap_or_default();
         self.privacy.apps = self.project().is_some_and(|p| p.apps_enabled);
         self.scroll.clear();
         self.positions.clear();
@@ -153,22 +156,30 @@ impl App {
         }
     }
     pub fn navigate(&mut self, page: Page) {
-        let search=|p|match p {Page::Timeline=>Field::Find, Page::Projects|Page::Archived=>Field::Search, _=>Field::Query};
-        let sidebar=self.offset(Zone::Side);
-        self.positions.insert(self.page, PagePosition{
-            offsets:std::mem::take(&mut self.scroll),
-            query:self.field(search(self.page)).to_owned(),
-        });
+        let search = |p| match p {
+            Page::Timeline => Field::Find,
+            Page::Projects | Page::Archived => Field::Search,
+            _ => Field::Query,
+        };
+        let sidebar = self.offset(Zone::Side);
+        self.positions.insert(
+            self.page,
+            PagePosition {
+                offsets: std::mem::take(&mut self.scroll),
+                query: self.field(search(self.page)).to_owned(),
+            },
+        );
         self.fields.clear();
-        self.focus=None;
-        self.page=page;
-        let target=self.positions.remove(&page).unwrap_or_default();
-        self.set(search(page),target.query);
-        self.scroll=target.offsets;
-        self.scroll.insert(Zone::Side,sidebar);
+        self.focus = None;
+        self.page = page;
+        let target = self.positions.remove(&page).unwrap_or_default();
+        self.set(search(page), target.query);
+        self.scroll = target.offsets;
+        self.scroll.insert(Zone::Side, sidebar);
         // Only restore content belonging to this project. Modal and menu
         // scroll positions are local to their individual sheets.
-        self.scroll.retain(|z,_|matches!(z,Zone::Side|Zone::Main|Zone::Details|Zone::Diff));
+        self.scroll
+            .retain(|z, _| matches!(z, Zone::Side | Zone::Main | Zone::Details | Zone::Diff));
         self.notice.clear();
         if page.hub() {
             self.hub.clear();
@@ -184,14 +195,16 @@ impl App {
                 );
             }
         }
-        let offset=self.offset(Zone::Diff);
+        let offset = self.offset(Zone::Diff);
         self.update_selection();
-        if page==Page::Timeline {
-            if let Some(timeline::Key::Entry(id))=self.timeline.expanded {
-                if self.history.entry(id).is_some_and(library::is_version) {self.request_diff(id,-1)}
+        if page == Page::Timeline {
+            if let Some(timeline::Key::Entry(id)) = self.timeline.expanded {
+                if self.history.entry(id).is_some_and(library::is_version) {
+                    self.request_diff(id, -1)
+                }
             }
         }
-        self.scroll_to(Zone::Diff,offset);
+        self.scroll_to(Zone::Diff, offset);
         self.changed();
     }
     pub fn event(&mut self, kind: &str, detail: &str) {

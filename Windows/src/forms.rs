@@ -52,16 +52,13 @@ impl App {
                 self.set(Field::Keep, "10");
                 self.submit("storage", "");
             }
-            Panel::Note(note) => {
-                let text = if let Prompt::Revise(id) = note {
-                    self.history
-                        .entry(id)
-                        .map(|e| e.detail.clone())
-                        .unwrap_or_default()
-                } else {
-                    String::new()
-                };
-                self.set(Field::Body, text);
+            Panel::Activity => {
+                self.ai.page = 0;
+                self.ai.focus = 0;
+                self.set(Field::AiQuery, "");
+            }
+            Panel::Note(_) => {
+                self.set(Field::Body, "");
                 self.focus = Some(Field::Body);
             }
             Panel::Citation(id) => {
@@ -122,6 +119,13 @@ impl App {
                 let _ = fs::remove_file(appearance::draft());
                 self.reset_images = true;
             }
+            Some(Panel::Statement) => self.clear_editor(),
+            Some(Panel::Picture) => {
+                self.editor.picture = None;
+                self.reset_images = true;
+            }
+            Some(Panel::Paragraphs) => self.editor.paragraphs.clear(),
+            Some(Panel::Activity) => self.set(Field::AiQuery, ""),
             Some(Panel::Options) => self.clear_preview(),
             Some(Panel::Reader) => {
                 self.report_preview = Default::default();
@@ -156,7 +160,10 @@ impl App {
         };
         match panel {
             Panel::Welcome(_) | Panel::Profile => return self.save_author(true),
-            Panel::New => self.create(&self.field(Field::Title).to_owned(), self.form.seconds)?,
+            Panel::New => {
+                let title = self.field(Field::Title).to_owned();
+                self.create(&title, self.form.seconds)?;
+            }
             Panel::Rename(i) => {
                 let title = self.field(Field::Title).trim().to_string();
                 if title.is_empty() || self.locked() {
@@ -227,9 +234,7 @@ impl App {
                 }
                 let (op, arg) = match prompt {
                     Prompt::Link => ("link", text.to_owned()),
-                    Prompt::Declaration => ("declare", text.to_owned()),
                     Prompt::Note(id) => ("note", format!("{id}\n{text}")),
-                    Prompt::Revise(id) => ("revise", format!("{id}\n{text}")),
                 };
                 if op == "link" && !text.starts_with("http://") && !text.starts_with("https://") {
                     return Err("请输入完整的 HTTP 或 HTTPS 网址。".into());
@@ -254,6 +259,11 @@ impl App {
                     ),
                 );
             }
+            Panel::Statement
+            | Panel::Picture
+            | Panel::Activity
+            | Panel::Paragraphs
+            | Panel::AttachFrame => return Ok(()),
             Panel::Report => {
                 self.compose()?;
                 return Ok(());
@@ -334,7 +344,7 @@ impl App {
                 }
             }
             Confirm::DiscardPage(page) => self.change_page(page, true),
-            Confirm::LeaveReader => self.close_panel(),
+            Confirm::DiscardNote | Confirm::LeaveReader => self.close_panel(),
         }
         Ok(())
     }

@@ -87,3 +87,6 @@ fn platform_exchange() {
     .unwrap();
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[path = "activity.rs"]
+mod activity_tests;

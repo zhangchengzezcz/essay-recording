@@ -132,7 +132,11 @@ impl App {
             self.message("正在导出项目归档…");
         }
         self.history.operation = op;
-        self.history.argument = arg.clone();
+        self.history.argument = if op == "search" {
+            arg.clone()
+        } else {
+            String::new()
+        };
         self.history.job = Some(std::thread::spawn(move || {
             essay_history::run(&dir, if op == "batch" { "scan" } else { op }, &arg)
                 .map_err(|e| e.to_string())
@@ -174,6 +178,13 @@ impl App {
         self.message(format!("正在添加 {} 个文件…", self.history.batch_count));
     }
     fn complete(&mut self, op: &str, state: State) {
+        if op == "ai-note" && self.panel() == Some(Panel::Statement) {
+            self.close_panel();
+            if self.panel() == Some(Panel::Activity) {
+                self.ai.page = 1;
+                self.scroll_to(Zone::Modal, 0.);
+            }
+        }
         if op == "search" {
             self.history.search = Some((self.history.argument.clone(), state.hits));
             self.update_selection();
@@ -220,13 +231,15 @@ impl App {
                     | "add-managed"
                     | "batch"
             );
-        if self.panel() == Some(Panel::Reader) && matches!(op, "annotation" | "collect") {
-            self.close_panel();
-        } else if op == "associate" && matches!(self.panel(), Some(Panel::Associate(_))) {
+        if (self.panel() == Some(Panel::Reader) && matches!(op, "annotation" | "collect"))
+            || (op == "associate" && matches!(self.panel(), Some(Panel::Associate(_))))
+        {
             self.close_panel();
         }
-        if self.panels.contains(&Panel::Report) && !self.form.report.appendix.is_empty()
-            && self.form.report.appendix!=report::intervals(&state) {
+        if self.panels.contains(&Panel::Report)
+            && !self.form.report.appendix.is_empty()
+            && self.form.report.appendix != report::intervals(&state)
+        {
             self.form.report.appendix.clear();
             self.fail("活动已更新。附录已关闭，请重新核对时段。");
         }
@@ -242,6 +255,7 @@ impl App {
         }
     }
     pub fn history_tick(&mut self) {
+        self.editor_tick();
         if self
             .history
             .diff_job
@@ -271,6 +285,9 @@ impl App {
                 .join()
                 .unwrap_or_else(|_| Err("历史操作异常中断。".into()));
             let op = self.history.operation;
+            if op == "ai-note" {
+                self.editor.saving = false;
+            }
             self.history.next = Some(Instant::now() + Duration::from_secs(5));
             self.history.batch_count = 0;
             match result {
@@ -297,31 +314,66 @@ impl App {
         self.workspace_tick();
     }
     fn workspace_tick(&mut self) {
-        if self.background_at.is_some_and(|at| at.elapsed()<Duration::from_millis(500)) {return;}
-        let wake=self.background_at.is_some_and(|at|at.elapsed()>Duration::from_secs(8));
-        self.background_at=Some(Instant::now());
-        let projects=self.projects.iter().enumerate().filter(|(_,p)|!p.archived).map(|(i,p)|{
-            let active=i==self.selected;
-            essay_history::monitor::Project {
-                dir:p.dir(),
-                session:if active && self.running && !self.paused {self.session.clone().unwrap_or_default()}else{String::new()},
-                refresh:if active {format!("{}:{}",self.history.state.root,self.history.state.policy.automatic)}else{String::new()},
-            }
-        }).collect();
-        let notices=self.background.get_or_insert_with(Default::default).poll(projects,wake);
+        if self
+            .background_at
+            .is_some_and(|at| at.elapsed() < Duration::from_millis(500))
+        {
+            return;
+        }
+        let wake = self
+            .background_at
+            .is_some_and(|at| at.elapsed() > Duration::from_secs(8));
+        self.background_at = Some(Instant::now());
+        let projects = self
+            .projects
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| !p.archived)
+            .map(|(i, p)| {
+                let active = i == self.selected;
+                essay_history::monitor::Project {
+                    dir: p.dir(),
+                    session: if active && self.running && !self.paused {
+                        self.session.clone().unwrap_or_default()
+                    } else {
+                        String::new()
+                    },
+                    refresh: if active {
+                        format!(
+                            "{}:{}",
+                            self.history.state.root, self.history.state.policy.automatic
+                        )
+                    } else {
+                        String::new()
+                    },
+                }
+            })
+            .collect();
+        let notices = self
+            .background
+            .get_or_insert_with(Default::default)
+            .poll(projects, wake);
         for n in notices {
             if n.changed {
-                if self.project().is_some_and(|p|p.dir()==n.dir) { self.refresh_workspace=true; }
-                if self.page.hub(){self.refresh_summary();}
+                if self.project().is_some_and(|p| p.dir() == n.dir) {
+                    self.refresh_workspace = true;
+                }
+                if self.page.hub() {
+                    self.refresh_summary();
+                }
             }
             if !n.warning.is_empty() {
-                let title=self.projects.iter().find(|p|p.dir()==n.dir).map_or("",|p|&p.title);
-                self.message(format!("{title} · {}",n.warning));
+                let title = self
+                    .projects
+                    .iter()
+                    .find(|p| p.dir() == n.dir)
+                    .map_or("", |p| &p.title);
+                self.message(format!("{title} · {}", n.warning));
             }
         }
         if self.refresh_workspace && !self.history.busy() {
-            self.refresh_workspace=false;
-            self.submit("list","");
+            self.refresh_workspace = false;
+            self.submit("list", "");
         }
     }
 }

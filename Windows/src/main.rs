@@ -17,7 +17,9 @@ use windows_sys::Win32::{
 };
 mod actions;
 mod activity;
+mod activity_editor;
 mod appearance;
+mod chat_picture;
 mod export;
 mod forms;
 mod history;
@@ -73,7 +75,7 @@ struct App {
     last: Option<Instant>,
     next: Option<Instant>,
     filter: usize,
-    activity: bool,
+    editor: activity_editor::Editor,
     ai: activity::Observer,
     export: Option<JoinHandle<Result<PathBuf, String>>>,
     report_job: Option<JoinHandle<Result<report::Pair, String>>>,
@@ -104,7 +106,10 @@ impl App {
         self.fields.insert(id, value.into());
     }
     fn busy(&self) -> bool {
-        self.history.busy() || self.export.is_some() || self.report_job.is_some()
+        self.history.busy()
+            || self.editor.working()
+            || self.export.is_some()
+            || self.report_job.is_some()
     }
     fn locked(&self) -> bool {
         self.running || self.busy() || self.capture_worker.pending()

@@ -19,23 +19,42 @@ fn row_icon(row: &Row) -> Icon {
 }
 /// DirectWrite indexes UTF-16 units. Keep each grapheme and its decorations in
 /// the same layout, including emoji and non-BMP characters.
-fn paragraph_text(c: &essay_history::Change, mode: ChangeView, full: bool, colors: Palette)
-    -> (String, Vec<TextMark>) {
+fn paragraph_text(
+    c: &essay_history::Change,
+    mode: ChangeView,
+    full: bool,
+    colors: Palette,
+) -> (String, Vec<TextMark>) {
     use essay_history::EditKind::*;
     let mut text = String::new();
     let mut marks = Vec::new();
     let mut start = 0;
     for run in &c.runs {
-        if (mode == ChangeView::Before && run.kind == Add) || (mode == ChangeView::After && run.kind == Remove) {
+        if (mode == ChangeView::Before && run.kind == Add)
+            || (mode == ChangeView::After && run.kind == Remove)
+        {
             continue;
         }
-        let value = if full { &run.text } else { run.compact.as_ref().unwrap_or(&run.text) };
-        let value = if mode == ChangeView::Before { run.before.as_ref().unwrap_or(value) } else { value };
+        let value = if full {
+            &run.text
+        } else {
+            run.compact.as_ref().unwrap_or(&run.text)
+        };
+        let value = if mode == ChangeView::Before {
+            run.before.as_ref().unwrap_or(value)
+        } else {
+            value
+        };
         text.push_str(value);
         let length = value.encode_utf16().count() as u32;
         if mode == ChangeView::Edits && run.kind != Same && length > 0 {
             let removed = run.kind == Remove;
-            marks.push(TextMark{start,length,color:if removed {colors.remove} else {colors.add},removed});
+            marks.push(TextMark {
+                start,
+                length,
+                color: if removed { colors.remove } else { colors.add },
+                removed,
+            });
         }
         start += length;
     }
@@ -44,25 +63,36 @@ fn paragraph_text(c: &essay_history::Change, mode: ChangeView, full: bool, color
 
 impl Studio<'_> {
     pub(super) fn change_counts(&self, r: Rect, changes: &[essay_history::Change]) {
-        let mut x=0.;
-        let mut counts=[0;3];
+        let mut x = 0.;
+        let mut counts = [0; 3];
         for c in changes {
-            counts[0]+=c.added;
-            counts[1]+=c.replacements;
-            counts[2]+=c.removed;
+            counts[0] += c.added;
+            counts[1] += c.replacements;
+            counts[2] += c.removed;
         }
-        for (value,label,color,unit) in [
-            (counts[0],"新增",self.p.add,"字"),
-            (counts[1],"修改",self.p.secondary,"处"),
-            (counts[2],"删除",self.p.remove,"字"),
+        for (value, label, color, unit) in [
+            (counts[0], "新增", self.p.add, "字"),
+            (counts[1], "修改", self.p.secondary, "处"),
+            (counts[2], "删除", self.p.remove, "字"),
         ] {
-            if value==0 {continue}
-            let s=format!("{label} {value} {unit}");
-            let w=self.d.measure(&s,font(12).strong(),1000.).0+2.;
-            if x < r.w { self.d.text(r.at(x,0.,w.min(r.w-x),r.h),&s,font(12).strong(),color); }
-            x+=w+10.;
+            if value == 0 {
+                continue;
+            }
+            let s = format!("{label} {value} {unit}");
+            let w = self.d.measure(&s, font(12).strong(), 1000.).0 + 2.;
+            if x < r.w {
+                self.d.text(
+                    r.at(x, 0., w.min(r.w - x), r.h),
+                    &s,
+                    font(12).strong(),
+                    color,
+                );
+            }
+            x += w + 10.;
         }
-        if x==0. {self.d.text(r,"段落间距变化",font(12),self.p.secondary)}
+        if x == 0. {
+            self.d.text(r, "段落间距变化", font(12), self.p.secondary)
+        }
     }
 
     pub(super) fn timeline(&mut self, r: Rect, p: &Project) {
@@ -100,8 +130,8 @@ impl Studio<'_> {
         );
         self.button(
             bar.at(left + 344., 0., 78., 26.),
-            "AI 声明…",
-            Action::Open(Panel::Note(Prompt::Declaration)).when(!a.history.busy()),
+            "AI 活动…",
+            Action::Open(Panel::Activity),
         );
         self.divider(r.x, r.y + 49., r.w);
         let view = r.row(50., r.h - 50.);
@@ -289,11 +319,21 @@ impl Studio<'_> {
             );
         } else if e.kind.starts_with("reference.") {
             self.button(body.at(0., 0., 89., 27.), "查看资料", Action::Source(id));
-        } else if e.kind == "ai.declared" {
+        } else if matches!(e.kind.as_str(), "ai.visit" | "ai.note" | "ai.declared") {
+            let visit = e.kind == "ai.visit";
             self.button(
-                body.at(0., 0., 119., 27.),
-                "补充或修订…",
-                Action::Open(Panel::Note(Prompt::Revise(id))).when(ready),
+                body.at(0., 0., 122., 27.),
+                if visit {
+                    "查看前台时段…"
+                } else {
+                    "查看与修订…"
+                },
+                Action::Ai(if visit {
+                    activity_editor::Command::Locate(id)
+                } else {
+                    activity_editor::Command::Edit(id)
+                })
+                .when(ready),
             );
         } else if library::is_version(e) {
             self.diff(
@@ -346,46 +386,93 @@ impl Studio<'_> {
             });
             return;
         }
-        let full_view=more.is_none() && !plain;
-        let mode=if plain { ChangeView::After } else if full_view { self.a.form.change_view } else { ChangeView::Edits };
-        let full=plain || (full_view && self.a.form.full_paragraphs);
-        let width=(r.w-44.).max(20.);
-        let mut rows=Vec::new();
-        let mut height=0f32;
+        let full_view = more.is_none() && !plain;
+        let mode = if plain {
+            ChangeView::After
+        } else if full_view {
+            self.a.form.change_view
+        } else {
+            ChangeView::Edits
+        };
+        let full = plain || (full_view && self.a.form.full_paragraphs);
+        let width = (r.w - 44.).max(20.);
+        let mut rows = Vec::new();
+        let mut height = 0f32;
         for c in changes.iter().take(limit) {
-            let number=match mode {
-                ChangeView::Edits if c.current==0 => c.original,
+            let number = match mode {
+                ChangeView::Edits if c.current == 0 => c.original,
                 ChangeView::Before => c.original,
                 _ => c.current,
             };
-            if number==0 {continue}
-            let (text,marks)=paragraph_text(c,mode,full,self.p);
-            let blank=text.is_empty();
-            let layout=self.d.paragraph(if blank {"空段落".to_owned()} else {text},marks,width,self.p.mode==Mode::HighContrast);
-            let Ok(layout)=layout else {
-                self.d.text(r,"此段暂时无法排版，请恢复副本查看。",font(13).wrap(),self.p.secondary);
-                return
+            if number == 0 {
+                continue;
+            }
+            let (text, marks) = paragraph_text(c, mode, full, self.p);
+            let blank = text.is_empty();
+            let layout = self.d.paragraph(
+                if blank { "空段落".to_owned() } else { text },
+                marks,
+                width,
+                self.p.mode == Mode::HighContrast,
+            );
+            let Ok(layout) = layout else {
+                self.d.text(
+                    r,
+                    "此段暂时无法排版，请恢复副本查看。",
+                    font(13).wrap(),
+                    self.p.secondary,
+                );
+                return;
             };
-            let h=layout.height+12.;
-            rows.push((height,h,number,layout,blank));
-            height+=h;
+            let h = layout.height + 12.;
+            rows.push((height, h, number, layout, blank));
+            height += h;
         }
-        if rows.is_empty(){
-            self.d.text(r,if mode==ChangeView::Before {"这些段落是本次新增的。"}else{"这些段落已在此版删除。"},font(13).center(),self.p.secondary);
-            return
+        if rows.is_empty() {
+            self.d.text(
+                r,
+                if mode == ChangeView::Before {
+                    "这些段落是本次新增的。"
+                } else {
+                    "这些段落已在此版删除。"
+                },
+                font(13).center(),
+                self.p.secondary,
+            );
+            return;
         }
-        let footer=more.filter(|_| changes.len()>limit);
-        self.scroll(r,Zone::Diff,height+if footer.is_some(){32.}else{0.},|u,y|{
-            for (top,h,number,layout,blank) in rows{
-                let line=rect(r.x,y+top,r.w,h);
-                if !line.intersection(r).visible() {continue}
-                u.d.text(line.at(0.,4.,28.,20.),&number.to_string(),font(11).right(),u.p.secondary);
-                u.d.draw_paragraph(line.at(37.,5.,width,h-9.), &layout,if blank {u.p.secondary}else{u.p.text});
-            }
-            if let Some(id)=footer{
-                u.link(rect(r.x,y+height,r.w,28.),&format!("查看全部 {} 段",changes.len()),Action::Compare(id));
-            }
-        })
+        let footer = more.filter(|_| changes.len() > limit);
+        self.scroll(
+            r,
+            Zone::Diff,
+            height + if footer.is_some() { 32. } else { 0. },
+            |u, y| {
+                for (top, h, number, layout, blank) in rows {
+                    let line = rect(r.x, y + top, r.w, h);
+                    if !line.intersection(r).visible() {
+                        continue;
+                    }
+                    u.d.text(
+                        line.at(0., 4., 28., 20.),
+                        &number.to_string(),
+                        font(11).right(),
+                        u.p.secondary,
+                    );
+                    u.d.draw_paragraph(
+                        line.at(37., 5., width, h - 9.),
+                        &layout,
+                        if blank { u.p.secondary } else { u.p.text },
+                    );
+                }
+                if let Some(id) = footer {
+                    u.link(
+                        rect(r.x, y + height, r.w, 28.),
+                        &format!("查看全部 {} 段", changes.len()),
+                        Action::Compare(id),
+                    );
+                }
+            },
+        )
     }
     pub(super) fn compare(&mut self, r: Rect) {
         let a = self.a;
@@ -449,28 +536,37 @@ impl Studio<'_> {
             top += 41.;
         }
         let state = a.history.preview(e.id, f.base);
-        let plain=!version || f.base==0 || (e.parent.is_empty() && f.base<0);
-        if let Some(data)=state.filter(|s| !plain && !s.changes.is_empty()){
-            let modes=[ChangeView::Edits,ChangeView::Before,ChangeView::After];
-            self.segments(body.at(0.,top,178.,27.),&["改动","改前","改后"],f.change_view as usize, |i|Action::ShowChanges(modes[i]));
-            self.change_counts(body.at(193.,top,body.w-306.,27.),&data.changes);
-            if data.changes.iter().flat_map(|c|&c.runs).any(|run|run.compact.is_some()){
-                self.check(body.at(body.w-103.,top,103.,27.),"完整段落",f.full_paragraphs,Action::Toggle(Toggle::FullParagraphs));
+        let plain = !version || f.base == 0 || (e.parent.is_empty() && f.base < 0);
+        if let Some(data) = state.filter(|s| !plain && !s.changes.is_empty()) {
+            let modes = [ChangeView::Edits, ChangeView::Before, ChangeView::After];
+            self.segments(
+                body.at(0., top, 178., 27.),
+                &["改动", "改前", "改后"],
+                f.change_view as usize,
+                |i| Action::ShowChanges(modes[i]),
+            );
+            self.change_counts(body.at(193., top, body.w - 306., 27.), &data.changes);
+            if data
+                .changes
+                .iter()
+                .flat_map(|c| &c.runs)
+                .any(|run| run.compact.is_some())
+            {
+                self.check(
+                    body.at(body.w - 103., top, 103., 27.),
+                    "完整段落",
+                    f.full_paragraphs,
+                    Action::Toggle(Toggle::FullParagraphs),
+                );
             }
-            top+=39.;
+            top += 39.;
         }
         let block = body.row(top, body.h - top - 65.);
         self.d.fill(block, 14., self.p.group);
         let read = reader::readable(&e.name);
         let content = block.inset(12., 12.);
         let h = content.h - if read { 40. } else { 0. };
-        self.diff(
-            content.row(0., h),
-            state,
-            plain,
-            usize::MAX,
-            None,
-        );
+        self.diff(content.row(0., h), state, plain, usize::MAX, None);
         if read {
             self.button(
                 content.at(0., h + 11., 111., 28.),

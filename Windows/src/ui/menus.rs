@@ -5,7 +5,7 @@ pub(super) const CATEGORIES: [&str; 7] = [
     "文件版本",
     "截图",
     "资料",
-    "AI 声明",
+    "AI 活动与说明",
     "记录缺口",
     "会话",
 ];
@@ -24,6 +24,11 @@ impl App {
         };
         let f = &self.form;
         match pick {
+            Pick::AiStatus | Pick::AiPurpose | Pick::AiVersion | Pick::AiSource => {
+                for (id, label, on) in self.ai_choices(pick) {
+                    add(&label, id, on)
+                }
+            }
             Pick::Interval => {
                 for (i, v) in CAPTURE_INTERVALS_SECONDS.into_iter().enumerate() {
                     add(&interval(v), i, self.interval() == v)
@@ -150,10 +155,7 @@ impl App {
                 );
             }
             Popup::More => {
-                add(
-                    "AI 使用声明…",
-                    Open(Panel::Note(Prompt::Declaration)).when(ready),
-                );
+                add("AI 活动与说明…", Open(Panel::Activity));
                 add("管理存储空间…", Open(Panel::Storage).when(ready));
                 add("重命名…", Open(Panel::Rename(self.selected)).when(idle));
                 add("校验版本完整性", Run("verify", String::new()).when(ready));

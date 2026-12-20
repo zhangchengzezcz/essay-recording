@@ -237,7 +237,7 @@ impl App {
     pub(super) fn stop(&mut self) {
         self.cancel_capture();
         self.finish_ai();
-        self.ai.files_and_ai=false;
+        self.ai.files_and_ai = false;
         if self.running && !self.paused {
             self.poll(true);
         }
@@ -309,7 +309,13 @@ impl App {
             } else {
                 "session.started"
             },
-            if self.ai.files_and_ai { "文件与 AI 活动" } else if files_only { "仅记录文件" } else { "屏幕截图" },
+            if self.ai.files_and_ai {
+                "文件与 AI 活动"
+            } else if files_only {
+                "仅记录文件"
+            } else {
+                "屏幕截图"
+            },
         );
         if !files_only {
             self.capture(false)

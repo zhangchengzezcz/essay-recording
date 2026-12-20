@@ -23,6 +23,11 @@ impl Studio<'_> {
             ),
             Panel::Policy => (488., 460.),
             Panel::Storage => (510., 527.),
+            Panel::Activity | Panel::Statement => {
+                ((self.all.w - 54.).min(778.), (self.all.h - 48.).min(594.))
+            }
+            Panel::Picture => ((self.all.w - 54.).min(904.), (self.all.h - 48.).min(710.)),
+            Panel::Paragraphs | Panel::AttachFrame => (672., (self.all.h - 64.).min(536.)),
             Panel::Note(Prompt::Link) => (460., 164.),
             Panel::Note(_) => (460., 274.),
             Panel::Citation(_) => (450., 367.),
@@ -44,6 +49,11 @@ impl Studio<'_> {
             Panel::Frame(i) => self.frame(r, i),
             Panel::Policy => self.policy(r),
             Panel::Storage => self.storage(r),
+            Panel::Activity => self.ai_activity(r),
+            Panel::Statement => self.ai_editor(r),
+            Panel::Picture => self.ai_picture(r),
+            Panel::AttachFrame => self.ai_frames(r),
+            Panel::Paragraphs => self.ai_paragraphs(r),
             Panel::Note(prompt) => self.prompt(r, prompt),
             Panel::Citation(_) => self.citation(r),
             Panel::Associate(id) => self.associate(r, id),
@@ -464,7 +474,7 @@ impl Studio<'_> {
             y += 108.;
             for (i, label) in ["左", "上", "宽", "高"].iter().enumerate() {
                 let col = c.at(i as f32 * 90., y, 88., 25.);
-                self.d.text(col, *label, font(12), self.p.secondary);
+                self.d.text(col, label, font(12), self.p.secondary);
                 self.field(col.at(19., 0., 49., 25.), Field::Mask(i), label);
                 self.d
                     .text(col.at(70., 0., 18., 25.), "%", font(11), self.p.secondary)
@@ -605,7 +615,12 @@ impl Studio<'_> {
             font(12).wrap(),
             self.p.secondary,
         );
-        self.check(c.row(350.,24.),"未录制时自动检查文件，重开应用时校验历史",f.automatic,Action::Toggle(Toggle::Automatic));
+        self.check(
+            c.row(350., 24.),
+            "未录制时自动检查文件，重开应用时校验历史",
+            f.automatic,
+            Action::Toggle(Toggle::Automatic),
+        );
         self.actions(
             r,
             if bind { "关联" } else { "应用" },
@@ -711,22 +726,11 @@ impl Studio<'_> {
             match prompt {
                 Prompt::Link => "添加网页链接",
                 Prompt::Note(_) => "添加资料笔记",
-                _ => "AI 使用声明 · 用户自述",
             },
             font(18).bold(),
             self.p.text,
         );
-        let top = if matches!(prompt, Prompt::Declaration | Prompt::Revise(_)) {
-            self.d.text(
-                c.row(55., 40.),
-                "可记录使用的工具、用途和涉及的段落，分享时自行选择是否纳入。",
-                font(13).wrap(),
-                self.p.secondary,
-            );
-            103.
-        } else {
-            60.
-        };
+        let top = 60.;
         self.field(
             c.row(top, if link { 29. } else { r.h - top - 69. }),
             Field::Body,
@@ -832,6 +836,7 @@ impl Studio<'_> {
             Confirm::Remove(_)=>("移除这条资料与批注？","此项将从本项目的资料库和搜索索引中移除，保留其他版本仍在使用的内容。".into(),"移除",true),
             Confirm::Archive=>("导出项目归档？","包含已保存版本、资料、未选截图、备注及统计，不含仅索引的原件或文件夹授权。ZIP 未加密，请妥善保管。".into(),"选择位置…",false),
             Confirm::Prune=>("清理历史版本？",format!("将移除 {} 个旧版本快照，预计可回收 {} 的对象数据。固定版本、有关联的版本和还原所需的数据会保留。此操作无法撤销。",a.history.state.usage.expiring,file_size(a.history.state.usage.reclaimable)),"确认清理",true),
+            Confirm::DiscardNote=>("放弃对说明的更改？","本次编辑的文字、截图和关联内容将丢失，已保存的版本不受影响。".into(),"放弃",true),
             Confirm::LeaveReader|Confirm::DiscardPage(_)=>("放弃未保存的批注？","此操作会丢弃当前尚未保存的内容。".into(),"放弃",true)
         };
         let c = r.inset(25., 0.);

@@ -1,0 +1,176 @@
+use super::*;
+use activity_editor::Command as C;
+use essay_history::catalog::CATALOG;
+use windows_sys::Win32::Graphics::Gdi::*;
+
+fn ready(app: &mut App) {
+    let start = Instant::now();
+    while app.busy() {
+        app.background_at = Some(Instant::now());
+        app.history_tick();
+        assert!(start.elapsed() < Duration::from_secs(12));
+        std::thread::yield_now();
+    }
+    assert!(app.error.is_empty(), "{}", app.error);
+}
+
+// Draw real controls to an isolated Windows memory DC, never the user's screen.
+fn screen(app: &App, name: &str, action: Action) {
+    for (scale, mode) in [
+        (1., ui::Mode::Light),
+        (1.5, ui::Mode::Dark),
+        (2., ui::Mode::Light),
+    ] {
+        let (w, h) = ((960. * scale) as i32, (640. * scale) as i32);
+        unsafe {
+            let mut info: BITMAPINFO = std::mem::zeroed();
+            info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+            info.bmiHeader.biWidth = w;
+            info.bmiHeader.biHeight = -h;
+            info.bmiHeader.biPlanes = 1;
+            info.bmiHeader.biBitCount = 32;
+            let dc = CreateCompatibleDC(null_mut());
+            let mut pixels = null_mut();
+            let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut pixels, null_mut(), 0);
+            assert!(!dc.is_null() && !bitmap.is_null() && !pixels.is_null());
+            let old = SelectObject(dc, bitmap);
+            let mut d = ui::Canvas::new().unwrap();
+            d.begin(dc, w, h, scale, mode.colors().canvas).unwrap();
+            let scene = ui::render(
+                app,
+                &d,
+                mode,
+                ui::rect(0., 0., 960., 640.),
+                &ui::Pointer::default(),
+            );
+            d.end().unwrap();
+            let hit = scene
+                .find(&action)
+                .unwrap_or_else(|| panic!("{name}: missing {action:?}"));
+            assert_eq!(
+                scene.hit((hit.rect.cx(), hit.rect.cy())).unwrap().action,
+                action
+            );
+            if let Some(path) = std::env::var_os("ESSAY_UI_OUTPUT") {
+                let output = PathBuf::from(path);
+                fs::create_dir_all(&output).unwrap();
+                let raw = std::slice::from_raw_parts(pixels.cast::<u8>(), (w * h * 4) as usize);
+                let image = image::RgbImage::from_fn(w as u32, h as u32, |x, y| {
+                    let i = (y * w as u32 + x) as usize * 4;
+                    image::Rgb([raw[i + 2], raw[i + 1], raw[i]])
+                });
+                image.save(output.join(format!("{name}-{w}.png"))).unwrap();
+            }
+            drop(d);
+            SelectObject(dc, old);
+            DeleteObject(bitmap);
+            DeleteDC(dc);
+        }
+    }
+}
+fn act(app: &mut App, c: C) {
+    app.perform(null_mut(), Action::Ai(c)).unwrap();
+    ready(app);
+}
+#[test]
+fn activity_studio() {
+    unsafe {
+        assert!(CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) >= 0);
+    }
+    let p = Project {
+        id: format!("studio-{}", stamp()),
+        title: "河流与城市".into(),
+        ..Default::default()
+    };
+    p.save().unwrap();
+    let dir = p.dir();
+    let mut a = App {
+        projects: vec![p],
+        ..Default::default()
+    };
+    let sample = serde_json::json!({"session":"session-1","observation":{"tool":"Cursor","source":"desktop","started":"2026-12-17T10:20:00+08:00","ended":"2026-12-17T10:22:00+08:00","ms":120000,"rule":CATALOG.revision}});
+    a.history.state = essay_history::run(&dir, "ai-visit", &sample.to_string()).unwrap();
+    let visit = a.history.state.activity.visits[0].id;
+    screen(&a, "capture", Action::Open(Panel::Activity));
+    a.open_panel(Panel::Activity);
+    act(&mut a, C::Apps);
+    assert!(activity::Consent::load(a.project().unwrap()).apps);
+    act(&mut a, C::Expand("Cursor".into()));
+    screen(&a, "activity", Action::Ai(C::Visit(visit)));
+    act(&mut a, C::Visit(visit));
+    a.ai_choose(Pick::AiStatus, 1);
+    a.ai_choose(Pick::AiPurpose, 1);
+    a.set_field(
+        Field::AiMarkdown,
+        "## 我问了什么\n> 怎样让问题更中立？\n\n## 我如何核实和取舍\n- 保留地点\n- 删除预设结论"
+            .into(),
+    );
+    act(&mut a, C::Preview);
+    screen(&a, "markdown", Action::Ai(C::Save(true)));
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(320, 140, image::Rgb([250, 240, 230]))
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .unwrap();
+    a.editor
+        .pictures
+        .push(chat_picture::Attachment::from_file(bytes.get_ref()).unwrap());
+    act(&mut a, C::Tab(1));
+    act(&mut a, C::EditPicture(0));
+    let edit = a.editor.picture.as_mut().unwrap();
+    edit.drag((0.15, 0.15), (0.62, 0.45), true);
+    screen(&a, "mask", Action::ChatDrag);
+    act(&mut a, C::Apply);
+    act(&mut a, C::Save(true));
+    assert_eq!(a.panel(), Some(Panel::Activity));
+    let note = a.history.state.activity.notes[0].clone();
+    assert_eq!(note.statement.status, "used");
+    assert_eq!(a.history.state.prepared, vec![note.id]);
+    let saved = essay_history::contents(&dir, note.images[0]).unwrap();
+    assert_eq!(
+        essay_history::evidence::decode(&saved)
+            .unwrap()
+            .get_pixel(90, 35)
+            .0,
+        [30, 30, 30]
+    );
+    screen(&a, "notes", Action::Ai(C::Edit(note.id)));
+    a.close_panel();
+    a.open_panel(Panel::Report);
+    screen(&a, "share", Action::Save);
+    let pdf = report::render(a.project().unwrap(), &a.history.state, &a.form.report).unwrap();
+    for data in pdf.documents {
+        let document = lopdf::Document::load_mem(&data).unwrap();
+        let pages = document.get_pages();
+        let pictures = pages
+            .values()
+            .flat_map(|&p| document.get_page_images(p).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(pictures.len(), 1);
+        let pic = &pictures[0];
+        assert_eq!((pic.width, pic.height), (320, 140));
+        let image = document
+            .get_object(pic.id)
+            .unwrap()
+            .as_stream()
+            .unwrap()
+            .get_plain_content()
+            .unwrap();
+        assert_eq!(
+            &image[(35 * 320 + 90) * 3..(35 * 320 + 91) * 3],
+            &[30, 30, 30]
+        );
+        let mut reader = reader::Reader::report(data);
+        let page = reader.job.take().unwrap().join().unwrap().unwrap();
+        assert!(page.image.is_some());
+        assert_eq!(page.total as usize, pages.len());
+    }
+    a.close_panel();
+    act(&mut a, C::Edit(note.id));
+    a.ai_choose(Pick::AiStatus, 3);
+    act(&mut a, C::Save(false));
+    assert!(a.history.state.activity.totals.is_empty() && a.history.state.prepared.is_empty());
+    fs::remove_dir_all(dir).unwrap();
+    unsafe {
+        CoUninitialize();
+    }
+}

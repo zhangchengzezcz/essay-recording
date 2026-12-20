@@ -15,6 +15,8 @@ pub enum PickFile<'a> {
     Folder,
     Files,
     Photo(bool),
+    Chat,
+    Markdown,
     Save(&'a str),
 }
 fn path(item: &IShellItem) -> WinResult<String> {
@@ -51,6 +53,17 @@ fn show(owner: HWND, mode: PickFile) -> WinResult<Vec<String>> {
                 PickFile::Zip => dlg.SetFileTypes(&[COMDLG_FILTERSPEC {
                     pszName: w!("项目归档"),
                     pszSpec: w!("*.zip"),
+                }])?,
+                PickFile::Chat => {
+                    options |= FOS_ALLOWMULTISELECT;
+                    dlg.SetFileTypes(&[COMDLG_FILTERSPEC {
+                        pszName: w!("聊天截图"),
+                        pszSpec: w!("*.png;*.jpg;*.jpeg"),
+                    }])?;
+                }
+                PickFile::Markdown => dlg.SetFileTypes(&[COMDLG_FILTERSPEC {
+                    pszName: w!("Markdown"),
+                    pszSpec: w!("*.md;*.markdown;*.txt"),
                 }])?,
                 PickFile::Photo(library) => {
                     dlg.SetFileTypes(&[COMDLG_FILTERSPEC {

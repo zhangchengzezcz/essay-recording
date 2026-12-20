@@ -27,6 +27,11 @@ pub enum Panel {
     Frame(usize),
     Policy,
     Storage,
+    Activity,
+    Statement,
+    Picture,
+    Paragraphs,
+    AttachFrame,
     Note(Prompt),
     Citation(i64),
     Associate(i64),
@@ -40,8 +45,6 @@ pub enum Panel {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Prompt {
     Link,
-    Declaration,
-    Revise(i64),
     Note(i64),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +60,7 @@ pub enum Confirm {
     Prune,
     DiscardPage(u32),
     LeaveReader,
+    DiscardNote,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pick {
@@ -80,11 +84,14 @@ pub enum Pick {
     Language,
     Format,
     Avatar,
+    AiPurpose,
+    AiStatus,
+    AiVersion,
+    AiSource,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Toggle {
     Automatic,
-    Activity,
     Input,
     Apps,
     Smart,
@@ -148,6 +155,8 @@ pub enum Action {
     Preview,
     PreviewPage(usize),
     MaskDrag,
+    ChatDrag,
+    Ai(activity_editor::Command),
     SelectFrames(Selection),
     SaveNote,
     FrameStep(usize),
@@ -236,11 +245,12 @@ use shell::PickFile;
 impl App {
     pub fn perform(&mut self, hwnd: HWND, action: Action) -> Result<(), String> {
         self.changed();
-        if self.history.archiving() || self.report_job.is_some() {
+        if self.history.archiving() || self.report_job.is_some() || self.editor.working() {
             return Ok(());
         }
         match action {
-            Action::None | Action::Menu(_) | Action::MaskDrag => {}
+            Action::None | Action::Menu(_) | Action::MaskDrag | Action::ChatDrag => {}
+            Action::Ai(command) => self.ai_action(hwnd, command)?,
             Action::ShowChanges(view) => {
                 self.form.change_view = view;
                 self.scroll_to(Zone::Diff, 0.);
@@ -255,6 +265,9 @@ impl App {
             Action::Open(panel) => self.open_panel(panel),
             Action::Dismiss => match self.panel() {
                 Some(Panel::Video | Panel::Storyboard) if self.export.is_some() => return Ok(()),
+                Some(Panel::Statement) if self.editor.dirty => {
+                    self.open_panel(Panel::Confirm(Confirm::DiscardNote))
+                }
                 Some(Panel::Welcome(0)) => self.save_author(false)?,
                 Some(Panel::Welcome(_)) => self.wizard(-1),
                 Some(Panel::Frame(_)) => {
@@ -570,7 +583,6 @@ impl App {
     fn toggle(&mut self, t: Toggle) {
         let o = &mut self.form;
         match t {
-            Toggle::Activity => self.activity = !self.activity,
             Toggle::Smart => o.options.smart = !o.options.smart,
             Toggle::Input => o.options.input = !o.options.input,
             Toggle::Apps => {
@@ -735,6 +747,9 @@ impl App {
             Pick::Grid => f.grid = i,
             Pick::Language => f.language = i,
             Pick::Format => f.format = i,
+            Pick::AiStatus | Pick::AiPurpose | Pick::AiVersion | Pick::AiSource => {
+                self.ai_choose(picker, i)
+            }
             Pick::Avatar => {
                 f.author.symbol = i;
                 f.author.has_picture = false;

@@ -513,7 +513,13 @@ impl Canvas {
     }
     // Measure and paint the very same shaped layout. Changing font weights
     // after measuring can wrap one more line on a fractional-DPI display.
-    pub fn paragraph(&self, text: String, marks: Vec<TextMark>, w: f32, contrast: bool) -> Result<ParagraphLayout> {
+    pub fn paragraph(
+        &self,
+        text: String,
+        marks: Vec<TextMark>,
+        w: f32,
+        contrast: bool,
+    ) -> Result<ParagraphLayout> {
         let key = (text, marks, w.to_bits(), contrast);
         if let Some(existing) = self.paragraphs.borrow().get(&key) {
             return Ok(existing.clone());
@@ -521,32 +527,45 @@ impl Canvas {
         let layout = self.layout(&key.0, font(13).wrap(), w, 1_000_000., false)?;
         let mut metrics = DWRITE_TEXT_METRICS::default();
         unsafe {
-            let mut brushes=HashMap::new();
+            let mut brushes = HashMap::new();
             for mark in &key.1 {
-                let span = DWRITE_TEXT_RANGE { startPosition:mark.start, length:mark.length };
-                if let std::collections::hash_map::Entry::Vacant(slot)=brushes.entry(mark.color) {
-                    slot.insert(self.rt.CreateSolidColorBrush(&color(mark.color,1.),None)?);
+                let span = DWRITE_TEXT_RANGE {
+                    startPosition: mark.start,
+                    length: mark.length,
+                };
+                if let std::collections::hash_map::Entry::Vacant(slot) = brushes.entry(mark.color) {
+                    slot.insert(
+                        self.rt
+                            .CreateSolidColorBrush(&color(mark.color, 1.), None)?,
+                    );
                 }
-                layout.SetDrawingEffect(&brushes[&mark.color],span)?;
+                layout.SetDrawingEffect(&brushes[&mark.color], span)?;
                 if mark.removed {
-                    layout.SetStrikethrough(true,span)?;
-                }else{
-                    layout.SetFontWeight(DWRITE_FONT_WEIGHT_SEMI_BOLD,span)?;
-                    if contrast {layout.SetUnderline(true,span)?;}
+                    layout.SetStrikethrough(true, span)?;
+                } else {
+                    layout.SetFontWeight(DWRITE_FONT_WEIGHT_SEMI_BOLD, span)?;
+                    if contrast {
+                        layout.SetUnderline(true, span)?;
+                    }
                 }
             }
             layout.GetMetrics(&mut metrics)?;
         }
-        let value = ParagraphLayout {layout,height:metrics.height.ceil().max(17.)};
-        if key.0.len()<=4096 && key.1.len()<=128{
-            let mut cache=self.paragraphs.borrow_mut();
-            if cache.len()>=512 {cache.clear()}
-            cache.insert(key,value.clone());
+        let value = ParagraphLayout {
+            layout,
+            height: metrics.height.ceil().max(17.),
+        };
+        if key.0.len() <= 4096 && key.1.len() <= 128 {
+            let mut cache = self.paragraphs.borrow_mut();
+            if cache.len() >= 512 {
+                cache.clear()
+            }
+            cache.insert(key, value.clone());
         }
         Ok(value)
     }
-    pub fn draw_paragraph(&self,r:Rect,p:&ParagraphLayout,normal:Color) {
-        self.draw_layout(r,&p.layout,normal)
+    pub fn draw_paragraph(&self, r: Rect, p: &ParagraphLayout, normal: Color) {
+        self.draw_layout(r, &p.layout, normal)
     }
     pub fn change(
         &self,

@@ -8,6 +8,10 @@ pub use theme::*;
 
 #[derive(Clone, Copy, Debug, Hash, Eq, PartialEq)]
 pub enum Field {
+    AiTool,
+    AiQuery,
+    AiMarkdown,
+    AiExcerpt,
     Author,
     Title,
     Seconds,
@@ -33,7 +37,13 @@ impl Field {
     pub fn multi(self) -> bool {
         matches!(
             self,
-            Self::Note | Self::Body | Self::Redactions | Self::Annotation | Self::Excerpt
+            Self::AiMarkdown
+                | Self::AiExcerpt
+                | Self::Note
+                | Self::Body
+                | Self::Redactions
+                | Self::Annotation
+                | Self::Excerpt
         )
     }
     pub fn numeric(self) -> bool {
@@ -44,6 +54,9 @@ impl Field {
     }
     pub fn limit(self) -> usize {
         match self {
+            Self::AiTool => 160,
+            Self::AiMarkdown => 100_000,
+            Self::AiExcerpt => 40_000,
             Self::Author => 128,
             Self::Title => 256,
             Self::Seconds => 4,
@@ -67,6 +80,8 @@ pub enum Zone {
     Reader,
 }
 
+mod ai_statement;
+mod ai_views;
 mod capture;
 mod controls;
 mod files;
@@ -104,6 +119,7 @@ pub struct Scene {
     pub hits: Vec<Hit>,
     pub scrolls: Vec<Scroll>,
     pub edit: Option<EditBox>,
+    pub picture: Option<Rect>,
     pub default: Action,
     pub initial: Option<(Zone, f32)>,
 }
@@ -164,14 +180,16 @@ pub fn render(a: &App, d: &Canvas, mode: Mode, all: Rect, pointer: &Pointer) -> 
         u.layer(pointer.menu.is_none());
         u.sheet(panel);
     }
-    if a.history.archiving() || a.report_job.is_some() {
+    if a.history.archiving() || a.report_job.is_some() || a.editor.working() {
         u.layer(false);
         u.dim();
         let r = all.center(270., 80.);
         u.card(r, 16.);
         d.text(
             r,
-            if a.report_job.is_some() {
+            if a.editor.working() {
+                "正在处理说明…"
+            } else if a.report_job.is_some() {
                 "正在生成报告…"
             } else {
                 "正在导出项目…"

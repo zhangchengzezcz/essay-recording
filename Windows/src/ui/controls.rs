@@ -292,7 +292,7 @@ impl Studio<'_> {
         let focused = self.a.focus == Some(id) && self.active;
         let search = matches!(
             id,
-            Field::Search | Field::Query | Field::Find | Field::Associate
+            Field::Search | Field::Query | Field::Find | Field::Associate | Field::AiQuery
         );
         let multi = id.multi() && r.h > 40.;
         let radius = if search && id == Field::Query {

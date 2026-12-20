@@ -70,7 +70,9 @@ impl App {
                 {
                     self.library.resource = state.files[idx].resource.clone();
                     let versions = self.history.versions(&self.library.resource);
-                    if !self.library.browsing_older || !versions.iter().any(|e| e.id == self.library.version) {
+                    if !self.library.browsing_older
+                        || !versions.iter().any(|e| e.id == self.library.version)
+                    {
                         self.library.browsing_older = false;
                         self.library.version = versions.first().map_or(0, |v| v.id);
                     }
@@ -152,11 +154,16 @@ impl App {
             return String::new();
         };
         let number = e.ordinal.map_or(String::new(), |n| format!("第 {n} 版 · "));
-        format!("{number}{}", navigation::display_time(&e.time).replace('-', "/"))
+        format!(
+            "{number}{}",
+            navigation::display_time(&e.time).replace('-', "/")
+        )
     }
     pub fn set_field(&mut self, id: Field, value: String) {
         self.set(id, value);
         match id {
+            Field::AiQuery => self.scroll_to(Zone::Modal, 0.),
+            Field::AiTool | Field::AiMarkdown | Field::AiExcerpt => self.editor.dirty = true,
             Field::Search => self.scroll_to(Zone::Main, 0.),
             Field::Find | Field::Query => {
                 if self.page == Page::Research {

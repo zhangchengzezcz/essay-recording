@@ -353,25 +353,46 @@ mod tests {
     }
     #[test]
     fn preview_image() {
-        let mut target=std::io::Cursor::new(Vec::new());
-        image::RgbImage::new(630,420).write_to(&mut target,image::ImageFormat::Png).unwrap();
+        let mut target = std::io::Cursor::new(Vec::new());
+        image::RgbImage::new(630, 420)
+            .write_to(&mut target, image::ImageFormat::Png)
+            .unwrap();
         assert!(reader::decode(target.get_ref()).is_ok());
     }
     #[test]
     fn teacher_preview() {
-        unsafe { assert!(CoInitializeEx(null(),COINIT_APARTMENTTHREADED as u32)>=0); }
-        let fonts=Fonts::load().unwrap();
-        let mut writer=Writer::new(&fonts,false);
-        writer.write(&[essay_history::report::Block{style:"title".into(),text:"报告预览".into(),..Default::default()}]).unwrap();
-        let data=Arc::new(writer.finish().unwrap());
+        unsafe {
+            assert!(CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) >= 0);
+        }
+        let fonts = Fonts::load().unwrap();
+        let mut writer = Writer::new(&fonts, false);
+        writer
+            .write(&[essay_history::report::Block {
+                style: "title".into(),
+                text: "报告预览".into(),
+                ..Default::default()
+            }])
+            .unwrap();
+        let data = Arc::new(writer.finish().unwrap());
         for _ in 0..2 {
-            let mut reader=reader::Reader::report(data.clone());
-            let page=reader.job.take().unwrap().join().unwrap().unwrap();
-            assert_eq!(page.total,1);
+            let mut reader = reader::Reader::report(data.clone());
+            let page = reader.job.take().unwrap().join().unwrap().unwrap();
+            assert_eq!(page.total, 1);
             let image = page.image.unwrap();
             assert!(image.width > 1000 && image.height > 1500);
-            assert!(image.pixels.chunks_exact(4).filter(|px| px[0]<128).count() > 500);
+            assert!(
+                image
+                    .pixels
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .filter(|px| px[0] < 128)
+                    .count()
+                    > 500
+            );
         }
-        unsafe {CoUninitialize();}
+        unsafe {
+            CoUninitialize();
+        }
     }
 }

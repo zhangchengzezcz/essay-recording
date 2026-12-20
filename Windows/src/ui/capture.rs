@@ -74,7 +74,7 @@ impl Studio<'_> {
         } else {
             self.control(
                 row.at(x, 0., 111., 31.),
-                "开始录制",
+                "开始截图",
                 Some(Icon::Record),
                 Style::Quiet,
                 Action::Start(false).when(!project.archived && !capturing),
@@ -143,7 +143,12 @@ impl Studio<'_> {
             let status = if a.paused {
                 "已暂停".into()
             } else if a.files_only {
-                "仅记录文件".into()
+                if a.ai.files_and_ai {
+                    "文件与 AI 活动"
+                } else {
+                    "仅记录文件"
+                }
+                .into()
             } else {
                 let secs = a
                     .next
@@ -173,44 +178,49 @@ impl Studio<'_> {
             );
         }
         let mut top = 110.;
-        if a.page == Page::Capture
-            && !a.files_only
-            && (a.privacy.input
-                || a.privacy.apps
-                || project.tracked_seconds > 0
-                || !project.apps.is_empty())
-        {
-            let area = head.at(0., top - 6., 120., 23.);
-            self.d.icon(
-                area.at(0., 0., 12., 23.),
-                if a.activity { Icon::Down } else { Icon::Right },
-                11.,
-                p.secondary,
+        if a.page == Page::Capture {
+            use activity_editor::Command;
+            let row = head.row(top - 6., 26.);
+            self.link(
+                row.at(0., 0., 124., 26.),
+                "活动统计与 AI…",
+                Action::Open(Panel::Activity),
             );
+            let feedback = &a.ai.feedback;
+            let label = if !feedback.tool.is_empty() {
+                format!(
+                    "{} · {}",
+                    feedback.tool,
+                    essay_history::report::duration(feedback.elapsed)
+                )
+            } else if !feedback.web.is_empty() {
+                format!("网站 · {}", feedback.web)
+            } else if a.running && a.files_only && !a.ai.files_and_ai {
+                "本次未开启 AI 识别".into()
+            } else if a.ai.consent.enabled() {
+                "已允许本项目在记录时识别 AI 工具".into()
+            } else {
+                "可手动添加使用说明".into()
+            };
             self.d.text(
-                area.at(16., 0., 90., 23.),
-                "活动统计",
+                row.at(134., 0., row.w - 365., 26.),
+                &label,
                 font(12),
                 p.secondary,
             );
-            self.hit(area, "活动统计", Action::Toggle(Toggle::Activity));
-            top += 24.;
-            if a.activity {
-                let [keys, clicks, scroll, distance] = project.counts;
-                self.d.text(head.row(top-6.,21.),&format!("按键 {keys} 次    点击 {clicks} 次    滚动 {scroll} 次    移动 {distance} px"),font(12),p.secondary);
-                top += 22.;
-                if !project.apps.is_empty() {
-                    let apps = project
-                        .apps
-                        .iter()
-                        .map(|(k, v)| format!("{k}  {}", navigation::duration(*v)))
-                        .collect::<Vec<_>>()
-                        .join("   ·   ");
-                    self.d
-                        .text(head.row(top - 6., 21.), &apps, font(12), p.secondary);
-                    top += 22.;
-                }
+            if !a.running && !a.history.state.root.is_empty() && !project.archived {
+                self.link(
+                    row.at(row.w - 227., 0., 100., 26.),
+                    "仅记录文件",
+                    Action::Start(true).when(!capturing),
+                );
+                self.link(
+                    row.at(row.w - 125., 0., 125., 26.),
+                    "文件与 AI 活动",
+                    Action::Ai(Command::Start).when(!capturing && a.ai.consent.enabled()),
+                );
             }
+            top += 32.;
         }
         self.divider(r.x, r.y + top, r.w);
         top += 1.;
@@ -230,7 +240,7 @@ impl Studio<'_> {
     pub(super) fn captures(&mut self, area: Rect, p: &Project) {
         if p.frames.is_empty() {
             let note = format!(
-                "点击「开始录制」后，每 {} 秒检查一次所选范围。",
+                "点击「开始截图」后，每 {} 秒检查一次所选范围。",
                 p.interval_seconds()
             );
             self.empty(
