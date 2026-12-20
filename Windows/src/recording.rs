@@ -226,6 +226,7 @@ impl App {
         self.cancel_capture();
         self.history.next = None;
         self.poll(true);
+        self.finish_ai();
         self.paused = true;
         self.event("session.paused", reason);
         if !reason.is_empty() {
@@ -235,6 +236,8 @@ impl App {
     }
     pub(super) fn stop(&mut self) {
         self.cancel_capture();
+        self.finish_ai();
+        self.ai.files_and_ai=false;
         if self.running && !self.paused {
             self.poll(true);
         }
@@ -252,6 +255,7 @@ impl App {
         self.history_tick();
         self.read_tick();
         self.export_tick();
+        self.sample_ai();
         if self.running && !self.paused {
             let old = self.projects[self.selected].seconds;
             self.poll(false);
@@ -305,12 +309,13 @@ impl App {
             } else {
                 "session.started"
             },
-            if files_only { "仅记录文件" } else { "" },
+            if self.ai.files_and_ai { "文件与 AI 活动" } else if files_only { "仅记录文件" } else { "屏幕截图" },
         );
         if !files_only {
             self.capture(false)
         }
         self.history_tick();
+        self.resume_ai();
         Ok(())
     }
     pub fn interrupt(&mut self, display_change: bool) {

@@ -272,7 +272,9 @@ impl App {
                 .unwrap_or_else(|_| Err("报告生成失败。".into()))
             {
                 Ok(bytes) => {
-                    self.reader = reader::Reader::report(bytes);
+                    self.report_language = 0;
+                    self.reader = reader::Reader::report(bytes.documents[0].clone());
+                    self.report_preview = bytes;
                     self.open_panel(Panel::Reader)
                 }
                 Err(e) => self.fail(e),

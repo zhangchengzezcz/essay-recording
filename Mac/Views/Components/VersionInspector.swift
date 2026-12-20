@@ -5,9 +5,10 @@ struct VersionInspector: View {
     let initial: HistoryItem
     @State private var currentID: Int64?
     @State private var base: Int64 = -1
-    @State private var changes = [LineChange]()
-    @State private var summary = ""
-    @State private var waiting = true
+    @State private var result: VersionPreview?
+    @State private var mode: ParagraphChange.Mode = .edits
+    @State private var expanded = false
+    @State private var readError = ""
     @State private var showReader: ReadingCopy?
     @Environment(\.dismiss) private var close
 
@@ -17,11 +18,14 @@ struct VersionInspector: View {
     }
     private var current: HistoryItem { items.first { $0.id == (currentID ?? initial.id) } ?? initial }
     private var key: String { String(current.id) + (base >= 0 ? "\n\(base)" : "") }
+    private var query: VersionQuery { VersionQuery(folder: store.folder, key: key) }
+    private var plain: Bool { initial.reference || base == 0 || (current.parent.isEmpty && base < 0) }
     private var readable: Bool {
         ["pdf","jpg","jpeg","heic","webp","png","tiff"].contains((current.name as NSString).pathExtension.lowercased())
     }
 
     var body: some View {
+        let preview = result?.query == query ? result : nil
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Image(systemName: "doc.on.doc").font(.title2).foregroundStyle(.tint)
@@ -29,22 +33,22 @@ struct VersionInspector: View {
                 Spacer()
                 if !initial.reference {
                     Button { store.send(current.pinned ? "unpin" : "pin", String(current.id)) } label: {
-                        Label(current.pinned ? "取消固定" : "固定版本", systemImage: current.pinned ? "pin.fill" : "pin")
+                        Label(current.pinned ? L10n.text("Unpin") : L10n.text("Pin Version"), systemImage: current.pinned ? "pin.fill" : "pin")
                     }.disabled(store.busy)
                 }
-                Button("完成") { close() }.keyboardShortcut(.defaultAction)
+                Button(L10n.text("Done")) { close() }.keyboardShortcut(.defaultAction)
             }
             if !initial.reference {
                 HStack {
-                    Picker("基准", selection: $base) {
-                        Text("上一版").tag(Int64(-1))
-                        Text("显示全部正文").tag(Int64(0))
+                    Picker(L10n.text("Compare with"), selection: $base) {
+                        Text(L10n.text("Previous Version")).tag(Int64(-1))
+                        Text(L10n.text("Show All Text")).tag(Int64(0))
                         ForEach(items.filter { $0.id != current.id }) { item in
                             Text(label(item)).tag(item.id)
                         }
                     }
                     Image(systemName: "arrow.right").foregroundStyle(.secondary)
-                    Picker("查看", selection: Binding(get: { current.id }, set: { value in
+                    Picker(L10n.text("View"), selection: Binding(get: { current.id }, set: { value in
                         if base == value { base = -1 }
                         currentID = value
                     })) {
@@ -52,51 +56,63 @@ struct VersionInspector: View {
                     }
                 }
             }
-            Group {
-                if waiting { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
-                else if changes.isEmpty {
-                    VStack(alignment: .leading, spacing: 18) {
-                        Text(summary).lineSpacing(6).textSelection(.enabled)
-                        if readable { Button("打开此版预览", action: read) }
-                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 3) {
-                            ForEach(Array(changes.enumerated()), id: \.offset) { _, line in
-                                DiffLine(line: line, plain: initial.reference || base == 0 || (current.parent.isEmpty && base < 0))
-                            }
-                        }.textSelection(.enabled)
+            if let preview, !plain, !preview.rows.isEmpty {
+                HStack(spacing: 12) {
+                    Picker(L10n.text("Changed paragraphs"), selection: $mode) {
+                        ForEach(ParagraphChange.Mode.allCases, id: \.self) { value in
+                            Text(value.title).tag(value)
+                        }
+                    }.labelsHidden().pickerStyle(.segmented).frame(width: 174)
+                    ChangeCounts(totals: preview.totals)
+                    Spacer(minLength: 0)
+                    if preview.totals.shortened {
+                        Toggle(L10n.text("Full paragraphs"), isOn: $expanded).toggleStyle(.checkbox)
                     }
+                }
+            }
+            Group {
+                if let preview {
+                    if preview.rows.isEmpty {
+                        VStack(alignment: .leading, spacing: 18) {
+                            Text(readError.isEmpty ? preview.summary : readError).lineSpacing(6).textSelection(.enabled)
+                            if readable { Button(L10n.text("Preview this version"), action: read) }
+                        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        let visible = preview.rows.filter { $0.number(in: mode) != 0 }
+                        if visible.isEmpty {
+                            Text(mode == .before ? L10n.text("These paragraphs were added in this version.") : L10n.text("These paragraphs were removed in this version."))
+                                .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            ScrollView {
+                                LazyVStack(alignment: .leading, spacing: 3) {
+                                    ForEach(Array(visible.enumerated()), id: \.offset) { _, row in
+                                        ParagraphView(row: row, mode: mode, expanded: expanded)
+                                    }
+                                }.textSelection(.enabled)
+                            }.id(key)
+                        }
+                    }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }.padding(12).background(StudioSurface.group, in: .rect(cornerRadius: 14))
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    if current.name.lowercased().hasSuffix(".docx") { Text("仅比较正文和表格，忽略已删除修订、页眉、批注和样式。") }
-                    if summary.contains("预览已截断") { Text("预览已截断，可另存完整原件。") }
+                    if current.name.lowercased().hasSuffix(".docx") { Text(L10n.text("Compares body text and tables. Skips tracked deletions, headers, comments and formatting.")) }
+                    if preview?.summary.contains(L10n.text("Partial preview")) == true { Text(L10n.text("Partial preview. Save a copy to see the complete original.")) }
                     Text("SHA-256   " + String(current.hash.prefix(16)) + "…").monospaced().help(current.hash)
                 }.font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                if !initial.reference { Button("加入资料库") { store.send("collect", String(current.id)) }.disabled(store.busy) }
-                Button("恢复为副本…") { store.save(current) }.modifier(PrimaryRecordingButton())
+                if !initial.reference { Button(L10n.text("Add to Research")) { store.send("collect", String(current.id)) }.disabled(store.busy) }
+                Button(L10n.text("Restore a Copy…")) { store.save(current) }.modifier(PrimaryRecordingButton())
             }
             if !store.message.isEmpty { Text(store.message).font(.caption).foregroundStyle(.secondary) }
         }.padding(22).frame(width: 738, height: 528)
         .presentationBackground(StudioSurface.canvas)
-            .task(id: key) {
-                guard let folder = store.folder else { return }
-                waiting = true
-                let query = key
-                do {
-                    let reply = try await HistoryEngine.shared.run(folder,"diff",query)
-                    guard !Task.isCancelled, query == key else { return }
-                    changes = reply.changes
-                    summary = reply.preview
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    changes = []
-                    summary = error.localizedDescription
-                }
-                waiting = false
+            .task(id: query) {
+                let request = query
+                mode = .edits; expanded = false; readError = ""
+                if let next = await request.load(), request == query { result = next }
             }
             .sheet(item: $showReader) { copy in ResearchReader(copy: copy, store: store) }
     }
@@ -107,35 +123,78 @@ struct VersionInspector: View {
         Task {
             do {
                 let data = try await HistoryEngine.shared.contents(folder,item.id)
-                showReader = ReadingCopy(item: item, data: data)
-            } catch { summary = error.localizedDescription }
+                if item.id == current.id, store.folder == folder { showReader = ReadingCopy(item: item, data: data) }
+            } catch { if item.id == current.id { readError = error.localizedDescription } }
         }
     }
 
     private func label(_ item: HistoryItem) -> String {
-        let versions = items.filter(\.version)
-        let number = versions.firstIndex { $0.id == item.id }.map { "第 \(versions.count - $0) 版 · " } ?? ""
-        return number + (item.date?.formatted(date: .numeric, time: .standard) ?? item.time)
+        item.versionTimestamp
     }
 }
 
-struct DiffLine: View {
-    let line: LineChange
-    var plain = false
+private enum ChangeColor {
+    static func added(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 0.36, green: 0.87, blue: 0.57) : Color(red: 0.02, green: 0.43, blue: 0.22)
+    }
+    static func removed(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 1, green: 0.48, blue: 0.46) : Color(red: 0.73, green: 0.14, blue: 0.16)
+    }
+}
+
+struct ChangeCounts: View {
+    let totals: ChangeSummary
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let deleted = line.kind == "remove"
-        let color: Color = plain ? .primary : deleted ? .red : .green
-        HStack(alignment: .firstTextBaseline, spacing: 9) {
-            Text("\(line.line)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                .frame(width: 38, alignment: .trailing)
-            if !plain {
-                Text(deleted ? "−" : "+").font(.body.bold().monospaced()).foregroundStyle(color)
-                    .accessibilityLabel(deleted ? "删除" : "新增")
+        HStack(spacing: 9) {
+            if totals.added > 0 { Text(L10n.text("Added %@", totals.added)).foregroundStyle(ChangeColor.added(scheme)) }
+            if totals.replacements > 0 { Text(L10n.text("Revised %@", totals.replacements)).foregroundStyle(.secondary) }
+            if totals.removed > 0 { Text(L10n.text("Deleted %@", totals.removed)).foregroundStyle(ChangeColor.removed(scheme)) }
+            if totals.added + totals.replacements + totals.removed == 0 { Text(L10n.text("Paragraph spacing changed")).foregroundStyle(.secondary) }
+        }.font(.caption.monospacedDigit().weight(.medium)).accessibilityElement(children: .combine)
+    }
+}
+
+struct ParagraphView: View {
+    let row: ParagraphChange
+    var mode: ParagraphChange.Mode = .edits
+    var expanded = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
+
+    private var paragraph: AttributedString {
+        var result = AttributedString()
+        for (kind, value) in row.fragments(mode: mode, expanded: expanded) {
+            var part = AttributedString(value)
+            switch kind {
+            case .same: break
+            case .add, .replace:
+                part.foregroundColor = ChangeColor.added(scheme)
+                part.font = .body.weight(.semibold)
+                if differentiate { part.underlineStyle = .single }
+            case .remove:
+                part.foregroundColor = ChangeColor.removed(scheme)
+                part.strikethroughStyle = .single
             }
-            Text("\(Text(line.prefix).foregroundStyle(.secondary))\(Text(line.text).foregroundStyle(color).strikethrough(deleted && !plain))\(Text(line.suffix).foregroundStyle(.secondary))")
-                .lineSpacing(4).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }.padding(.vertical, 6).padding(.horizontal, 5).background(plain ? .clear : color.opacity(0.085), in: .rect(cornerRadius: 6))
+            result.append(part)
+        }
+        if result.characters.isEmpty {
+            result = AttributedString(L10n.text("Empty paragraph"))
+            result.foregroundColor = .secondary
+            result.font = .callout.italic()
+        }
+        return result
+    }
+
+    var body: some View {
+        let number = row.number(in: mode)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(String(number)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                .accessibilityLabel(L10n.text("Paragraph %@", number))
+                .frame(minWidth: 22, alignment: .trailing)
+            Text(paragraph).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(.vertical, 6).padding(.trailing, 4)
     }
 }
 
@@ -149,29 +208,32 @@ struct WorkspaceSettings: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(store.pendingFolder == nil ? "记录范围与容量" : "关联工作空间").font(.title2.bold())
+            Text(store.pendingFolder == nil ? L10n.text("Tracking and Storage") : L10n.text("Link workspace")).font(.title2.bold())
             Label(store.pendingFolder?.path ?? store.snapshot.root, systemImage: "folder")
                 .foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
-            Picker("默认方式", selection: $settings.mode) {
-                Text("仅索引").tag("index")
-                Text("保存版本").tag("versions")
+            Picker(L10n.text("Default mode"), selection: $settings.mode) {
+                Text(L10n.text("Index only")).tag("index")
+                Text(L10n.text("Save versions")).tag("versions")
             }.pickerStyle(.segmented)
-            Text(settings.mode == "versions" ? "读取常用文档和图片，单文件至多 64 MiB。保存副本用于比较和恢复，原件保持不变。" : "仅记录文件名、大小、时间和文件标识。已单独指定保存版本的文件沿用自己的设置。")
+            Text(settings.mode == "versions" ? L10n.text("Reads supported documents and images up to 64 MiB each. Saves copies for comparison and recovery. Originals stay in place.") : L10n.text("Records only file name, size, time and identifier. Per-file version settings still apply."))
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            TextField("排除项目", text: $settings.exclude, prompt: Text("例如 私人, *.jpg, 草稿/附件"))
+            Toggle(L10n.text("Check files when recording is off"), isOn: $settings.automatic)
+            Text(L10n.text("Checks history when the app opens. Only the latest saved version can be recovered after time away. This won’t start screen capture or AI detection."))
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            TextField(L10n.text("Exclusions"), text: $settings.exclude, prompt: Text(L10n.text("Example: Personal, *.jpg, Draft/Attachments")))
                 .textFieldStyle(.roundedBorder)
             HStack {
-                Text("版本库上限")
+                Text(L10n.text("Version storage limit"))
                 Spacer()
                 TextField("0", value: $settings.quota, format: .number.grouping(.never)).frame(width: 86)
                 Text("MiB").foregroundStyle(.secondary)
             }
-            Text("0 表示不设上限。达到上限后仅登记变动，已有版本不会自动删除。")
+            Text(L10n.text("Set 0 for no limit. At the limit, only changes are logged. Previous versions are kept."))
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Spacer()
-                Button("取消") { close() }.keyboardShortcut(.cancelAction)
-                Button(store.pendingFolder == nil ? "应用" : "关联") {
+                Button(L10n.text("Cancel")) { close() }.keyboardShortcut(.cancelAction)
+                Button(store.pendingFolder == nil ? L10n.text("Apply") : L10n.text("Linked")) {
                     if let url = store.pendingFolder {
                         store.submit("connect", WorkspaceConnection(path: url.path, policy: settings))
                     } else { store.submit("policy", settings) }
@@ -195,51 +257,51 @@ struct ProjectStorage: View {
         let stats = store.snapshot.usage
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("项目存储空间").font(.title2.bold())
+                Text(L10n.text("Project Storage")).font(.title2.bold())
                 Spacer()
-                Button("完成") { close() }.keyboardShortcut(.defaultAction)
+                Button(L10n.text("Done")) { close() }.keyboardShortcut(.defaultAction)
             }
             let total = stats.database + stats.screenshots + stats.managed + stats.exports
             Text(fileSize(total)).font(.largeTitle.weight(.medium)).monospacedDigit()
             VStack(spacing: 10) {
-                metric("截图", stats.screenshots)
-                metric("历史数据库与索引", stats.database)
-                metric("托管文件", stats.managed)
-                metric("其他项目文件", stats.exports)
+                metric(L10n.text("Screenshots"), stats.screenshots)
+                metric(L10n.text("History and index"), stats.database)
+                metric(L10n.text("Managed files"), stats.managed)
+                metric(L10n.text("Other project files"), stats.exports)
                 Divider()
-                metric("版本及资料原始大小", stats.logical)
-                metric("去重压缩后的对象", stats.stored)
-                Text("\(stats.versions) 个版本 · \(stats.objects) 个独立对象 · \(stats.deltas) 个增量")
+                metric(L10n.text("Original versions and sources"), stats.logical)
+                metric(L10n.text("Compressed unique objects"), stats.stored)
+                Text(L10n.text("Versions %@ · Unique objects %@ · Deltas %@", stats.versions, stats.objects, stats.deltas))
                     .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }.padding(16).background(StudioSurface.group, in: .rect(cornerRadius: 14))
             HStack {
-                Button("校验完整性") { store.send("verify") }
-                Button("清除缓存 · \(fileSize(stats.cache))") { store.send("clear-cache") }
+                Button(L10n.text("Verify Versions")) { store.send("verify") }
+                Button(L10n.text("Clear Cache · %@", fileSize(stats.cache))) { store.send("clear-cache") }
                 Spacer()
                 if store.busy { ProgressView().controlSize(.small) }
             }.disabled(store.busy)
             HStack {
-                Stepper("每个文件保留最近 \(keep) 版", value: $keep, in: 1...1000)
+                Stepper(L10n.text("Versions to keep per file · %@", keep), value: $keep, in: 1...1000)
                 Spacer()
-                Button("预览清理范围…") {
+                Button(L10n.text("Review Cleanup…")) {
                     Task {
                         await store.perform("estimate", String(keep))
                         let u = store.snapshot.usage
                         guard !store.snapshot.token.isEmpty else { return }
                         token = store.snapshot.token
-                        preview = "将移除 \(u.expiring) 个旧版本快照，预计可回收 \(fileSize(u.reclaimable)) 的对象数据。固定版本、有关联的版本和还原所需的数据会保留。此操作无法撤销。"
+                        preview = L10n.text("Removing %@ older snapshots can free about %@. Pinned and linked versions and required recovery data will be kept. This can’t be undone.", u.expiring, fileSize(u.reclaimable))
                         confirm = u.expiring > 0
-                        if !confirm { store.message = "当前策略下没有可清理的版本。" }
+                        if !confirm { store.message = L10n.text("There are no versions to remove with these settings.") }
                     }
                 }
             }.disabled(store.busy || store.recording)
-            Text(store.message.isEmpty ? "容量上限可在工作空间的记录设置中调整。" : store.message).font(.callout).foregroundStyle(.secondary)
+            Text(store.message.isEmpty ? L10n.text("Adjust the storage limit in workspace tracking settings.") : store.message).font(.callout).foregroundStyle(.secondary)
         }.frame(width: 460).padding(24)
         .presentationBackground(StudioSurface.canvas)
             .task { await store.perform("storage", "") }
-            .alert("清理历史版本？", isPresented: $confirm) {
-                Button("取消", role: .cancel) {}
-                Button("确认清理", role: .destructive) { store.send("prune", "\(keep)\n" + token) }
+            .alert(L10n.text("Remove older versions?"), isPresented: $confirm) {
+                Button(L10n.text("Cancel"), role: .cancel) {}
+                Button(L10n.text("Remove Versions"), role: .destructive) { store.send("prune", "\(keep)\n" + token) }
             } message: { Text(preview) }
     }
 

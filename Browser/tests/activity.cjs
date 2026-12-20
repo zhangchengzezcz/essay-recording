@@ -1,0 +1,62 @@
+// Run against the generated extension directories, with no live browser or
+// network. Inject tab/permission changes into the actual background script.
+const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
+const vm = require("node:vm"), crypto = require("node:crypto");
+const identify = require("../extension/match.js");
+const root = path.resolve(process.argv[2]);
+const read = (type, file) => fs.readFileSync(path.join(root, type, file),"utf8");
+const readCatalog = type => vm.runInNewContext(read(type,"catalog.js") + "\nrules");
+const catalog = readCatalog("chromium");
+const manifest = JSON.parse(read("chromium","manifest.json"));
+assert.equal(crypto.createHash("sha256").update(Buffer.from(manifest.key,"base64")).digest("hex")
+  .slice(0,32).replace(/./g, c => String.fromCharCode(97+parseInt(c,16))), "lhllfjcgpjegnlfckembmlnaedcgpdco");
+for (const type of ["chromium","firefox","safari"]) {
+  const m = JSON.parse(read(type,"manifest.json")), rules = readCatalog(type);
+  assert.deepEqual(m.permissions, ["nativeMessaging"]);
+  assert(!m.host_permissions && !m.content_scripts);
+  assert(!m.optional_host_permissions.some(h => h.includes("<all_urls>") || h.includes("*.")));
+  for (const [route, tool] of rules.routes) {
+    assert.equal(identify("https://"+route+"/test?remove=private",rules),tool);
+    assert(m.optional_host_permissions.includes("https://"+route.split("/")[0]+"/*"));
+  }
+}
+for (const [url,answer] of [
+  ["https://chatgpt.com/codex/tasks/123","Codex"],
+  ["https://chatgpt.com/codex-new","ChatGPT"],
+  ["https://github.com/copilotish",""],
+  ["https://claude.ai/login",""],
+  ["https://github.com/copilot","GitHub Copilot"],
+  ["https://www.doubao.com/chat/123","豆包"],
+  ["http://chat.deepseek.com",""],["https://chatgpt.com.evil.invalid/codex",""],
+  ["https://chatgpt.com@evil.invalid",""], ["https://claude.ai:1234",""],
+  ["https://chatgpt.com/%70ricing",""],["https://chatgpt.com/codex/docs",""],
+  ["file:///chatgpt.com",""],["https://agent.minimax.io/agent","MiniMax"]
+]) assert.equal(identify(url,catalog),answer,url);
+
+(async function() {
+  let enabled=false, allowed=true, timer, queries=0, hooks={};
+  let win={id:5,focused:true,type:"normal"}, tab={id:3,active:true,url:"https://chatgpt.com/codex/PRIVATE",title:"SECRET"};
+  const sent=[];
+  function event(key) { return { addListener(f) { hooks[key]=f; } }; }
+  const api = {
+    permissions:{getAll:async()=>({origins:allowed?["https://chatgpt.com/*"]:[]}),onAdded:event("add"),onRemoved:event("remove")},
+    windows:{getLastFocused:async()=>win,onFocusChanged:event("focus")},
+    tabs:{query:async args=>{ queries++;assert(args.active);return [tab]; },onActivated:event("tab"),onUpdated:event("update")},
+    runtime:{onStartup:event("start"),onInstalled:event("install"),sendNativeMessage:async(_host,value)=>{
+      sent.push(value);return {enabled,token:"temporary"};
+    }}
+  };
+  vm.runInNewContext(["catalog.js","match.js","background.js"].map(f=>read("safari",f)).join("\n"),
+    {browser:api,URL,setInterval:f=>{timer=f;return 1},clearInterval:()=>{timer=null},setTimeout,clearTimeout});
+  const drain=()=>new Promise(resolve=>setImmediate(resolve));
+  await drain();assert.equal(queries,0);
+  enabled=true;await timer();assert.equal(sent.at(-1).tool,"Codex");
+  const epoch=sent.at(-1).epoch;
+  hooks.tab();await drain();assert(sent.at(-1).epoch!==epoch);
+  tab.incognito=true;await timer();assert.equal(sent.at(-1).state,"inactive");
+  tab.incognito=false;win.focused=false;await timer();assert.equal(sent.at(-1).state,"inactive");
+  win.focused=true;delete tab.url;await timer();assert.equal(sent.at(-1).state,"other");
+  allowed=false;hooks.remove();await drain();assert.equal(timer,null);
+  assert(!/SECRET|PRIVATE|https:|tabId|windowId/.test(JSON.stringify(sent)));
+  console.log("Verified browser manifests, origin, "+catalog.routes.length+" routes, exclusions, focus, switching, revoke and privacy");
+})().catch(e=>{console.error(e);process.exitCode=1});

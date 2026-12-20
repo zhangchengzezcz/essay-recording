@@ -11,7 +11,6 @@ fn main() {
         .define("UNICODE", None)
         .define("_UNICODE", None)
         .file("native/bridge.cpp")
-        .file("native/reader.cpp")
         .compile("recorder");
     for lib in [
         "gdiplus",

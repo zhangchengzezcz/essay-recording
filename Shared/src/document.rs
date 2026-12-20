@@ -1,6 +1,5 @@
 use anyhow::{ensure, Result};
 use quick_xml::{events::Event, Reader};
-use similar::{ChangeTag, TextDiff};
 use std::io::{Cursor, Read};
 
 pub fn extract(name: &str, bytes: &[u8]) -> Result<String> {
@@ -148,115 +147,38 @@ pub fn matching(db: &rusqlite::Connection, query: &str) -> Result<Vec<i64>> {
 }
 
 use crate::objects;
+use crate::Change;
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Default, Clone, Serialize, Deserialize)]
-pub struct Change {
-    pub kind: String,
-    pub line: usize,
-    pub prefix: String,
-    pub text: String,
-    pub suffix: String,
-}
+const CACHE_VERSION: i32 = 3;
 
-fn part(kind: &str, line: usize, raw: &str, other: &str) -> Change {
-    let raw = raw.trim_end_matches(['\r', '\n']);
-    let other = other.trim_end_matches(['\r', '\n']);
-    let front = raw
-        .chars()
-        .zip(other.chars())
-        .take_while(|(a, b)| a == b)
-        .map(|(c, _)| c.len_utf8())
-        .sum::<usize>();
-    let back = raw[front..]
-        .chars()
-        .rev()
-        .zip(other[front..].chars().rev())
-        .take_while(|(a, b)| a == b)
-        .map(|(c, _)| c.len_utf8())
-        .sum::<usize>();
-    Change {
-        kind: kind.into(),
-        line,
-        prefix: raw[..front].into(),
-        text: raw[front..raw.len() - back].into(),
-        suffix: raw[raw.len() - back..].into(),
-    }
-}
-
-fn compare(name: &str, old: &[u8], new: &[u8]) -> Result<(String, Vec<Change>)> {
-    let before = if old.is_empty() {
+fn compare(
+    name: &str,
+    old: &[u8],
+    new: &[u8],
+    plain: bool,
+    redactions: &str,
+) -> Result<(String, Vec<Change>)> {
+    let before = if plain {
         String::new()
     } else {
         extract(name, old)?
     };
     let after = extract(name, new)?;
-    let mut result = String::new();
-    let mut changes = Vec::new();
-    let diff = TextDiff::configure()
-        .timeout(std::time::Duration::from_millis(500))
-        .diff_lines(&before, &after);
-    'ops: for op in diff.ops() {
-        let minus = op.old_range();
-        let plus = op.new_range();
-        for change in diff.iter_changes(op) {
-            let (kind, lead, line, other) = match change.tag() {
-                ChangeTag::Insert => {
-                    let i = change.new_index().unwrap_or_default();
-                    let j = minus.start + i.saturating_sub(plus.start);
-                    (
-                        "add",
-                        "+ ",
-                        i,
-                        if minus.contains(&j) {
-                            diff.old_slices()[j]
-                        } else {
-                            ""
-                        },
-                    )
-                }
-                ChangeTag::Delete => {
-                    let i = change.old_index().unwrap_or_default();
-                    let j = plus.start + i.saturating_sub(minus.start);
-                    (
-                        "remove",
-                        "- ",
-                        i,
-                        if plus.contains(&j) {
-                            diff.new_slices()[j]
-                        } else {
-                            ""
-                        },
-                    )
-                }
-                ChangeTag::Equal => continue,
-            };
-            let raw = change.value().trim_end_matches(['\r', '\n']);
-            let mut text = raw.chars().take(8000).collect::<String>();
-            if text.len() < raw.len() {
-                text.push('…');
-            }
-            result.push_str(lead);
-            result.push_str(&text);
-            result.push('\n');
-            changes.push(part(kind, line + 1, &text, other));
-            if result.len() > 100_000 || changes.len() >= 3000 {
-                result.push_str("… 预览已截断");
-                break 'ops;
-            }
-        }
-    }
-    if result.is_empty() {
-        result.push_str("提取到的正文无差异，格式或其他部分可能改变。");
-    }
+    let (mut result, changes) = crate::comparison::compare(&before, &after, plain, redactions);
     if name.to_lowercase().ends_with(".docx") {
         result.push_str("\n按当前正文和表格比较，忽略已删除修订、批注、页眉和样式。");
     }
     Ok((result, changes))
 }
 
-pub fn diff(db: &Connection, name: &str, parent: &str, key: &str) -> Result<(String, Vec<Change>)> {
+pub fn diff(
+    db: &Connection,
+    name: &str,
+    parent: &str,
+    key: &str,
+    redactions: &str,
+) -> Result<(String, Vec<Change>)> {
     let suffix = std::path::Path::new(name)
         .extension()
         .unwrap_or_default()
@@ -268,25 +190,27 @@ pub fn diff(db: &Connection, name: &str, parent: &str, key: &str) -> Result<(Str
     } else {
         objects::read(db, parent)?
     };
-    if let Some(data) = db
-        .query_row(
-            "SELECT content FROM diff_cache WHERE old=? AND new=? AND suffix=? AND version=2",
-            params![parent, key, suffix],
-            |r| r.get::<_, Vec<u8>>(0),
-        )
-        .optional()?
-    {
-        let mut raw = Vec::new();
-        if zstd::Decoder::new(&data[..])
-            .and_then(|d| d.take(2_000_000).read_to_end(&mut raw))
-            .is_ok()
+    if redactions.is_empty() {
+        if let Some(data) = db
+            .query_row(
+                "SELECT content FROM diff_cache WHERE old=? AND new=? AND suffix=? AND version=?",
+                params![parent, key, suffix, CACHE_VERSION],
+                |r| r.get::<_, Vec<u8>>(0),
+            )
+            .optional()?
         {
-            if let Ok(value) = serde_json::from_slice(&raw) {
-                return Ok(value);
+            let mut raw = Vec::new();
+            if zstd::Decoder::new(&data[..])
+                .and_then(|d| d.take(2_000_000).read_to_end(&mut raw))
+                .is_ok()
+            {
+                if let Ok(value) = serde_json::from_slice(&raw) {
+                    return Ok(value);
+                }
             }
         }
     }
-    let output = compare(name, &old, &bytes).unwrap_or_else(|_| {
+    let output = compare(name, &old, &bytes, parent.is_empty(), redactions).unwrap_or_else(|_| {
         (
             format!(
                 "原件快照 · {} 字节\nSHA-256  {}\n无法可靠比较正文，可恢复为副本。",
@@ -296,10 +220,13 @@ pub fn diff(db: &Connection, name: &str, parent: &str, key: &str) -> Result<(Str
             Vec::new(),
         )
     });
+    if !redactions.is_empty() {
+        return Ok(output);
+    }
     let packed = zstd::encode_all(serde_json::to_vec(&output)?.as_slice(), 3)?;
     db.execute(
-        "INSERT OR REPLACE INTO diff_cache VALUES(?,?,?,2,?)",
-        params![parent, key, suffix, packed],
+        "INSERT OR REPLACE INTO diff_cache VALUES(?,?,?,?,?)",
+        params![parent, key, suffix, CACHE_VERSION, packed],
     )?;
     Ok(output)
 }

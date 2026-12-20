@@ -14,9 +14,9 @@ Keep writing in Word, Pages, WPS or your usual editor. essay recording saves a l
 | Computer | Release asset | Getting started |
 | --- | --- | --- |
 | Apple silicon Mac, macOS 14 Sonoma or later | `essay-recording-…-macOS-arm64.dmg` | [Open the disk image](docs/images/mac-install.png), drag **essay recording** into **Applications**, then eject it. |
-| Windows 11, x64 | `essay-recording-…-Windows-x64.exe` | Save the single executable in a folder you trust and open it. No installer is required. |
+| Windows 11, x64 | `essay-recording-…-Windows-x64-Setup.exe` | Run the installer. The optional browser integration is included. |
 
-These are development builds. The Mac app has an ad hoc signature and has not been notarized by Apple. The Windows executable has no publisher signature. Check the file against `SHA256SUMS` in the same release before opening it. Use `shasum -a 256` on macOS or `Get-FileHash -Algorithm SHA256` in PowerShell with the downloaded file path. A matching digest checks the download against that release.
+These are development builds. The Mac app is signed with an Apple Development certificate and has not been notarized by Apple. The Windows executable has no publisher signature. Check the file against `SHA256SUMS` in the same release before opening it. Use `shasum -a 256` on macOS or `Get-FileHash -Algorithm SHA256` in PowerShell with the downloaded file path. A matching digest checks the download against that release.
 
 **Before upgrading**, quit the app and back up your projects. Keep any linked documents separately. Opening a project may upgrade its local history database.
 
@@ -34,7 +34,7 @@ These are development builds. The Mac app has an ad hoc signature and has not be
 | Projects | Search recent and archived projects, check storage, import an archive or resume a project. Archiving a project keeps its data on disk. |
 | Capture | Choose 30 seconds, 1, 2 or 5 minutes, or **自定义** for 5–3600 seconds. Smart capture skips similar frames and can miss subtle edits. Use **立即截图** for a milestone. Add notes and choose which frames to export. |
 | Timeline | Search events, filter by session or category, and revisit screenshots, file changes, sources and voluntary AI disclosures. |
-| Workspace | Compare saved versions, pin important ones and restore under a new filename. Additions and deletions are marked with + and −. Text and DOCX body comparisons omit some formatting. PDFs and other complex formats retain snapshots where possible. |
+| Workspace | Compare saved versions, pin important ones and restore under a new filename. Inline edits highlight new text in green and show removed text in red with a strikethrough. Text and DOCX body comparisons omit some formatting. PDFs and other complex formats retain snapshots where possible. |
 | Research | Save PDFs, documents, images and web links. Add notes, citations, page annotations and links to draft versions. Search extracted text and saved OCR. Mac can index a PDF text layer. Windows uses on-demand page OCR and installed recognition languages. |
 
 ## Light and dark appearance
@@ -49,12 +49,16 @@ The workspace follows the system appearance. A white or black canvas keeps the d
 ## Choose what to share
 
 - **MP4, PDF storyboard or PNG** uses included screenshots. Review titles, notes, timestamps and activity summaries before sharing. Windows saves these exports inside the project folder.
-- **Process report PDF** lets you select versions, changes, sources, disclosures and pictures. Check the preview page by page. Text replacements cannot hide pixels in a screenshot. A report describes the records that were kept. Gaps are possible, AI disclosures are self-reported and the app does not assign an originality score.
+- **Project report** saves Chinese and English PDFs together. Your own writing stays in its original language. All retained project screenshots start selected, including frames excluded from video. Check the preview and remove sensitive images before sharing. File edits are optional. Reports distinguish omitted screenshots from deletions and flag timing overlaps without inferring what a deleted image showed. Text replacements cannot hide pixels in a screenshot. A report describes the records that were kept. Gaps are possible, AI disclosures are self-reported and the app does not assign an originality score.
 - **Project ZIP** is an unencrypted backup of saved records, including excluded screenshots, notes and sources. Index-only content, unsaved originals and folder permissions are outside the archive. Import creates a separate project. Relink your folder to resume tracking. Older timestamps without a time zone use the importing computer’s local time.
 
 ## Privacy and storage
 
-Projects stay on your computer. Capture takes periodic still images. Check the selected target and mask before recording confidential material. For display capture on Mac you can exclude an app. Windows skips the whole frame when the excluded app has a visible window. Some protected windows may be blank. Optional input statistics count activity without saving typed text. Screenshots and document versions can still contain private text.
+Projects stay on your computer. Linked workspaces can track edits even when capture is off and reconcile files when the app reopens. The app cannot reconstruct intermediate edits made while it was closed.
+
+AI activity detection is optional per project. [Browser setup](Browser/README.md) requires separate permission. Foreground time does not establish that someone used AI. Chat text and pictures are added manually.
+
+Capture takes periodic still images. Check the selected target and mask before recording confidential material. For display capture on Mac you can exclude an app. Windows skips the whole frame when the excluded app has a visible window. Some protected windows may be blank. Optional input statistics count activity without saving typed text. Screenshots and document versions can still contain private text.
 
 | Platform | Local project data |
 | --- | --- |
@@ -65,12 +69,12 @@ Folder checks run on connection, during sessions and when you refresh. Quick sav
 
 ## Development
 
-Keep [Mac](Mac/), [Windows](Windows/) and [Shared](Shared/) together. Both builds use stable Rust and locked Cargo dependencies. The shared library uses SQLite transactions, JSON metadata, SHA-256 content identifiers, Zstandard and bounded deltas. On Mac, managed imports try a filesystem clone before copying. ZIP archives include a checksum manifest. Local checksums cannot establish authorship or whether AI was used.
+Keep [Mac](Mac/), [Windows](Windows/), [Browser](Browser/), [build](build/) and [Shared](Shared/) together. Both builds use stable Rust and locked Cargo dependencies. The shared library uses SQLite transactions, JSON metadata, SHA-256 content identifiers, Zstandard and bounded deltas. On Mac, managed imports try a filesystem clone before copying. ZIP archives include a checksum manifest. Local checksums cannot establish authorship or whether AI was used.
 
 | Platform | Toolchain and entry point | Output |
 | --- | --- | --- |
 | macOS | SwiftUI and AppKit. Use Xcode 27, Python 3 and a logged-in Finder session. Open [EssayRecording.xcodeproj](EssayRecording.xcodeproj/) to edit or run [build/Build.command](build/Build.command) to package for the host architecture. | `build/Output/essay recording.dmg` |
-| Windows | Rust and Win32 with native C++ bridges for capture, media and document APIs. Use the x64 MSVC Rust toolchain, Visual Studio C++ Build Tools and a Windows SDK with C++/WinRT. Run [Windows/Build.cmd](Windows/Build.cmd) from an x64 Native Tools prompt. | `Windows\dist\essay recording.exe` |
+| Windows | Rust and Win32 with native C++ bridges for capture and media. PDF previews use Hayro and OCR uses Windows APIs. Use the x64 MSVC Rust toolchain, Visual Studio C++ Build Tools and a Windows SDK and Inno Setup 6 with the Simplified Chinese translation. Run [Windows/Build.cmd](Windows/Build.cmd) from an x64 Native Tools prompt. | `Windows\dist\essay-recording-…-Windows-x64-Setup.exe` |
 
 Run `cargo test --manifest-path Shared/Cargo.toml --release --locked` for history and archive tests. On Mac, [Test.command](build/Scripts/Test.command) compiles deployment targets 14, 15, 26 and 27, then runs export and navigation tests on the host. Run the packaging command separately. Windows builds run the native dialog and export tests. [Cross-platform exchange](docs/Testing.md) requires both systems.
 

@@ -165,7 +165,10 @@ fn deltas_pins_associations_and_stale_cleanup_preview() {
     }
     assert!(t.call("list", "").usage.deltas > 0);
     let diff = t.call("diff", format!("{}\n{}", ids[11], ids[3]));
-    assert!(diff.preview.contains("- step 3") && diff.preview.contains("+ step 11"));
+    assert_eq!(diff.preview, "第 3001 段 · step 【改为 11】\n");
+    assert_eq!(diff.changes[0].runs[1].before.as_deref(), Some("3"));
+    let reverse = t.call("diff", format!("{}\n{}", ids[3], ids[11]));
+    assert_eq!(reverse.preview, "第 3001 段 · step 【改为 3】\n");
     let r = t.call("link", "https://example.org/source").sources[0].id;
     t.call("associate", format!("{r}\n{}", ids[4]));
     t.call("pin", a);
@@ -314,3 +317,74 @@ fn legacy_database_is_migrated_and_event_mutation_detected() {
     )
     .is_err());
 }
+
+#[test]
+fn paragraph_cache_migration_and_redaction_before_markup() {
+    let t = Case::new();
+    let path = t.files.join("草稿.md");
+    fs::write(&path, "Project PRIVATE\n起初文本").unwrap();
+    let first = t.bind().files[0].latest;
+    fs::write(&path, "Project PRIVATE-23\n起初的文本").unwrap();
+    let next = t.call("rescan", "").files[0].latest;
+    let expected = t.call("diff", next);
+    assert_eq!(expected.changes.len(), 2);
+    assert_eq!(expected.changes[0].added, 3);
+    // Simulate a project with the old, compressed line-cache format.
+    let legacy = zstd::encode_all(br#"["legacy",[]]"#.as_slice(), 1).unwrap();
+    t.db()
+        .execute("UPDATE diff_cache SET version=2,content=?", [legacy])
+        .unwrap();
+    let migrated = t.call("diff", next);
+    assert_eq!(migrated.preview, expected.preview);
+    assert_eq!(migrated.changes[1].runs[1].text, "的");
+    let report = t.call("report-diff", format!("{next}\n{first}\nprivate-23"));
+    assert!(!report.preview.contains("PRIVATE") && !report.preview.contains("23"));
+    assert!(report.preview.contains("已隐藏段落") && report.preview.contains("起初【+的】文本"));
+    assert!(report.changes.is_empty() && report.entries.is_empty());
+    assert_eq!(t.call("report-diff", first).preview, "未选择两个版本，不附正文。");
+    assert_eq!(t.call("diff", next).preview, expected.preview);
+    let plain = t.call("diff", format!("{next}\n0"));
+    assert_eq!(plain.preview, "Project PRIVATE-23\n起初的文本\n");
+    assert_eq!(
+        contents(&t.dir, first).unwrap(),
+        "Project PRIVATE\n起初文本".as_bytes()
+    );
+}
+
+#[test]
+fn docx_runs_are_joined_before_comparing_and_binary_files_stay_snapshots() {
+    let t = Case::new();
+    let doc = t.files.join("论文.docx");
+    let save = |first: &str, second: &str| {
+        let mut zip = zip::ZipWriter::new(fs::File::create(&doc).unwrap());
+        zip.start_file(
+            "word/document.xml",
+            zip::write::SimpleFileOptions::default(),
+        )
+        .unwrap();
+        write!(zip,"<w:document><w:p><w:r><w:t>{first}</w:t></w:r><w:r><w:t>{second}</w:t></w:r></w:p><w:p><w:r><w:t>下一段</w:t></w:r></w:p></w:document>").unwrap();
+        zip.finish().unwrap();
+    };
+    save("请输出那段", "内容的 prompt。");
+    t.bind();
+    save("请输出", "这段内容的 prompt。");
+    let d = t.call("diff", t.call("rescan", "").files[0].latest);
+    assert_eq!(d.changes.len(), 1);
+    assert_eq!(d.changes[0].replacements, 1);
+    assert_eq!(d.changes[0].runs[1].text, "这");
+    assert_eq!(d.changes[0].runs[1].before.as_deref(), Some("那"));
+    assert_eq!(d.preview.matches("prompt").count(), 1);
+    assert!(!d.preview.contains("下一段"));
+    fs::write(t.files.join("sample.pdf"), b"%PDF").unwrap();
+    let pdf = t
+        .call("rescan", "")
+        .files
+        .into_iter()
+        .find(|f| f.name == "sample.pdf")
+        .unwrap();
+    let d = t.call("diff", pdf.latest);
+    assert!(d.changes.is_empty() && d.preview.contains("原件快照"));
+}
+
+#[path = "cases/activity.rs"]
+mod activity;

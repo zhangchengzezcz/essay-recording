@@ -12,6 +12,9 @@ nonisolated struct HistoryItem: Decodable, Identifiable, Sendable {
     let parent, resource, session: String
     let related: Int64
     let pinned: Bool
+    let ordinal: Int?
+    var versionLabel: String { ordinal.map { L10n.text("Version %@", $0) } ?? L10n.text("File Version") }
+    var versionTimestamp: String { versionLabel + " · " + (date?.formatted(date: .numeric, time: .standard) ?? time) }
     var version: Bool { !hash.isEmpty && (kind == "file.added" || kind == "version.saved") }
     var reference: Bool { kind == "reference.added" || kind == "reference.link" }
     var displayName: String { kind == "reference.link" ? name : (name as NSString).lastPathComponent }
@@ -22,8 +25,11 @@ nonisolated struct HistoryItem: Decodable, Identifiable, Sendable {
             return [metadata.author, metadata.title, metadata.publisher].filter { !$0.isEmpty }.joined(separator: " · ")
         case "reference.annotation":
             guard let annotation = annotation else { return "" }
-            return "第 \(annotation.page) 页 · " + annotation.text
-        case "file.renamed", "file.moved": return "原位置 · " + detail
+            return L10n.text("Page %@ · ", annotation.page) + annotation.text
+        case "file.renamed", "file.moved": return L10n.text("Previous location · ") + detail
+        case "file.added", "file.modified", "version.saved", "file.deleted",
+             "workspace.bound", "workspace.policy", "storage.cleaned", "coverage.gap", "coverage.resumed",
+             "ai.gap", "ai.resumed": return L10n.history(detail)
         default: return detail
         }
     }
@@ -37,29 +43,32 @@ nonisolated struct HistoryItem: Decodable, Identifiable, Sendable {
     }
     var title: String {
         switch kind {
-        case "file.added": "新增文件"
-        case "version.saved": "保存版本"
-        case "file.deleted": "移除文件"
-        case "file.renamed": "重命名"
-        case "file.moved": "移动文件"
-        case "version.restoredCopy": "已恢复副本"
-        case "reference.added": "添加资料"
-        case "reference.note": "资料笔记"
-        case "reference.link": "网页资料"
-        case "workspace.bound": "关联工作空间"
-        case "workspace.unbound": "解除关联"
-        case "ai.declared": "AI 使用声明"
-        case "file.modified": "文件变动"
-        case "workspace.policy": "更新记录范围"
-        case "version.expired": "快照已清理"
-        case "storage.cleaned": "清理历史"
-        case "coverage.gap": "记录不完整"
-        case "coverage.resumed": "恢复检查"
-        case "reference.citation": "编辑引用"
-        case "reference.annotation": "页面批注"
-        case "reference.associated": "关联文件版本"
-        case "reference.detached": "解除版本关联"
-        case "reference.removed": "资料已移除"
+        case "file.added": L10n.text("File added")
+        case "version.saved": L10n.text("Save versions")
+        case "file.deleted": L10n.text("File removed")
+        case "file.renamed": L10n.text("Rename")
+        case "file.moved": L10n.text("File moved")
+        case "version.restoredCopy": L10n.text("Copy restored")
+        case "reference.added": L10n.text("Add sources")
+        case "reference.note": L10n.text("Source note")
+        case "reference.link": L10n.text("Web source")
+        case "workspace.bound": L10n.text("Link workspace")
+        case "workspace.unbound": L10n.text("Unlink")
+        case "ai.declared", "ai.note": L10n.text("AI notes")
+        case "ai.visit": L10n.text("AI tool in foreground")
+        case "ai.gap": L10n.text("Website detection interrupted")
+        case "ai.resumed": L10n.text("Website detection resumed")
+        case "file.modified": L10n.text("File changed")
+        case "workspace.policy": L10n.text("Tracking settings changed")
+        case "version.expired": L10n.text("Snapshot removed")
+        case "storage.cleaned": L10n.text("Clear history")
+        case "coverage.gap": L10n.text("Incomplete record")
+        case "coverage.resumed": L10n.text("Checking resumed")
+        case "reference.citation": L10n.text("Edit citation")
+        case "reference.annotation": L10n.text("Page annotation")
+        case "reference.associated": L10n.text("Link file version")
+        case "reference.detached": L10n.text("Unlink version")
+        case "reference.removed": L10n.text("Source removed")
         default: kind
         }
     }
@@ -69,6 +78,7 @@ nonisolated struct WorkspacePolicy: Codable, Sendable {
     var mode = "versions"
     var exclude = ""
     var quota: Int64 = 0
+    var automatic = true
 }
 
 nonisolated struct WorkspaceConnection: Encodable, Sendable {
@@ -114,17 +124,94 @@ nonisolated struct PageText: Codable, Sendable {
     var selected = ""
 }
 
-nonisolated struct LineChange: Decodable, Sendable {
-    let kind, prefix, text, suffix: String
-    let line: Int
+nonisolated struct ParagraphChange: Decodable, Sendable {
+    struct Run: Decodable, Sendable {
+        enum Kind: String, Decodable, Sendable { case same, add, remove, replace }
+        let kind: Kind
+        let text: String
+        let before, compact: String?
+    }
+    let original, current, added, removed, replacements: Int
+    let runs: [Run]
+
+    enum Mode: String, CaseIterable {
+        case edits, before, after
+        var title: String {
+            switch self {
+            case .edits: L10n.text("Changes")
+            case .before: L10n.text("Before")
+            case .after: L10n.text("After")
+            }
+        }
+    }
+
+    func number(in mode: Mode) -> Int {
+        switch mode {
+        case .edits: current == 0 ? original : current
+        case .before: original
+        case .after: current
+        }
+    }
+
+    func fragments(mode: Mode, expanded: Bool) -> [(Run.Kind, String)] {
+        runs.compactMap { run in
+            if mode == .before && run.kind == .add || mode == .after && run.kind == .remove { return nil }
+            let text = expanded ? run.text : run.compact ?? run.text
+            if mode == .before { return (.same, run.before ?? text) }
+            return (mode == .edits ? run.kind : .same, text)
+        }
+    }
+}
+
+nonisolated struct ChangeSummary: Sendable {
+    var added = 0, removed = 0, replacements = 0
+    var shortened = false
+    init(_ rows: [ParagraphChange] = []) {
+        for row in rows {
+            added += row.added
+            removed += row.removed
+            replacements += row.replacements
+            shortened = shortened || row.runs.contains { $0.compact != nil }
+        }
+    }
+}
+
+// Bind results to both the project and the version pair. A newly selected
+// version must never briefly display another file's text or change counts.
+nonisolated struct VersionQuery: Equatable, Sendable {
+    let folder: URL?
+    let key: String
+
+    func load() async -> VersionPreview? {
+        guard let folder, !Task.isCancelled else { return nil }
+        do {
+            let reply = try await HistoryEngine.shared.run(folder, "diff", key)
+            guard !Task.isCancelled else { return nil }
+            return VersionPreview(query: self, rows: reply.changes, summary: reply.changes.isEmpty ? L10n.history(reply.preview) : (reply.preview.hasSuffix("预览已截断") ? L10n.text("Partial preview") : ""), totals: ChangeSummary(reply.changes))
+        } catch {
+            guard !Task.isCancelled else { return nil }
+            return VersionPreview(query: self, rows: [], summary: error.localizedDescription, totals: ChangeSummary())
+        }
+    }
+}
+
+nonisolated struct VersionPreview: Sendable {
+    let query: VersionQuery
+    let rows: [ParagraphChange]
+    let summary: String
+    let totals: ChangeSummary
 }
 
 nonisolated struct HistorySnapshot: Decodable, Sendable {
+    var activity = AIActivity()
+    var report = ReportDocument()
+    var english = ReportDocument()
+    var prepared = [Int64]()
     var root = ""
     var policy = WorkspacePolicy()
     var files = [WorkspaceFile]()
     var sources = [SourceInfo]()
-    var changes = [LineChange]()
+    var changes = [ParagraphChange]()
     var pages = [PageText]()
     var usage = StorageUsage()
     var managed = false
@@ -177,21 +264,10 @@ actor HistoryEngine {
         defer { essay_history_free(buffer) }
         let data = Data(String(cString: buffer).utf8)
         if let reply = try? JSONDecoder().decode([String:String].self, from: data), let error = reply["error"] {
-            throw NSError(domain: "History", code: 1, userInfo: [NSLocalizedDescriptionKey: error])
+            throw NSError(domain: "History", code: 1, userInfo: [NSLocalizedDescriptionKey: L10n.history(error)])
         }
-        return try JSONDecoder().decode(HistorySnapshot.self, from: data)
-    }
-}
-
-final class FolderMonitor {
-    private let handle: UnsafeMutableRawPointer?
-    private var checked = Date.distantPast
-    init(folder: String) { handle = essay_watch_start(folder) }
-    deinit { essay_watch_stop(handle) }
-    func needsScan() -> Bool {
-        if let handle { return essay_watch_due(handle) }
-        guard Date.now.timeIntervalSince(checked) > 5 else { return false }
-        checked = .now
-        return true
+        var reply = try JSONDecoder().decode(HistorySnapshot.self, from: data)
+        if action != "import" { reply.message = L10n.history(reply.message) }
+        return reply
     }
 }

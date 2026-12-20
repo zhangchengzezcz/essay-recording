@@ -75,6 +75,12 @@ pub fn save(db: &Connection, dir: &Path, dest: &Path, previews: Option<&Path>) -
             "linkedTaskTitle",
             "keyboardTelemetryAuthorized",
             "appUsageTrackingAuthorized",
+            "aiApps",
+            "aiWeb",
+            "aiAppsAuthorized",
+            "aiWebAuthorized",
+            "aiTracking",
+            "aiWebsiteTracking",
             "root",
             "bookmark",
             "folderID",
@@ -161,7 +167,7 @@ pub fn save(db: &Connection, dir: &Path, dest: &Path, previews: Option<&Path>) -
         writer.start_file("manifest.json", SimpleFileOptions::default())?;
         serde_json::to_writer(
             &mut writer,
-            &serde_json::json!({"schemaVersion":2,"head":schema::get(db,"head")?,"sha256":manifest,"workspaceIncluded":false,"externalFileCount":db.query_row("SELECT count(*) FROM files WHERE hash=''",[],|r|r.get::<_,i64>(0))?}),
+            &serde_json::json!({"schemaVersion":db.query_row("PRAGMA user_version",[],|r|r.get::<_,i64>(0))?,"head":schema::get(db,"head")?,"sha256":manifest,"workspaceIncluded":false,"externalFileCount":db.query_row("SELECT count(*) FROM files WHERE hash=''",[],|r|r.get::<_,i64>(0))?}),
         )?;
         writer.finish()?.sync_all()?;
         Ok(())
@@ -420,8 +426,12 @@ pub fn import(root: &Path, src: &Path, mac: bool) -> Result<State> {
     let mut zip = ZipArchive::new(fs::File::open(src)?)?;
     ensure!(zip.len() <= 100_000, "归档条目过多");
     let manifest: Value = serde_json::from_slice(&take(&mut zip, "manifest.json")?)?;
-    let modern = manifest["schemaVersion"] == 2;
-    ensure!(modern || manifest["schemaVersion"] == 1, "不支持此归档版本");
+    let activity = manifest["schemaVersion"] == 3;
+    let modern = activity || manifest["schemaVersion"] == 2;
+    ensure!(
+        modern || manifest["schemaVersion"] == 1,
+        "请升级后再打开这个归档"
+    );
     let mut names = std::collections::HashSet::new();
     for i in 0..zip.len() {
         let member = zip.by_index(i)?;
@@ -500,6 +510,9 @@ pub fn import(root: &Path, src: &Path, mac: bool) -> Result<State> {
     let result = (|| -> Result<()> {
         let mut db = setup(&stage)?;
         let tx = db.transaction()?;
+        if activity {
+            tx.execute_batch("PRAGMA user_version=3;")?;
+        }
         for name in index.keys().filter(|k| k.starts_with("objects/")) {
             let data = checked(&mut zip, &manifest, name)?;
             let key = objects::put(&tx, &data, "", false)?;
@@ -519,6 +532,10 @@ pub fn import(root: &Path, src: &Path, mac: bool) -> Result<State> {
                     && e.detail.len() <= 512000
                     && chrono::DateTime::parse_from_rfc3339(&e.time).is_ok(),
                 "事件序号、日期或内容无效"
+            );
+            ensure!(
+                activity || !matches!(e.kind.as_str(), "ai.image" | "ai.note" | "ai.visit"),
+                "归档活动格式不一致"
             );
             prev = e.id;
             if !modern {

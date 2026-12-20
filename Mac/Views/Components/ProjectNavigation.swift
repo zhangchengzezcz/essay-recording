@@ -10,13 +10,12 @@ enum ProjectSection: Int, CaseIterable, Identifiable {
     var id: Int { rawValue }
 
     var title: String {
-        let t = WritingProcessController.localized
         return switch self {
-        case .capture: t("Capture", "录制")
-        case .timeline: t("Timeline", "时间线")
-        case .workspace: t("Files & Versions", "文件与版本")
-        case .research: t("Research", "资料库")
-        case .export: t("Export", "导出")
+        case .capture: L10n.text("Capture")
+        case .timeline: L10n.text("Timeline")
+        case .workspace: L10n.text("Files & Versions")
+        case .research: L10n.text("Research")
+        case .export: L10n.text("Export")
         }
     }
 
@@ -87,56 +86,52 @@ struct ProjectExportView: View {
     let exportVideo: () -> Void
     let exportReport: () -> Void
 
-    private var t: (String, String) -> String { WritingProcessController.localized }
     private let columns = [GridItem(.adaptive(minimum: 260, maximum: 420), spacing: 14, alignment: .top)]
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(t("Export & Share", "导出与分享"))
+                    Text(L10n.text("Export & Share"))
                         .font(.title2.bold())
-                    Text(t(
-                        "\(project.selectedFrames.count) selected screenshots · \(store.snapshot.usage.versions) saved versions · \(store.snapshot.sources.count) sources",
-                        "已选 \(project.selectedFrames.count) 张截图 · \(store.snapshot.usage.versions) 个版本 · \(store.snapshot.sources.count) 项资料"
-                    ))
+                    Text(L10n.text("Video and storyboard · %@ selected screenshots    Versions %@    Sources %@", project.selectedFrames.count, store.snapshot.usage.versions, store.snapshot.sources.count))
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
                 }
 
                 LazyVGrid(columns: columns, spacing: 14) {
                     exportCard(
+                        icon: "doc.text.magnifyingglass",
+                        title: L10n.text("Project report · PDF"),
+                        detail: L10n.text("Both languages in one step. Includes all remaining screenshots and notes added to the report. Choose which file edits to show."),
+                        button: L10n.text("Review Report…"),
+                        primary: true,
+                        disabled: store.busy,
+                        action: exportReport
+                    )
+                    exportCard(
                         icon: "film",
-                        title: t("Video · MP4", "视频 · MP4"),
-                        detail: t("Encode selected screenshots into a timelapse video with optional timestamp watermark.", "将已选截图合成为延时视频，可选时间水印与分辨率。"),
-                        button: t("Export Video…", "导出视频…"),
+                        title: L10n.text("Video · MP4"),
+                        detail: L10n.text("Encode selected screenshots into a timelapse video with optional timestamp watermark."),
+                        button: L10n.text("Export Video…"),
                         primary: false,
                         disabled: project.selectedFrames.isEmpty,
                         action: exportVideo
                     )
                     exportCard(
                         icon: "rectangle.grid.2x2",
-                        title: t("Storyboard · PDF / PNG", "分镜 · PDF / PNG"),
-                        detail: t("Create printable contact sheets with notes, timestamps and session summaries.", "生成带时间、备注与统计信息的 A4 分镜页面。"),
-                        button: t("Export Storyboard…", "导出分镜…"),
+                        title: L10n.text("Storyboard · PDF / PNG"),
+                        detail: L10n.text("Create printable contact sheets with notes, timestamps and session summaries."),
+                        button: L10n.text("Export Storyboard…"),
                         primary: false,
                         disabled: project.selectedFrames.isEmpty,
                         action: exportStoryboard
                     )
                     exportCard(
-                        icon: "doc.text.magnifyingglass",
-                        title: t("Process Report · PDF", "创作过程报告 · PDF"),
-                        detail: t("Choose what to share, redact sensitive text and preview each page before saving.", "自选公开范围、隐藏敏感文字，先逐页预览再保存。"),
-                        button: t("Compose Report…", "生成报告…"),
-                        primary: true,
-                        disabled: store.busy,
-                        action: exportReport
-                    )
-                    exportCard(
                         icon: "archivebox",
-                        title: t("Project Archive · ZIP", "完整项目归档 · ZIP"),
-                        detail: t("Package saved versions, sources, screenshots and events for backup or cross-platform transfer.", "打包已保存版本、资料、截图与事件，便于备份或跨端迁移。"),
-                        button: t("Export Archive…", "导出归档…"),
+                        title: L10n.text("Project Archive · ZIP"),
+                        detail: L10n.text("Unencrypted backup with all revisions, AI activity and excluded screenshots. Keep it private."),
+                        button: L10n.text("Export Archive…"),
                         primary: false,
                         disabled: store.busy || isRecording || isCapturing,
                         action: { store.archiveConfirmation = true }
@@ -147,16 +142,16 @@ struct ProjectExportView: View {
 
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(t("Integrity & Storage", "校验与存储"))
+                        Text(L10n.text("Integrity & Storage"))
                             .font(.headline)
-                        Text(t("Verify SHA-256 object integrity or reclaim old snapshots.", "检查版本对象 SHA-256 完整性，或管理本地存储空间。"))
+                        Text(L10n.text("Verify SHA-256 object integrity or reclaim old snapshots."))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button(t("Verify Versions", "校验完整性")) { store.send("verify") }
+                    Button(L10n.text("Verify Versions")) { store.send("verify") }
                         .disabled(store.busy)
-                    Button(t("Manage Storage…", "管理存储…")) { store.showStorage = true }
+                    Button(L10n.text("Manage Storage…")) { store.showStorage = true }
                         .disabled(store.busy)
                 }
                 .padding(16)

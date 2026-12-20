@@ -5,6 +5,72 @@ import UniformTypeIdentifiers
 import CryptoKit
 @main
 struct RecordingExportTests {
+    static func teacherPDF(_ project: WritingProject, folder: URL, snapshot: HistorySnapshot, root: URL) async throws {
+        let engine = HistoryEngine.shared
+        let original = try await engine.run(folder, "declare", "DRAFT_PRIVATE")
+        let old = original.entries[0].id
+        _ = try await engine.run(folder, "declare", "OTHER_PRIVATE")
+        let context = CGContext(data: nil, width: 600, height: 2050, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(CGColor(gray: 0.95, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 600, height: 2050))
+        context.setFillColor(CGColor(red: 0.1, green: 0.35, blue: 1, alpha: 1))
+        for n in 0...15 { context.fill(CGRect(x: n.isMultiple(of: 2) ? 85 : 260, y: n*125+35, width: 280, height: 68)) }
+        let bytes = NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
+        let picture = AIPicture(data: bytes, crop: [0.1,0,1,1], masks: [[0.4,0.4,0.6,0.6]])
+        let version = snapshot.files[0].latest
+        let md = """
+        ## 我问了什么
+        > 如何把河边道路的变化改写为一个中性的采访问题？
+        ## 得到了什么回答
+        ```text
+        “河边修路后有什么变化？”
+        ```
+        ## 我如何核实或取舍
+        - 我担心这样问已经预设了变化。
+        - 保留了地点，删去了预设结论。
+
+        [提问记录](https://example.invalid/SECRET_LINK)  TEST_HIDE
+        ![SECRET_ALT](file:///PRIVATE_FILE)
+        """
+        let statement = AIStatement(tool: "Cursor", status: "used", purpose: "论文写作", markdown: md, version: version, excerpt: "你平时怎样去河边？")
+        let saved = try await engine.request(folder, "ai-note", AIDraft(prior: old, statement: statement, pictures: [picture]))
+        let note = saved.activity.notes[0]
+        precondition(note.revision == 2 && note.images.count == 1)
+        let location = ProcessInfo.processInfo.environment["ESSAY_PDF_OUTPUT"].map { URL(fileURLWithPath: $0) } ?? root
+        try FileManager.default.createDirectory(at: location, withIntermediateDirectories: true)
+        for (key, text, pictures) in [("words",true,false),("screens",false,true),("both",true,true)] {
+            var options = ReportSelection(alias: "河流与城市", author: "林同学", redactions: "TEST_HIDE")
+            options.notes = [ReportChoice(id: note.id, text: text, version: text, excerpt: text, images: pictures ? Set(note.images) : [])]
+            let pair = try await ProcessReport.pair(project, folder: folder, options: options)
+            let data = pair.chinese
+            let bothURLs = try pair.save(location.appendingPathComponent("mac-\(key)-pair.pdf"))
+            let englishFile = try Data(contentsOf: bothURLs[1])
+            let englishText = PDFDocument(data: englishFile)?.string ?? ""
+            precondition(englishFile == pair.english && englishText.contains("Student selection"))
+            precondition(englishText.contains("取舍") == text && englishText.contains("Chat screenshot") == pictures)
+            let url = location.appendingPathComponent("mac-\(key).pdf")
+            try ExportDestination.save(data, to: url)
+            let fromFile = try Data(contentsOf: url)
+            let pdf = PDFDocument(data: fromFile)!
+            let visible = pdf.string ?? ""
+            precondition(fromFile == data && pdf.pageCount >= (pictures ? 3 : 1))
+            precondition(visible.contains("取舍") == text && visible.contains("你平时怎样去河边") == text && visible.contains("聊天截图") == pictures)
+            for secret in ["DRAFT_PRIVATE","OTHER_PRIVATE","SECRET_LINK","TEST_HIDE","SECRET_ALT","PRIVATE_FILE","初稿.md","未使用自动续写","暂停次数","未分享"] {
+                precondition(!visible.contains(secret) && fromFile.range(of: Data(secret.utf8)) == nil, "unselected material")
+            }
+        }
+        var pair = ReportSelection(alias: "河流与城市")
+        pair.versions = Set(snapshot.entries.filter(\.version).map(\.id))
+        pair.diffs = true
+        let both = try await ProcessReport.preview(project, folder: folder, options: pair)
+        try ExportDestination.save(both, to: location.appendingPathComponent("mac-diff.pdf"))
+        do {
+            _ = try await ProcessReport.preview(project, folder: folder, options: ReportSelection())
+            preconditionFailure("empty PDF")
+        } catch { precondition(!error.localizedDescription.isEmpty) }
+        print("Searchable teacher PDF, pictures, exact preview, redactions and empty-selection guard passed")
+    }
+
     static func main() async throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -32,10 +98,12 @@ struct RecordingExportTests {
         let engine = HistoryEngine.shared
         let summary = try await engine.run(dir, "declare", "翻译摘要")
         precondition(summary.entries.first?.date != nil)
-        let report = ProcessReport.summary(loaded, summary)
-        precondition(report.contains("翻译摘要") && !report.contains("Test 1"))
+        var basic = ReportSelection()
+        basic.notes = [ReportChoice(id: summary.entries[0].id, text: true)]
+        let document = try await ProcessReport.compose(loaded, folder: dir, options: basic)
+        precondition(document.text.contains("翻译摘要") && !document.text.contains("Test 1"))
         let pdf = root.appendingPathComponent("report.pdf")
-        try ProcessReport.pdf(report, to: pdf)
+        try ExportDestination.save(try await ProcessReport.preview(loaded, folder: dir, options: basic), to: pdf)
         precondition(PDFDocument(url: pdf)?.string?.contains("翻译摘要") == true)
 
         let archive = root.appendingPathComponent("project.zip")
@@ -189,10 +257,12 @@ struct RecordingExportTests {
         let copy = storage.loadProjects().first { $0.id.uuidString == restored.message }!
         let bytes = try Data(contentsOf: storage.frameURL(projectID: copy.id, fileName: copy.frames[0].fileName))
         precondition(bytes == original && copy.frames[1].session == session && !copy.appUsageTrackingAuthorized)
-        let privateReport = ProcessReport.summary(project, scanned, options: ReportSelection(alias: "公开版", includeAI: false))
+        var privateSelection = ReportSelection(alias: "公开版")
+        privateSelection.versions = [scanned.files[0].latest]
+        let privateReport = try await ProcessReport.compose(project, folder: dir, options: privateSelection).text
         precondition(!privateReport.contains(project.title) && !privateReport.contains("初稿.md") && !privateReport.contains("草稿"))
-        let sanitized = ReportSelection(redactions: "学生\n河流").sanitized("河流与学生")
-        precondition(sanitized == "•••与•••")
+        precondition(privateReport.contains("第 2 版") && !privateReport.contains("三个班级") && !privateReport.contains("未使用自动续写"))
+        try await teacherPDF(project, folder: dir, snapshot: scanned, root: root)
         let avatar = try Product.profileImage(original)
         let thumb = CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithData(avatar as CFData, nil)!, 0, nil)!
         precondition(thumb.width == 256 && thumb.height == 256)

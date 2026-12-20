@@ -73,6 +73,11 @@ final class WritingProcessController {
     var customMask = CGRect(x: 0.68, y: 0.05, width: 0.29, height: 0.25)
     var previewImages = [CGImage]()
     private(set) var filesOnly = false
+    @ObservationIgnored let observerAI = AIObserver()
+    var aiConsent = AIConsent()
+    var aiRevision = 0
+    var aiFeedback = AIFeedback()
+    var aiMode = false
     private var repeatFiles = [Data: (fileName: String, byteSize: Int64)]()
     private var tickStart = ContinuousClock.now
     private var tickCount = 0
@@ -97,6 +102,8 @@ final class WritingProcessController {
     var isCapturingFrame: Bool = false
     var isScreenLockedOrAsleep: Bool = false
     var lastError: String?
+    var workspaceRevision = 0
+    var checkWorkspaces = false
 
     @ObservationIgnored private var tickTimer: Timer?
     @ObservationIgnored private var workspaceObservers: [NSObjectProtocol] = []
@@ -116,7 +123,7 @@ final class WritingProcessController {
         for i in projects.indices {
             if let last = projects[i].events.last(where: { $0.kind.hasPrefix("session.") }),
                ["session.started", "session.resumed", "session.paused"].contains(last.kind), last.session != nil {
-                projects[i].events.append(ProjectEvent(kind: "session.interrupted", detail: "重新打开时发现上次记录未正常结束，结束时间未知。", session: last.session))
+                projects[i].events.append(ProjectEvent(kind: "session.interrupted", detail: L10n.text("The last recording ended unexpectedly. The end time is unknown."), session: last.session))
                 persist(projects[i])
             }
         }
@@ -150,19 +157,6 @@ final class WritingProcessController {
         hasInputPermission = CGPreflightListenEventAccess()
     }
 
-    func refreshPermissionLive() async {
-        refreshPermission()
-        guard !hasScreenPermission else { return }
-        do {
-            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-            if !content.displays.isEmpty {
-                hasScreenPermission = true
-            }
-        } catch {
-            // Keep existing status quietly without surfacing spurious permission probe errors.
-        }
-    }
-
     @discardableResult
     func requestPermission() -> Bool {
         let granted = CGRequestScreenCaptureAccess()
@@ -180,29 +174,6 @@ final class WritingProcessController {
         return hasInputPermission
     }
 
-    func resetStaleScreenPermissionAndRequest() {
-        Self.resetTCCEntry(service: "ScreenCapture")
-        _ = requestPermission()
-        openScreenRecordingSettings()
-    }
-
-    func resetStaleInputPermissionAndRequest() {
-        Self.resetTCCEntry(service: "ListenEvent")
-        _ = requestInputPermission()
-        openInputMonitoringSettings()
-    }
-
-    private nonisolated static func resetTCCEntry(service: String) {
-        guard let bundleID = Bundle.main.bundleIdentifier, !bundleID.isEmpty else { return }
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
-        proc.arguments = ["reset", service, bundleID]
-        proc.standardOutput = Pipe()
-        proc.standardError = Pipe()
-        try? proc.run()
-        proc.waitUntilExit()
-    }
-
     func openScreenRecordingSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
             NSWorkspace.shared.open(url)
@@ -215,7 +186,9 @@ final class WritingProcessController {
         }
     }
 
-    func refreshDisplays() async {
+    // Enumerating shareable windows can trigger system capture prompts.
+    // At launch and on display changes, NSScreen alone provides the picker.
+    func refreshDisplays(includeWindows: Bool = false) async {
         refreshPermission()
         let screensByID: [CGDirectDisplayID: NSScreen] = Dictionary(
             NSScreen.screens.compactMap { screen in
@@ -228,7 +201,12 @@ final class WritingProcessController {
         )
         let mainDisplayID = CGMainDisplayID()
 
-        if hasScreenPermission {
+        if !hasScreenPermission {
+            windowOptions = []
+            windowChoice = nil
+            bundleOptions = blockedBundle.isEmpty ? [:] : [blockedBundle: blockedBundle]
+        }
+        if includeWindows && hasScreenPermission && !filesOnly {
             do {
                 let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
                 windowOptions = content.windows.compactMap { window in
@@ -245,8 +223,8 @@ final class WritingProcessController {
                     let screen = screensByID[display.displayID]
                     let isMain = display.displayID == mainDisplayID
                     let fallbackName = isMain
-                        ? Self.localized("Main Display", "主显示器")
-                        : Self.localized("Display \(display.displayID)", "显示器 \(display.displayID)")
+                        ? L10n.text("Main Display")
+                        : L10n.text("Display %@", display.displayID)
                     return WritingDisplayOption(
                         id: display.displayID,
                         name: screen?.localizedName ?? fallbackName,
@@ -305,7 +283,7 @@ final class WritingProcessController {
     ) -> WritingProject {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let project = WritingProject(
-            title: trimmed.isEmpty ? Self.localized("Untitled Essay", "未命名写作项目") : trimmed,
+            title: trimmed.isEmpty ? L10n.text("Untitled Essay") : trimmed,
             linkedTaskID: linkedTaskID,
             linkedTaskTitle: linkedTaskTitle,
             intervalSeconds: intervalSeconds
@@ -339,7 +317,7 @@ final class WritingProcessController {
         let managed = storage.projectDirectory(for: id).appendingPathComponent("Managed")
         if FileManager.default.fileExists(atPath: managed.path),
            (try? FileManager.default.contentsOfDirectory(atPath: managed.path).isEmpty) != true {
-            lastError = Self.localized("Move managed documents before deleting this project.", "请先移出托管文件，再删除项目。")
+            lastError = L10n.text("Move managed documents before deleting this project.")
             NSWorkspace.shared.open(managed)
             return
         }
@@ -455,38 +433,36 @@ final class WritingProcessController {
         recordEvent(id, projects[i].archived ? "project.archived" : "project.restored")
     }
 
-    func startRecording(projectID: UUID, onlyFiles: Bool = false) async {
+    func startRecording(projectID: UUID, onlyFiles: Bool = false, withAI: Bool = false) async {
         guard !recordingState.isActive, activeProjectID == projectID, !isScreenLockedOrAsleep,
               let project = projects.first(where: { $0.id == projectID }), !project.archived else { return }
         if onlyFiles {
             do {
                 let summary = try await HistoryEngine.shared.run(storage.projectDirectory(for: projectID), "summary", "")
                 guard !summary.root.isEmpty, FileManager.default.isReadableFile(atPath: summary.root) else {
-                    lastError = "请先关联可读取的工作空间。"
+                    lastError = L10n.text("Link a readable workspace first.")
                     return
                 }
             } catch { lastError = error.localizedDescription; return }
         } else {
-        refreshPermission()
-        if !hasScreenPermission {
-            _ = requestPermission()
-            await refreshPermissionLive()
-            if !hasScreenPermission {
-                lastError = Self.localized(
-                    "Screen Recording permission is required to capture full-screen writing frames.",
-                    "请在系统设置中允许屏幕录制，以便定时保存截图。"
-                )
+            refreshPermission()
+            guard hasScreenPermission || requestPermission() else {
+                lastError = L10n.text("Screen Recording permission is required to capture full-screen writing frames.")
+                return
+            }
+            if availableDisplays.isEmpty { await refreshDisplays() }
+            guard scope == 2 ? windowChoice != nil : selectedDisplayID != nil else {
+                lastError = L10n.text("Choose what to capture.")
                 return
             }
         }
-
-        if availableDisplays.isEmpty {
-            await refreshDisplays()
-        }
-
-        guard scope == 2 ? windowChoice != nil : selectedDisplayID != nil else { lastError = "请选择录制目标。"; return }
-        }
         guard !recordingState.isActive, activeProjectID == projectID, !isScreenLockedOrAsleep else { return }
+        aiConsent = AIConsent.load(projectID)
+        if onlyFiles && withAI && !aiConsent.enabled {
+            lastError = L10n.text("Turn on app or website detection in AI Use first.")
+            return
+        }
+        aiMode = !onlyFiles || withAI
         filesOnly = onlyFiles
         repeatFiles.removeAll()
         activeProjectID = projectID
@@ -499,14 +475,16 @@ final class WritingProcessController {
         boundScreens = Set(availableDisplays.map(\.id))
         sessionID = UUID()
         recordingState = .recording(projectID: projectID)
-        recordEvent(projectID, "session.started", detail: onlyFiles ? "仅记录文件" : "屏幕截图")
+        recordEvent(projectID, "session.started", detail: onlyFiles ? (withAI ? L10n.text("Files and AI activity") : L10n.text("Files only")) : L10n.text("Screen capture"))
         startInputMonitoring()
         startTickTimer()
+        sampleAI()
         if !onlyFiles { await captureFrame(for: projectID) }
     }
 
     func pauseRecording(reason: String = "") {
         guard case .recording(let projectID) = recordingState else { return }
+        endAI()
         stopInputMonitoring()
         flushSessionElapsed(for: projectID)
         captureEpoch = UUID()
@@ -518,7 +496,7 @@ final class WritingProcessController {
         guard case .paused(let projectID) = recordingState else { return }
         refreshPermission()
         guard (filesOnly || (hasScreenPermission && (scope == 2 ? windowChoice != nil : selectedDisplayID != nil))), !isScreenLockedOrAsleep else {
-            lastError = Self.localized("Check your display and permission.", "请检查显示器和屏幕录制权限。")
+            lastError = L10n.text("Check your display and permission.")
             return
         }
         captureEpoch = UUID()
@@ -532,6 +510,7 @@ final class WritingProcessController {
         }
         startInputMonitoring()
         startTickTimer()
+        sampleAI()
         if !filesOnly {
             let epoch = captureEpoch
             Task { if epoch == captureEpoch { await captureNow(projectID: projectID) } }
@@ -539,6 +518,8 @@ final class WritingProcessController {
     }
 
     func stopRecording() {
+        endAI()
+        aiMode = false
         captureEpoch = UUID()
         stopInputMonitoring()
         if let projectID = recordingState.projectID {
@@ -562,10 +543,7 @@ final class WritingProcessController {
         if !hasScreenPermission {
             _ = requestPermission()
             if !hasScreenPermission {
-                lastError = Self.localized(
-                    "Screen Recording permission is required to capture screenshots.",
-                    "请先允许屏幕录制，再点击「立即截图」。"
-                )
+                lastError = L10n.text("Screen Recording permission is required to capture screenshots.")
                 return
             }
         }
@@ -600,6 +578,8 @@ final class WritingProcessController {
         let delta = max(0, elapsed - tickCount)
         tickCount = elapsed
         sessionElapsedSeconds += delta
+        sampleAI()
+        guard recordingState.isRecording else { return }
         if filesOnly {
             if sessionElapsedSeconds >= 30 { flushSessionElapsed(for: projectID) }
             return
@@ -820,26 +800,26 @@ final class WritingProcessController {
                 guard let choice = windowChoice, let window = content.windows.first(where: {
                     $0.windowID == choice.id && $0.owningApplication?.processID == choice.pid
                 }) else {
-                    pauseRecording(reason: "窗口不可用")
-                    lastError = "请选择可用窗口。"
+                    pauseRecording(reason: L10n.text("Window unavailable"))
+                    lastError = L10n.text("Choose an available window.")
                     return
                 }
-                targets.append((SCContentFilter(desktopIndependentWindow: window), "window-\(choice.id)", "指定窗口"))
+                targets.append((SCContentFilter(desktopIndependentWindow: window), "window-\(choice.id)", L10n.text("Specific window")))
             } else {
                 let ids = scope == 1 ? (recordingState.isActive ? boundScreens : Set(availableDisplays.map(\.id))) : Set([selectedDisplayID].compactMap { $0 })
                 let displays = content.displays.filter { ids.contains($0.displayID) }
                 guard !ids.isEmpty, displays.count == ids.count else {
-                    pauseRecording(reason: "显示器已断开")
+                    pauseRecording(reason: L10n.text("Display disconnected"))
                     await refreshDisplays()
                     selectedDisplayID = nil
                     scope = 0
-                    lastError = "显示器已断开，请重新选择。"
+                    lastError = L10n.text("The display was disconnected. Choose a display again.")
                     return
                 }
                 let excluded = content.applications.filter { !blockedBundle.isEmpty && $0.bundleIdentifier == blockedBundle }
                 for display in displays {
                     let filter = SCContentFilter(display: display, excludingApplications: excluded, exceptingWindows: [])
-                    let name = availableDisplays.first { $0.id == display.displayID }?.name ?? "显示器"
+                    let name = availableDisplays.first { $0.id == display.displayID }?.name ?? L10n.text("Display")
                     targets.append((filter, "display-\(display.displayID)", name))
                 }
             }
@@ -926,7 +906,7 @@ final class WritingProcessController {
             }
         } catch {
             guard epoch == captureEpoch else { return }
-            pauseRecording(reason: Self.localized("Capture failed", "截图失败"))
+            pauseRecording(reason: L10n.text("Capture failed"))
             lastError = error.localizedDescription
         }
     }
@@ -985,7 +965,7 @@ final class WritingProcessController {
         captureEpoch = UUID()
         previewImages.removeAll()
         if recordingState.isActive {
-            let reason = Self.localized("Displays changed. Check the capture target before resuming.", "显示器已变化，请确认录制范围后继续。")
+            let reason = L10n.text("Displays changed. Check the capture target before resuming.")
             pauseRecording(reason: reason)
             lastError = reason
         }
@@ -998,10 +978,15 @@ final class WritingProcessController {
     private func installSystemObservers() {
         let wsCenter = NSWorkspace.shared.notificationCenter
         workspaceObservers.append(
+            wsCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.sampleAI() }
+            }
+        )
+        workspaceObservers.append(
             wsCenter.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     self?.captureEpoch = UUID()
-                    self?.pauseRecording(reason: Self.localized("Screen locked or asleep", "屏幕锁定或休眠"))
+                    self?.pauseRecording(reason: L10n.text("Screen locked or asleep"))
                     self?.isScreenLockedOrAsleep = true
                     self?.lastMousePoint = nil
                 }
@@ -1011,7 +996,7 @@ final class WritingProcessController {
             wsCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     self?.captureEpoch = UUID()
-                    self?.pauseRecording(reason: Self.localized("Screen locked or asleep", "屏幕锁定或休眠"))
+                    self?.pauseRecording(reason: L10n.text("Screen locked or asleep"))
                     self?.isScreenLockedOrAsleep = true
                     self?.lastMousePoint = nil
                 }
@@ -1021,6 +1006,7 @@ final class WritingProcessController {
             wsCenter.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     self?.isScreenLockedOrAsleep = false
+                    self?.checkWorkspaces = true
                     self?.lastMousePoint = NSEvent.mouseLocation
                 }
             }
@@ -1031,7 +1017,7 @@ final class WritingProcessController {
             distCenter.addObserver(forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     self?.captureEpoch = UUID()
-                    self?.pauseRecording(reason: Self.localized("Screen locked or asleep", "屏幕锁定或休眠"))
+                    self?.pauseRecording(reason: L10n.text("Screen locked or asleep"))
                     self?.isScreenLockedOrAsleep = true
                     self?.lastMousePoint = nil
                 }
@@ -1041,6 +1027,7 @@ final class WritingProcessController {
             distCenter.addObserver(forName: NSNotification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     self?.isScreenLockedOrAsleep = false
+                    self?.checkWorkspaces = true
                     self?.lastMousePoint = NSEvent.mouseLocation
                 }
             }
@@ -1073,8 +1060,7 @@ final class WritingProcessController {
         )
     }
 
-    nonisolated static func localized(_ en: String, _ zh: String) -> String {
-        Locale.preferredLanguages.first?.hasPrefix("zh") == true ? zh : en
-    }
+    nonisolated static var isChinese: Bool { Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true }
+
 }
 #endif

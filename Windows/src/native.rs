@@ -2,7 +2,6 @@ use super::*;
 
 pub(super) type Str = *const c_char;
 extern "C" {
-    pub(super) fn report_page(out: Str, content: Str) -> bool;
     pub(super) fn monitor(i: i32, name: bool) -> Str;
     pub(super) fn snap(
         id: Str,

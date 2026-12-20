@@ -44,6 +44,7 @@ impl App {
                 self.form.pending = None;
                 let settings = self.history.state.policy.clone();
                 self.form.mode = usize::from(settings.mode == "versions");
+                self.form.automatic = settings.automatic;
                 self.set(Field::Excluded, settings.exclude);
                 self.set(Field::Quota, settings.quota.to_string());
             }
@@ -87,6 +88,11 @@ impl App {
                 self.form.language = 0;
                 self.form.output = None;
             }
+            Panel::Compare => {
+                self.form.change_view = ChangeView::Edits;
+                self.form.full_paragraphs = false;
+                self.scroll_to(Zone::Diff, 0.);
+            }
             Panel::Reader => {
                 for id in [Field::PageQuery, Field::Annotation, Field::Excerpt] {
                     self.set(id, "");
@@ -94,10 +100,10 @@ impl App {
                 self.scroll_to(Zone::Reader, 0.);
             }
             Panel::Report => {
-                self.form.report = report::Options {
-                    sessions: true,
-                    ..Default::default()
+                let Some(project) = self.project() else {
+                    return;
                 };
+                self.form.report = report::Options::new(project, &self.history.state);
                 self.form.report_group = 0;
                 for id in [Field::Alias, Field::Byline, Field::Redactions] {
                     self.set(id, "")
@@ -118,10 +124,12 @@ impl App {
             }
             Some(Panel::Options) => self.clear_preview(),
             Some(Panel::Reader) => {
+                self.report_preview = Default::default();
                 self.reader = Default::default();
                 self.reset_images = true;
             }
             Some(Panel::Compare) => {
+                self.scroll_to(Zone::Diff, 0.);
                 if self.page == Page::Timeline {
                     if let Some(timeline::Key::Entry(id)) = self.timeline.expanded {
                         self.request_diff(id, -1)
@@ -130,6 +138,7 @@ impl App {
                     self.update_selection()
                 }
             }
+            Some(Panel::Report) => self.form.report = Default::default(),
             Some(Panel::Policy) => self.form.pending = None,
             _ => {}
         }
@@ -193,6 +202,7 @@ impl App {
                     }
                     .into(),
                     exclude: self.field(Field::Excluded).to_owned(),
+                    automatic: self.form.automatic,
                     quota,
                 };
                 if let Some(path) = &self.form.pending {

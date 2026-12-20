@@ -20,6 +20,7 @@ pub fn detail(e: &Entry) -> String {
 pub struct Browser {
     pub resource: String,
     pub version: i64,
+    pub browsing_older: bool,
     pub source: i64,
     pub all: bool,
     pub details: bool,
@@ -69,7 +70,8 @@ impl App {
                 {
                     self.library.resource = state.files[idx].resource.clone();
                     let versions = self.history.versions(&self.library.resource);
-                    if !versions.iter().any(|e| e.id == self.library.version) {
+                    if !self.library.browsing_older || !versions.iter().any(|e| e.id == self.library.version) {
+                        self.library.browsing_older = false;
                         self.library.version = versions.first().map_or(0, |v| v.id);
                     }
                     if !self.panels.contains(&Panel::Compare)
@@ -80,6 +82,7 @@ impl App {
                     }
                 } else {
                     self.library.resource.clear();
+                    self.library.browsing_older = false;
                     self.library.version = 0;
                 }
             }
@@ -97,6 +100,7 @@ impl App {
             self.library.resource = item.resource.clone();
             self.library.version = 0;
             self.library.details = false;
+            self.library.browsing_older = false;
             self.scroll_to(Zone::Details, 0.);
             self.update_selection();
         }
@@ -147,12 +151,8 @@ impl App {
         let Some(e) = self.history.entry(id) else {
             return String::new();
         };
-        let list = self.history.versions(&e.resource);
-        let number = list
-            .iter()
-            .position(|v| v.id == id)
-            .map_or(String::new(), |i| format!("第 {} 版 · ", list.len() - i));
-        format!("{number}{}", navigation::short_time(&e.time))
+        let number = e.ordinal.map_or(String::new(), |n| format!("第 {n} 版 · "));
+        format!("{number}{}", navigation::display_time(&e.time).replace('-', "/"))
     }
     pub fn set_field(&mut self, id: Field, value: String) {
         self.set(id, value);

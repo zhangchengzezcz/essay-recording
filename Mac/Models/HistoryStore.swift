@@ -1,8 +1,24 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+// Page state is local to the active project and survives switching sections.
+// No search strings or reading positions are written to shared project files.
+struct ReadingPosition {
+    var fileQuery = "", sourceQuery = "", eventQuery = ""
+    var file: String?
+    var source: Int64?
+    var history = false, showDetails = false
+    var versions = [String: Int64]()
+    var paragraphs = [Int64: Int]()
+    var eventKind = "", session = ""
+    var showIndex = false
+    var expanded: String?
+    var limit = 250
+}
+
 @MainActor @Observable
 final class HistoryStore {
+    var position = ReadingPosition()
     var folder: URL?
     var snapshot = HistorySnapshot()
     var searched = ""
@@ -19,10 +35,22 @@ final class HistoryStore {
     var editingCitation: HistoryItem?
     var linking: HistoryItem?
     var removing: HistoryItem?
-    var comparing = [LineChange]()
-    var baseID: Int64 = -1
     var pageToOpen = 1
     var reportProject: WritingProject?
+    var showActivity = false
+    var activityVisit: Int64?
+    var editor: AIEditorTarget?
+    func openActivity(_ visit: Int64? = nil) {
+        activityVisit = visit
+        showActivity = true
+    }
+    func editAI(_ id: Int64) {
+        if let n = snapshot.activity.note(id) {
+            editor = AIEditorTarget(visit: snapshot.activity.visit(n.statement.visit), note: n)
+        } else if let v = snapshot.activity.visit(id) {
+            editor = AIEditorTarget(visit: v, note: snapshot.activity.note(v.note))
+        }
+    }
     var activeSession = ""
     var recording = false
 
@@ -44,29 +72,29 @@ final class HistoryStore {
     func copyCitation(_ source: SourceInfo) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(source.formatted, forType: .string)
-        message = "引用已复制"
+        message = L10n.text("Citation copied")
     }
     func pickManaged() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = true
-        panel.prompt = "复制到工作空间"
-        panel.message = "可选择文件夹或多个文件。原件保持不变，已有文件不会被覆盖。"
+        panel.prompt = L10n.text("Copy to Workspace")
+        panel.message = L10n.text("Choose a folder or multiple files. Originals stay in place and existing files are kept.")
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
         let files = expandSelectedFiles(panel.urls)
         guard !files.isEmpty else {
-            message = "所选位置没有可复制的本地文件。"
+            message = L10n.text("No local files can be copied from this location.")
             return
         }
         let bytes = files.reduce(Int64(0)) { sum, url in
             sum + Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         }
         let confirm = NSAlert()
-        confirm.messageText = files.count == 1 ? "复制「\(files[0].lastPathComponent)」？" : "复制 \(files.count) 个文件到托管工作空间？"
-        confirm.informativeText = "托管副本约 \(fileSize(bytes))。原文件保持不变，已有文件不会被覆盖。"
-        confirm.addButton(withTitle: "复制")
-        confirm.addButton(withTitle: "取消")
+        confirm.messageText = files.count == 1 ? L10n.text("Copy “%@”?", files[0].lastPathComponent) : L10n.text("Copy %@ files into the managed workspace?", files.count)
+        confirm.informativeText = L10n.text("The copies will take about %@. Originals stay in place and existing files are kept.", fileSize(bytes))
+        confirm.addButton(withTitle: L10n.text("Copy"))
+        confirm.addButton(withTitle: L10n.text("Cancel"))
         if confirm.runModal() == .alertFirstButtonReturn {
             Task {
                 for url in files {
@@ -81,8 +109,8 @@ final class HistoryStore {
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = true
-        panel.prompt = "添加资料"
-        panel.message = "可选择资料文件夹或多个文档、图片。"
+        panel.prompt = L10n.text("Add sources")
+        panel.message = L10n.text("Choose a folder or select documents and images.")
         panel.allowedContentTypes = [.pdf, .plainText, .image, .rtf] + ["docx", "md"].compactMap { UTType(filenameExtension: $0) }
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
         let allowedExtensions: Set<String> = ["pdf", "txt", "md", "markdown", "rtf", "docx", "png", "jpg", "jpeg", "heic", "webp", "tiff", "bmp"]
@@ -90,7 +118,7 @@ final class HistoryStore {
             allowedExtensions.contains(url.pathExtension.lowercased())
         }
         guard !files.isEmpty else {
-            message = "所选位置没有可添加的资料文件。"
+            message = L10n.text("This location contains no supported sources.")
             return
         }
         Task {
@@ -134,7 +162,7 @@ final class HistoryStore {
                 let indexed = try await HistoryEngine.shared.indexPDF(folder, item)
                 guard self.folder == folder else { return }
                 if let indexed { snapshot = indexed; message = indexed.message }
-                else { message = "此文档没有可索引的文字层，请在阅读时按页识别。" }
+                else { message = L10n.text("This document has no searchable text. Recognize text one page at a time in the reader.") }
             } catch { message = error.localizedDescription }
         }
     }
@@ -153,8 +181,6 @@ final class HistoryStore {
             } catch { message = error.localizedDescription }
         }
     }
-    var detail: HistoryItem?
-    var preview = ""
     var prompt: String?
     var draft = ""
     var pendingFolder: URL?
@@ -164,11 +190,15 @@ final class HistoryStore {
     func load(_ folder: URL) async {
         self.folder = folder
         snapshot = HistorySnapshot()
+        position = ReadingPosition()
         searched = ""; matches = []
         message = ""
-        detail = nil; openVersion = nil; selectedReference = nil; focusEvent = nil
+        pageToOpen = 1; noteID = nil; editingCitation = nil; removing = nil; linking = nil
+        policyEditor = false; showStorage = false; archiveConfirmation = false
+        openVersion = nil; selectedReference = nil; focusEvent = nil
+        showActivity = false; activityVisit = nil; editor = nil
         reportProject = nil; reader = nil; pendingFolder = nil; prompt = nil; draft = ""
-        busy = false
+        busy = false; archiving = false
         if FileManager.default.fileExists(atPath: folder.appendingPathComponent("history.sqlite").path) {
             await perform("list", "")
         }
@@ -185,15 +215,15 @@ final class HistoryStore {
             do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
             if self.folder != folder { return }
         }
+        guard !Task.isCancelled else { return }
         guard action != "archive" || !recording else {
-            message = "请先停止录制，再导出项目归档。"
+            message = L10n.text("Stop recording before exporting a project archive.")
             return
         }
         busy = true
         archiving = action == "archive"
         defer {
-            archiving = false
-            if self.folder == folder { busy = false }
+            if self.folder == folder { archiving = false; busy = false }
         }
         do {
             var updated = try await HistoryEngine.shared.run(folder, action, argument)
@@ -201,14 +231,14 @@ final class HistoryStore {
                 if let indexed = try? await HistoryEngine.shared.indexPDF(folder, item) { updated = indexed }
             }
             guard self.folder == folder else { return }
-            if action == "search" { searched = argument; matches = Set(updated.hits) }
+            if action == "search" {
+                guard !Task.isCancelled else { return }
+                searched = argument
+                matches = Set(updated.hits)
+                return
+            }
             snapshot = updated
             if action != "scan" || !updated.message.isEmpty { message = updated.message }
-            if action == "diff" {
-                preview = updated.preview
-                comparing = updated.changes
-                detail = updated.entries.first { String($0.id) == argument }
-            }
             if action == "managed" { NSWorkspace.shared.open(URL(fileURLWithPath: updated.root)) }
         } catch {
             if self.folder == folder { message = error.localizedDescription }
@@ -226,8 +256,8 @@ final class HistoryStore {
 
     func save(_ item: HistoryItem?) {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = item.map { "副本-" + ($0.name as NSString).lastPathComponent } ?? "创作记录.zip"
-        panel.message = "请选择新的文件名。已有文件不会被覆盖。"
+        panel.nameFieldStringValue = item.map { L10n.text("Copy-") + ($0.name as NSString).lastPathComponent } ?? L10n.text("Writing record.zip")
+        panel.message = L10n.text("Choose a new filename. Existing files will be kept.")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         if let item { send("restore", "\(item.id)\n" + url.path) }
         else { send("archive", url.path) }

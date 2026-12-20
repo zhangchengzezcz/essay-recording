@@ -1,6 +1,6 @@
 use super::*;
 use menus::{GRID, LANG, RESOLUTION, SPEED};
-use report::Item;
+use report::{Item, Material};
 
 impl Studio<'_> {
     pub(super) fn sharing(&mut self, r: Rect, p: &Project) {
@@ -9,6 +9,13 @@ impl Studio<'_> {
         let media = selected > 0 && a.export.is_none();
         let ready = !a.history.busy();
         let items = [
+            (
+                Icon::Report,
+                "项目报告 · PDF",
+                "默认附上现存截图和已加入的说明。自选文件编辑，一次保存中英文双版。",
+                "查看项目报告…",
+                Action::Open(Panel::Report).when(ready),
+            ),
             (
                 Icon::Film,
                 "视频 · MP4",
@@ -24,16 +31,9 @@ impl Studio<'_> {
                 Action::Open(Panel::Storyboard).when(media),
             ),
             (
-                Icon::Report,
-                "创作过程报告 · PDF",
-                "自选公开范围、隐藏敏感文字，先逐页预览再保存。",
-                "生成报告…",
-                Action::Open(Panel::Report).when(ready),
-            ),
-            (
                 Icon::Archive,
                 "完整项目归档 · ZIP",
-                "打包已保存版本、资料、截图与事件，便于备份或跨端迁移。",
+                "未加密备份，含所有修订、AI 活动和未选画面。请妥善保管。",
                 "导出归档…",
                 Action::Open(Panel::Confirm(Confirm::Archive)).when(!a.locked()),
             ),
@@ -48,7 +48,7 @@ impl Studio<'_> {
             u.d.text(
                 c.row(44., 19.),
                 &format!(
-                    "已选 {selected} 张截图 · {} 个版本 · {} 项资料",
+                    "视频与分镜已选 {selected} 张截图 · {} 个版本 · {} 项资料",
                     a.history.state.usage.versions,
                     a.history.state.sources.len()
                 ),
@@ -73,10 +73,10 @@ impl Studio<'_> {
                 );
                 u.d.text(inner.row(32., 55.), summary, font(12).wrap(), u.p.secondary);
                 u.control(
-                    inner.at(inner.w - 92., 94., 92., 26.),
+                    inner.at(inner.w - 123., 94., 123., 26.),
                     caption,
                     None,
-                    if i == 2 { Style::Primary } else { Style::Quiet },
+                    if i == 0 { Style::Primary } else { Style::Quiet },
                     action,
                 );
             }
@@ -218,144 +218,296 @@ impl Studio<'_> {
     }
     pub(super) fn composer(&mut self, r: Rect) {
         let a = self.a;
+        let Some(project) = a.project() else { return };
         let group = a.form.report_group;
+        let state = &a.history.state;
         let s = &a.form.report;
-        let body = r.inset(20., 20.);
-        self.d.text(
-            body.row(0., 28.),
-            "创作过程报告",
-            font(18).bold(),
-            self.p.text,
-        );
+        let body = r.inset(21., 20.);
+        let notes = s.note_ids();
+        let count = s
+            .selected
+            .iter()
+            .filter(|v| matches!(v, Item::Picture(_)))
+            .count();
+        let ready = !a.history.busy()
+            && (!s.selected.is_empty()
+                || !s.appendix.is_empty()
+                || s.sessions
+                || !project.deleted.is_empty());
+        self.d
+            .text(body.row(0., 28.), "项目报告", font(18).bold(), self.p.text);
         self.button(
-            body.at(body.w - 162., 0., 60., 28.),
+            body.at(body.w - 193., 0., 61., 28.),
             "取消",
             Action::Dismiss,
         );
         self.primary(
-            body.at(body.w - 92., 0., 92., 28.),
-            "预览 PDF",
-            Action::Save.when(!a.history.busy()),
+            body.at(body.w - 121., 0., 121., 28.),
+            "预览中英双版",
+            Action::Save.when(ready),
         );
-        let left = body.at(0., 46., 232., body.h - 46.);
-        self.field(left.row(0., 28.), Field::Alias, "项目别名（默认隐藏名称）");
-        self.field(left.row(40., 28.), Field::Byline, "报告署名（选填）");
-        let mut y = 80.;
-        if !a.author.name.is_empty() {
-            self.link(
-                left.at(0., y - 2., 104., 25.),
-                "使用我的署名",
-                Action::UseAuthor,
-            );
-            y += 33.;
-        }
-        self.divider(left.x, left.y + y, left.w);
-        y += 13.;
-        for (caption, flag, value) in [
-            ("会话时间与记录缺口", Toggle::Sessions, s.sessions),
-            ("AI 使用声明", Toggle::Ai, s.ai),
-            ("文件名（不含路径）", Toggle::Names, s.names),
-            ("所选版本的正文差异", Toggle::Diffs, s.diffs),
-        ] {
-            self.check(left.row(y, 22.), caption, value, Action::Toggle(flag));
-            y += 30.;
-        }
-        self.divider(left.x, left.y + y + 1., left.w);
+        let overview = body.row(43., 64.);
+        self.d.fill(overview, 12., self.p.group);
         self.d.text(
-            left.row(y + 13., 21.),
-            "隐藏指定文字",
+            overview.at(14., 8., overview.w - 185., 22.),
+            &project.title,
             font(14).strong(),
             self.p.text,
         );
-        self.field(left.row(y + 45., 88.), Field::Redactions, "每行一项");
         self.d.text(
-            left.row(y + 145., 48.),
-            "替换报告中的文字，不会遮挡图片。仅分享你逐张选中的画面。",
-            font(11).wrap(),
+            overview.at(14., 32., overview.w - 185., 22.),
+            &format!(
+                "录制截图 {count}/{} 张    ·    已删除 {} 张    ·    AI 说明 {} 条",
+                project.frames.len(),
+                project.deleted.len(),
+                notes.len()
+            ),
+            font(12),
             self.p.secondary,
         );
-        self.d.fill(body.at(248., 46., 1., left.h), 0., self.p.line);
-        let right = body.at(265., 46., body.w - 265., left.h);
-        let mut counts = [0; 3];
-        for item in &s.selected {
-            counts[match item {
-                Item::Version(_) => 0,
-                Item::Source(_) => 1,
-                Item::Picture(_) => 2,
-            }] += 1;
-        }
-        self.segments(
-            right.row(0., 28.),
-            &[
-                &format!("版本 {}", counts[0]),
-                &format!("资料 {}", counts[1]),
-                &format!("画面 {}", counts[2]),
-            ],
-            group,
-            Action::ReportGroup,
+        self.button(
+            overview.at(overview.w - 153., 18., 139., 28.),
+            if group == 0 {
+                "其他材料与隐私…"
+            } else {
+                "返回文件编辑"
+            },
+            Action::ReportGroup(usize::from(group == 0)),
         );
-        let items: Vec<_> = match group {
-            0 => a
-                .history
-                .state
-                .entries
+        let area = body.row(122., body.h - 166.);
+        let mut items = vec![];
+        let right = if group == 0 {
+            self.d.text(
+                area.row(0., 24.),
+                "选择文件编辑",
+                font(14).bold(),
+                self.p.text,
+            );
+            self.link(
+                area.at(area.w - 82., 0., 82., 24.),
+                "清除选择",
+                Action::ReportAll(false),
+            );
+            items.extend(
+                state
+                    .entries
+                    .iter()
+                    .filter(|e| library::is_version(e))
+                    .map(|e| {
+                        (
+                            Item::Version(e.id),
+                            format!(
+                                "{}    ·    第 {} 版    ·    {}",
+                                file_title(&e.name),
+                                e.ordinal.unwrap_or_default(),
+                                display_time(&e.time)
+                            ),
+                        )
+                    }),
+            );
+            let compare = s.can_compare(state);
+            if compare {
+                self.check(
+                    area.row(area.h - 33., 26.),
+                    "展示两版间的正文改动，包括新增、替换和删除的文字",
+                    s.diffs,
+                    Action::Toggle(Toggle::Diffs),
+                );
+            } else {
+                self.d.text(
+                    area.row(area.h - 33., 26.),
+                    "只列原版次和保存时间。要展示正文改动，请选同一文件的两个版本。",
+                    font(12),
+                    self.p.secondary,
+                );
+            }
+            area.row(32., area.h - 73.)
+        } else {
+            let left = area.at(0., 0., 228., area.h);
+            self.field(left.row(0., 28.), Field::Alias, "作品别名（默认隐藏原名）");
+            self.field(left.row(36., 28.), Field::Byline, "署名（选填）");
+            let mut y = 70.;
+            if !a.author.name.is_empty() {
+                self.link(left.row(y, 22.), "使用我的署名", Action::UseAuthor);
+                y += 25.;
+            }
+            self.check(
+                left.row(y, 25.),
+                "显示文件名，不含路径",
+                s.names,
+                Action::Toggle(Toggle::Names),
+            );
+            self.check(
+                left.row(y + 28., 25.),
+                "会话时间与记录缺口",
+                s.sessions,
+                Action::Toggle(Toggle::Sessions),
+            );
+            let ids = report::intervals(state);
+            let extra = ids
                 .iter()
-                .filter(|e| library::is_version(e))
-                .map(|e| {
-                    (
-                        Item::Version(e.id),
-                        format!("{}  ·  {}", file_title(&e.name), display_time(&e.time)),
-                    )
-                })
-                .collect(),
-            1 => a
-                .history
-                .state
-                .sources
-                .iter()
-                .map(|s| (Item::Source(s.id), s.formatted.clone()))
-                .collect(),
-            _ => a
-                .project()
-                .into_iter()
-                .flat_map(|p| p.frames.iter().enumerate())
-                .filter(|(_, f)| f.included)
-                .map(|(i, f)| {
-                    (
-                        Item::Picture(i),
-                        format!("#{:02}  ·  {}", i + 1, display_time(&f.time)),
-                    )
-                })
-                .collect(),
+                .filter(|(_, id)| !s.selected.contains(&Item::Note(*id, Material::Time)))
+                .count();
+            self.check(
+                left.row(y + 56., 25.),
+                "附上全部已识别时段",
+                !s.appendix.is_empty(),
+                Action::Toggle(Toggle::Appendix).when(!ids.is_empty() || !s.appendix.is_empty()),
+            );
+            self.d.text(
+                left.row(y + 83., 32.),
+                &format!("将额外公开 {extra} 次停留，含工具、时间和确认状态。已排除误判。"),
+                font(11).wrap(),
+                self.p.secondary,
+            );
+            self.field(
+                left.row(y + 122., 61.),
+                Field::Redactions,
+                "隐藏指定文字，每行一项",
+            );
+            self.d.text(
+                left.row(y + 189., 40.),
+                "只替换报告文字。请在说明中遮挡聊天截图里的隐私信息。",
+                font(11).wrap(),
+                self.p.secondary,
+            );
+            self.d.fill(area.at(242., 0., 1., area.h), 0., self.p.line);
+            let side = area.at(258., 0., area.w - 258., area.h);
+            self.segments(
+                side.row(0., 28.),
+                &["AI 说明", "参考资料", "录制截图"],
+                group - 1,
+                |i| Action::ReportGroup(i + 1),
+            );
+            match group {
+                1 => {
+                    self.check(
+                        side.row(34., 25.),
+                        "显示旧修订",
+                        s.previous,
+                        Action::Toggle(Toggle::PreviousNotes),
+                    );
+                    for note in state.activity.notes.iter().filter(|n| {
+                        state.activity.eligible(n)
+                            && (n.current || s.previous || notes.contains(&n.id))
+                    }) {
+                        let st = &note.statement;
+                        let tool = if st.tool.is_empty() {
+                            "学生说明"
+                        } else {
+                            &st.tool
+                        };
+                        for part in report::materials(note, state) {
+                            let label = match part {
+                                Material::Text => format!(
+                                    "{}  {}",
+                                    essay_history::ai::label(&st.status),
+                                    st.markdown.lines().find(|l| !l.is_empty()).unwrap_or("")
+                                ),
+                                Material::Time => format!(
+                                    "设备时段  {}",
+                                    state
+                                        .activity
+                                        .visit(st.visit)
+                                        .map_or_else(String::new, essay_history::report::interval)
+                                ),
+                                Material::Version => state
+                                    .entries
+                                    .iter()
+                                    .find(|e| e.id == st.version)
+                                    .map(|e| {
+                                        format!(
+                                            "关联作品  {}  第 {} 版",
+                                            file_title(&e.name),
+                                            e.ordinal.unwrap_or_default()
+                                        )
+                                    })
+                                    .unwrap_or_default(),
+                                Material::Source => "关联资料".into(),
+                                Material::Excerpt => format!("作品节选  {}", st.excerpt),
+                                Material::Chat(id) => format!(
+                                    "聊天截图  {}",
+                                    note.images.iter().position(|&n| n == id).unwrap_or(0) + 1
+                                ),
+                            };
+                            let status = if note.current { "" } else { "旧稿 · " };
+                            items.push((
+                                Item::Note(note.id, part),
+                                format!("{status}{tool} · 修订 {}    {label}", note.revision),
+                            ));
+                        }
+                    }
+                    side.row(66., side.h - 66.)
+                }
+                2 => {
+                    items.extend(
+                        state
+                            .sources
+                            .iter()
+                            .map(|s| (Item::Source(s.id), s.formatted.clone())),
+                    );
+                    side.row(37., side.h - 37.)
+                }
+                _ => {
+                    self.link(side.at(0., 33., 55., 25.), "全选", Action::ReportAll(true));
+                    self.link(
+                        side.at(62., 33., 78., 25.),
+                        "全不选",
+                        Action::ReportAll(false),
+                    );
+                    self.d.text(
+                        side.at(145., 33., side.w - 145., 25.),
+                        "不影响视频和分镜的选图",
+                        font(11),
+                        self.p.secondary,
+                    );
+                    items.extend(project.frames.iter().enumerate().map(|(i, f)| {
+                        (
+                            Item::Picture(i),
+                            format!("截图 {:03}    ·    {}", i + 1, display_time(&f.time)),
+                        )
+                    }));
+                    side.row(65., side.h - 65.)
+                }
+            }
         };
-        let list = right.row(40., right.h - 74.);
         if items.is_empty() {
             self.d.text(
-                list,
-                ["暂无已保存版本", "暂无资料", "暂无已选截图"][group],
+                right,
+                [
+                    "暂无作品版本",
+                    "可在活动统计中添加说明或聊天截图",
+                    "暂无参考资料",
+                    "暂无录制截图",
+                ][group],
                 font(13).center(),
                 self.p.secondary,
-            )
+            );
         }
-        self.scroll(list, Zone::Report, items.len() as f32 * 35., |u, y| {
-            for (i, (item, label)) in items.into_iter().enumerate() {
-                let row = rect(list.x + 8., y + i as f32 * 35., list.w - 19., 35.);
-                if !row.intersection(list).visible() {
+        self.scroll(right, Zone::Report, items.len() as f32 * 36., |u, y| {
+            for (i, (item, text)) in items.iter().enumerate() {
+                let row = rect(right.x + 5., y + i as f32 * 36., right.w - 16., 36.);
+                if !row.intersection(right).visible() {
                     continue;
                 }
                 u.check(
                     row,
-                    &label,
-                    s.selected.contains(&item),
-                    Action::ReportItem(item),
+                    text,
+                    s.selected.contains(item),
+                    Action::ReportItem(*item),
                 );
                 u.divider(row.x + 21., row.bottom() - 1., row.w - 21.);
             }
         });
+        self.divider(body.x, body.bottom() - 34., body.w);
         self.d.text(
-            right.row(right.h - 23., 23.),
-            "默认隐藏正文、截图、应用名称、私人备注和绝对路径。",
-            font(11).center(),
+            body.row(body.h - 26., 26.),
+            if ready {
+                "现存截图默认全选。报告会显示删除数量、原截图时间范围和与 AI 前台时段的重合。"
+            } else {
+                "请选择一条说明、一张截图、一个版本或一项资料。"
+            },
+            font(12),
             self.p.secondary,
         );
     }
@@ -370,15 +522,26 @@ impl Studio<'_> {
         let body = r.inset(20., 20.);
         let bar = body.row(0., 28.);
         if report {
-            self.d.text(bar, "分享前预览", font(18).bold(), self.p.text);
+            self.d.text(
+                bar.at(0., 0., 147., 28.),
+                "老师收到的 PDF",
+                font(17).bold(),
+                self.p.text,
+            );
+            self.segments(
+                bar.at(160., 0., 171., 28.),
+                &["中文", "English"],
+                a.report_language,
+                Action::ReportLanguage,
+            );
             self.button(
-                bar.at(bar.w - 194., 0., 86., 28.),
-                "返回编辑",
+                bar.at(bar.w - 227., 0., 92., 28.),
+                "调整内容",
                 Action::Dismiss,
             );
             self.primary(
-                bar.at(bar.w - 97., 0., 97., 28.),
-                "保存 PDF…",
+                bar.at(bar.w - 125., 0., 125., 28.),
+                "保存两份 PDF…",
                 Action::SaveReport.when(ready),
             );
         } else {
@@ -521,6 +684,12 @@ impl Studio<'_> {
             Action::Zoom.when(ready),
         );
         if report {
+            self.d.text(
+                body.at(92., body.h - 26., body.w - 230., 25.),
+                "相同材料，保留学生原文。文件名分别以 -中文.pdf 和 -English.pdf 结尾。",
+                font(11).center(),
+                self.p.secondary,
+            );
             return;
         }
         let excerpt = !a.field(Field::Excerpt).is_empty() || a.focus == Some(Field::Excerpt);

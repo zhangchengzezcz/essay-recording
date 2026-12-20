@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Page {
     #[default]
     Capture,
@@ -83,16 +83,19 @@ pub enum Pick {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Toggle {
+    Automatic,
     Activity,
     Input,
     Apps,
     Smart,
     Index,
     Details,
+    FullParagraphs,
     AllHistory,
     Watermark,
     Sessions,
-    Ai,
+    Appendix,
+    PreviousNotes,
     Names,
     Diffs,
 }
@@ -161,6 +164,7 @@ pub enum Action {
     Reveal(usize),
     Source(i64),
     Compare(i64),
+    ShowChanges(ChangeView),
     Restore(i64),
     Copy(String),
     Visit(i64),
@@ -178,6 +182,8 @@ pub enum Action {
     UseAuthor,
     ReportItem(report::Item),
     ReportGroup(usize),
+    ReportLanguage(usize),
+    ReportAll(bool),
     Exported(bool),
 }
 impl Action {
@@ -188,6 +194,13 @@ impl Action {
             Self::None
         }
     }
+}
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum ChangeView {
+    #[default]
+    Edits,
+    Before,
+    After,
 }
 #[derive(Default)]
 pub struct Form {
@@ -201,9 +214,12 @@ pub struct Form {
     pub preview_page: usize,
     pub pending: Option<String>,
     pub mode: usize,
+    pub automatic: bool,
     pub batch: Vec<PathBuf>,
     pub version: i64,
     pub base: i64,
+    pub change_view: ChangeView,
+    pub full_paragraphs: bool,
     pub token: String,
     pub resolution: usize,
     pub duration: usize,
@@ -225,6 +241,10 @@ impl App {
         }
         match action {
             Action::None | Action::Menu(_) | Action::MaskDrag => {}
+            Action::ShowChanges(view) => {
+                self.form.change_view = view;
+                self.scroll_to(Zone::Diff, 0.);
+            }
             Action::Focus(id) => self.focus = Some(id),
             Action::Clear(id) => {
                 self.set_field(id, String::new());
@@ -442,18 +462,58 @@ impl App {
                 {
                     return Err("请先检查 PDF 预览。".into());
                 }
-                if let Some(path) = shell::one(hwnd, PickFile::Save("创作过程报告.pdf"))? {
-                    report::save_new(Path::new(&path), &self.reader.data)
-                        .map_err(|e| format!("请尝试使用新的文件名。{e}"))?;
+                let title = if self.form.report.note_ids().is_empty()
+                    && self.form.report.appendix.is_empty()
+                {
+                    "写作过程报告.pdf"
+                } else {
+                    "写作过程与 AI 使用说明.pdf"
+                };
+                if let Some(path) = shell::one(hwnd, PickFile::Save(title))? {
+                    self.report_preview
+                        .save(Path::new(&path))
+                        .map_err(|e| format!("请换一个文件名，已有 PDF 不会被覆盖。{e}"))?;
                     self.close_panel();
                     self.close_panel();
-                    self.message("报告已保存。");
+                    self.message("中英文 PDF 已保存。");
+                }
+            }
+            Action::ReportLanguage(index) if index < 2 => {
+                self.report_language = index;
+                self.reader = reader::Reader::report(self.report_preview.documents[index].clone());
+                self.scroll_to(Zone::Reader, 0.);
+                self.reset_images = true;
+            }
+            Action::ReportLanguage(_) => {}
+            Action::ReportAll(add) => {
+                use report::Item;
+                if self.form.report_group == 0 {
+                    self.form
+                        .report
+                        .selected
+                        .retain(|item| !matches!(item, Item::Version(_)));
+                    self.form.report.diffs = false;
+                } else if self.form.report_group == 3 {
+                    let count = self.project().map_or(0, |p| p.frames.len());
+                    self.form
+                        .report
+                        .selected
+                        .retain(|item| !matches!(item, Item::Picture(_)));
+                    if add {
+                        self.form
+                            .report
+                            .selected
+                            .extend((0..count).map(Item::Picture));
+                    }
                 }
             }
             Action::UseAuthor => self.set(Field::Byline, self.author.name.clone()),
             Action::ReportItem(item) => {
                 if !self.form.report.selected.insert(item) {
                     self.form.report.selected.remove(&item);
+                }
+                if !self.form.report.can_compare(&self.history.state) {
+                    self.form.report.diffs = false;
                 }
             }
             Action::ReportGroup(group) => {
@@ -526,14 +586,26 @@ impl App {
                 self.scroll_to(Zone::Main, 0.)
             }
             Toggle::Details => self.library.details = !self.library.details,
+            Toggle::FullParagraphs => {
+                o.full_paragraphs = !o.full_paragraphs;
+                self.scroll_to(Zone::Diff, 0.);
+            }
             Toggle::AllHistory => {
                 self.library.all = !self.library.all;
                 self.scroll_to(Zone::Main, 0.);
                 self.update_selection();
             }
+            Toggle::Automatic => o.automatic = !o.automatic,
             Toggle::Watermark => o.marks = !o.marks,
             Toggle::Sessions => o.report.sessions = !o.report.sessions,
-            Toggle::Ai => o.report.ai = !o.report.ai,
+            Toggle::Appendix => {
+                o.report.appendix = if o.report.appendix.is_empty() {
+                    report::intervals(&self.history.state)
+                } else {
+                    vec![]
+                };
+            }
+            Toggle::PreviousNotes => o.report.previous = !o.report.previous,
             Toggle::Names => o.report.names = !o.report.names,
             Toggle::Diffs => o.report.diffs = !o.report.diffs,
         }
@@ -635,6 +707,7 @@ impl App {
             ),
             Pick::Version => {
                 if let Some(entry) = self.history.versions(&self.library.resource).get(i) {
+                    self.library.browsing_older = i != 0;
                     self.library.version = entry.id;
                     self.request_diff(entry.id, -1)
                 }
@@ -653,6 +726,8 @@ impl App {
                         self.form.base = -1;
                     }
                 }
+                self.form.change_view = ChangeView::Edits;
+                self.form.full_paragraphs = false;
                 self.request_diff(self.form.version, self.form.base);
             }
             Pick::Resolution => f.resolution = i,

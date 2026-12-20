@@ -14,9 +14,9 @@ enum WritingFrameFilter: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .all: WritingProcessController.localized("All", "全部")
-        case .selected: WritingProcessController.localized("Selected", "已选")
-        case .excluded: WritingProcessController.localized("Excluded", "未选")
+        case .all: L10n.text("All")
+        case .selected: L10n.text("Selected")
+        case .excluded: L10n.text("Excluded")
         }
     }
 }
@@ -45,9 +45,6 @@ struct MacWritingProcessView: View {
         GridItem(.adaptive(minimum: 205, maximum: 260), spacing: 14, alignment: .top)
     ]
 
-    private func t(_ en: String, _ zh: String) -> String {
-        WritingProcessController.localized(en, zh)
-    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -74,12 +71,25 @@ struct MacWritingProcessView: View {
         .disabled(history.archiving)
         .overlay {
             if history.archiving {
-                ProgressView(t("Exporting project…", "正在导出项目…"))
+                ProgressView(L10n.text("Exporting project…"))
                     .padding(24).background(.regularMaterial, in: .rect(cornerRadius: 18))
             }
         }
         .background(StudioSurface.canvas)
         .modifier(HistoryPanels(store: history, timeline: goToEvent))
+        .sheet(isPresented: $history.showActivity) {
+            if let project = controller.activeProject {
+                AIActivityPanel(controller: controller, store: history, project: project, timeline: goToEvent)
+            }
+        }
+        .sheet(item: $history.editor) { target in
+            if let project = controller.activeProject { AIStatementEditor(store: history, project: project, target: target) }
+        }
+        .onChange(of: controller.aiRevision) {
+            if let folder = history.folder, FileManager.default.fileExists(atPath: folder.appendingPathComponent("history.sqlite").path) {
+                history.send("list")
+            }
+        }
         .onChange(of: history.selectedReference?.id) { if history.selectedReference != nil { section = 3 } }
         .onChange(of: controller.recordingState, initial: true) {
             history.recording = controller.recordingState.isActive
@@ -89,14 +99,12 @@ struct MacWritingProcessView: View {
             guard let id = controller.activeProject?.id else { return }
             await history.load(controller.storage.projectDirectory(for: id))
         }
-        .task(id: controller.recordingState.isRecording ? history.snapshot.root : "") {
-            guard !history.snapshot.root.isEmpty, controller.recordingState.isRecording else { return }
-            let monitor = FolderMonitor(folder: history.snapshot.root)
+        .task {
+            let observer = WorkspaceMonitor()
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
-                if controller.recordingState.isRecording && !history.busy && (history.snapshot.more || monitor.needsScan()) {
-                    await history.perform("scan", controller.sessionID?.uuidString ?? "")
-                }
+                await observer.poll(controller: controller, store: history, wake: controller.checkWorkspaces)
+                controller.checkWorkspaces = false
+                do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
             }
         }
         .task {
@@ -145,70 +153,64 @@ struct MacWritingProcessView: View {
             }
         }
         .alert(
-            t("Delete Writing Project?", "删除写作项目？"),
+            L10n.text("Delete Writing Project?"),
             isPresented: Binding(
                 get: { projectToDelete != nil },
                 set: { if !$0 { projectToDelete = nil } }
             ),
             presenting: projectToDelete
         ) { project in
-            Button(t("Delete", "删除"), role: .destructive) {
+            Button(L10n.text("Delete"), role: .destructive) {
                 controller.deleteProject(id: project.id)
                 projectToDelete = nil
             }
-            Button(t("Cancel", "取消"), role: .cancel) {
+            Button(L10n.text("Cancel"), role: .cancel) {
                 projectToDelete = nil
             }
         } message: { project in
-            Text(t(
-                "This removes \(project.frames.count) screenshots, version history, sources and local exports. Linked originals stay in place.",
-                "将删除「\(project.title)」中的 \(project.frames.count) 张截图、版本、资料与项目内导出文件。关联目录中的原件不受影响。"
-            ))
+            Text(L10n.text("This removes “%@” with %@ screenshots, its version history, sources and local exports. Linked originals stay in place.", project.title, project.frames.count))
         }
         .alert(
-            t("Delete Screenshot?", "确认删除截图？"),
+            L10n.text("Delete Screenshot?"),
             isPresented: Binding(
                 get: { frameToDelete != nil },
                 set: { if !$0 { frameToDelete = nil } }
             ),
             presenting: frameToDelete
         ) { frame in
-            Button(t("Delete", "删除"), role: .destructive) {
+            Button(L10n.text("Delete"), role: .destructive) {
                 if let projectID = controller.activeProject?.id {
                     controller.deleteFrame(projectID: projectID, frameID: frame.id)
                 }
                 frameToDelete = nil
             }
-            Button(t("Cancel", "取消"), role: .cancel) {
+            Button(L10n.text("Cancel"), role: .cancel) {
                 frameToDelete = nil
             }
         } message: { _ in
-            Text(t(
-                "The image file will be permanently removed, but its timestamp will remain recorded in the exported Storyboard audit trail.",
-                "将永久删除这张截图，分镜仍会保留截图时间。"
-            ))
+            Text(L10n.text("The image file will be permanently removed, but its timestamp will remain recorded in the exported Storyboard audit trail."))
         }
         .alert(
-            t("Delete All Excluded Screenshots?", "删除全部未选截图？"),
+            L10n.text("Delete All Excluded Screenshots?"),
             isPresented: $isConfirmingDeleteExcluded
         ) {
-            Button(t("Delete Excluded", "确认删除"), role: .destructive) {
+            Button(L10n.text("Delete Excluded"), role: .destructive) {
                 if let projectID = controller.activeProject?.id {
                     _ = controller.deleteExcludedFrames(projectID: projectID)
                 }
             }
-            Button(t("Cancel", "取消"), role: .cancel) {}
+            Button(L10n.text("Cancel"), role: .cancel) {}
         } message: {
-            Text(t(
-                "Excluded image files will be permanently removed, but their timestamps will remain recorded in the exported Storyboard audit trail.",
-                "将永久删除未选的截图，分镜仍会保留截图时间。"
-            ))
+            Text(L10n.text("Excluded image files will be permanently removed, but their timestamps will remain recorded in the exported Storyboard audit trail."))
         }
     }
 
     // MARK: - Left Pane: Projects List
 
     private func goToEvent(_ id: Int64) {
+        history.position.eventQuery = ""
+        history.position.session = ""
+        history.position.eventKind = ""
         history.focusEvent = id
         section = 1
     }
@@ -216,7 +218,7 @@ struct MacWritingProcessView: View {
     private func importProject() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.zip]
-        panel.message = "导入为独立项目。Windows 旧记录如未标注时区，将按本机时区解释。"
+        panel.message = L10n.text("Import as a separate project. Older Windows times without a time zone are interpreted in local time.")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let root = controller.storage.rootDirectory
         history.busy = true
@@ -243,16 +245,16 @@ struct MacWritingProcessView: View {
                 Text(Product.name).font(.headline)
                 Spacer()
                 Button(action: importProject) { Image(systemName: "square.and.arrow.down") }
-                    .buttonStyle(.borderless).help("导入项目归档")
+                    .buttonStyle(.borderless).help(L10n.text("Import Project Archive"))
                 Button { isShowingNewProject = true } label: { Image(systemName: "plus") }
-                    .modifier(QuietControl()).help("新建项目").keyboardShortcut("n")
+                    .modifier(QuietControl()).help(L10n.text("New Project")).keyboardShortcut("n")
             }.disabled(controller.recordingState.isActive || history.busy)
                 .padding(.horizontal, 16).padding(.top, 16)
-            sidebarDestination(t("All Projects", "所有项目"), icon: "square.grid.2x2", archived: false)
-            Text(t("Recent", "最近项目")).font(.subheadline.weight(.medium))
+            sidebarDestination(L10n.text("All Projects"), icon: "square.grid.2x2", archived: false)
+            Text(L10n.text("Recent")).font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary).padding(.leading, 19).padding(.top, 10)
             if controller.projects.allSatisfy(\.archived) {
-                Text(t("No recent projects", "还没有最近项目")).foregroundStyle(.secondary).padding(.horizontal, 19)
+                Text(L10n.text("No recent projects")).foregroundStyle(.secondary).padding(.horizontal, 19)
                 Spacer()
             } else {
                 List(selection: Binding(
@@ -264,10 +266,10 @@ struct MacWritingProcessView: View {
                     ForEach(controller.projects.filter { !$0.archived }.sorted { $0.updatedAt > $1.updatedAt }) { project in
                         projectRow(project).tag(project.id)
                             .contextMenu {
-                                Button(t("Rename", "重命名")) { renamingProject = project }
-                                Button(t("Archive", "归档")) { controller.toggleArchive(project.id); hub = false }
+                                Button(L10n.text("Rename")) { renamingProject = project }
+                                Button(L10n.text("Archive")) { controller.toggleArchive(project.id); hub = false }
                                 Divider()
-                                Button(t("Delete", "删除"), role: .destructive) { projectToDelete = project }
+                                Button(L10n.text("Delete"), role: .destructive) { projectToDelete = project }
                             }
                     }
                 }.listStyle(.sidebar).scrollContentBackground(.hidden)
@@ -275,7 +277,7 @@ struct MacWritingProcessView: View {
             }
             if controller.activeProject != nil && hub == nil {
                 Divider().padding(.horizontal, 14).padding(.top, 6)
-                Text(t("Current Project", "当前项目"))
+                Text(L10n.text("Current Project"))
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .padding(.leading, 19)
@@ -291,13 +293,13 @@ struct MacWritingProcessView: View {
                     controller.activeProjectID = project.id
                     hub = nil
                 } label: {
-                    Label(controller.recordingState.isPaused ? "已暂停 · \(project.title)" : "记录中 · \(project.title)",
+                    Label(controller.recordingState.isPaused ? L10n.text("Paused · %@", project.title) : L10n.text("Recording · %@", project.title),
                           systemImage: controller.recordingState.isPaused ? "pause.circle" : "record.circle")
                         .foregroundStyle(controller.recordingState.isPaused ? .orange : .red)
                         .lineLimit(1)
                 }.buttonStyle(.plain).padding(.horizontal, 18)
             }
-            sidebarDestination(t("Archive", "已归档"), icon: "archivebox", archived: true)
+            sidebarDestination(L10n.text("Archived"), icon: "archivebox", archived: true)
                 .padding(.bottom, 10)
         }
     }
@@ -336,7 +338,7 @@ struct MacWritingProcessView: View {
                     .lineLimit(1)
             }
             HStack(spacing: 8) {
-                Text(t("\(project.frames.count) shots", "\(project.frames.count) 张"))
+                Text(L10n.text("%@ shots", project.frames.count))
                 Text("·")
                 Text("\(project.intervalSeconds)s")
                 if project.totalActiveSeconds > 0 {
@@ -371,21 +373,22 @@ struct MacWritingProcessView: View {
                             HStack(spacing: 6) {
                                 Text(formatCompactDuration(project.totalActiveSeconds + (controller.recordingState.isRecording ? controller.sessionElapsedSeconds : 0)))
                                 Text("·")
-                                Text("\(project.frames.count) 张截图")
-                                if history.snapshot.usage.versions > 0 { Text("· \(history.snapshot.usage.versions) 个版本") }
+                                Text(L10n.text("Screenshots · %@", project.frames.count))
+                                if history.snapshot.usage.versions > 0 { Text(L10n.text("· Versions %@", history.snapshot.usage.versions)) }
                                 if history.busy { ProgressView().controlSize(.mini) }
                             }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 4)
                     if project.archived {
-                        Button(t("Restore", "取消归档")) { controller.toggleArchive(project.id) }
+                        Button(L10n.text("Restore")) { controller.toggleArchive(project.id) }
                     }
                     Menu {
-                        Button("AI 使用声明…") { history.prompt = "declare" }
-                        Button("管理存储空间…") { history.showStorage = true }
-                        Button("重命名…") { renamingProject = project }
-                        Button("校验版本完整性") { history.send("verify") }
-                        Button(project.appUsageTrackingAuthorized ? "停止统计应用时长" : "统计应用时长") {
+                        Button(L10n.text("AI Activity and Notes…")) { history.openActivity() }
+                        Button(L10n.text("Add a Note Manually…")) { history.editor = AIEditorTarget() }
+                        Button(L10n.text("Manage Storage… [alternate]")) { history.showStorage = true }
+                        Button(L10n.text("Rename…")) { renamingProject = project }
+                        Button(L10n.text("Verify Version Integrity")) { history.send("verify") }
+                        Button(project.appUsageTrackingAuthorized ? L10n.text("Stop Tracking App Time") : L10n.text("Track App Time")) {
                             controller.setAppUsageConsent(projectID: project.id, authorized: !project.appUsageTrackingAuthorized)
                         }.disabled(controller.recordingState.isActive)
                     } label: { Image(systemName: "ellipsis.circle") }.fixedSize().disabled(history.busy)
@@ -399,7 +402,7 @@ struct MacWritingProcessView: View {
                     HStack {
                         Text(history.message).font(.caption)
                         Spacer()
-                        Button("关闭") { history.message = "" }.buttonStyle(.borderless)
+                        Button(L10n.text("Close")) { history.message = "" }.buttonStyle(.borderless)
                     }.padding(.horizontal, 18).padding(.vertical, 8)
                 }
                 if section == 0 && !project.frames.isEmpty { selectionActionBar(for: project) }
@@ -420,11 +423,11 @@ struct MacWritingProcessView: View {
                         }
                     )
                 } else if section == 1 {
-                    ProjectTimeline(project: project, storage: controller.storage, store: history) { previewFrameID = $0 }
+                    ProjectTimeline(project: project, storage: controller.storage, store: history) { previewFrameID = $0 }.id(project.id)
                 } else if section == 2 || section == 3 {
                     WorkspaceView(store: history, research: section == 3, startFiles: {
                         Task { await controller.startRecording(projectID: project.id, onlyFiles: true) }
-                    }, timeline: goToEvent).id(section)
+                    }, timeline: goToEvent).id("\(project.id)-\(section)")
                 } else if visibleFrames.isEmpty {
                     emptyFramesView(project: project)
                 } else {
@@ -456,9 +459,9 @@ struct MacWritingProcessView: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 100, height: 100)
                 BrandLine()
                 HStack {
-                    Button(t("New Project", "新建项目")) { isShowingNewProject = true }
+                    Button(L10n.text("New Project")) { isShowingNewProject = true }
                         .modifier(PrimaryRecordingButton()).keyboardShortcut(.defaultAction)
-                    Button(t("Import Archive", "导入归档"), action: importProject).modifier(QuietControl())
+                    Button(L10n.text("Import Archive"), action: importProject).modifier(QuietControl())
                 }.controlSize(.large).padding(.top, 6)
                 Spacer()
                 Spacer()
@@ -474,14 +477,14 @@ struct MacWritingProcessView: View {
                 if active {
                     Button {
                         if paused { controller.resumeRecording() } else { controller.pauseRecording() }
-                    } label: { Label(paused ? "继续" : "暂停", systemImage: paused ? "play.fill" : "pause.fill") }
+                    } label: { Label(paused ? L10n.text("Continue") : L10n.text("Pause"), systemImage: paused ? "play.fill" : "pause.fill") }
                         .modifier(QuietControl())
-                    Button { controller.stopRecording() } label: { Label("停止", systemImage: "stop.fill") }.modifier(QuietControl())
+                    Button { controller.stopRecording() } label: { Label(L10n.text("Stop"), systemImage: "stop.fill") }.modifier(QuietControl())
                 } else {
                     Button {
                         Task { await controller.startRecording(projectID: project.id) }
                     } label: {
-                        HStack(spacing: 7) { RecordButtonIcon(); Text(t("Start Recording", "开始录制")).fontWeight(.medium) }
+                        HStack(spacing: 7) { RecordButtonIcon(); Text(L10n.text("Start Capture")).fontWeight(.medium) }
                     }.modifier(QuietControl()).controlSize(.large).fixedSize()
                         .disabled(project.archived || controller.isCapturingFrame)
                 }
@@ -489,14 +492,14 @@ struct MacWritingProcessView: View {
                     CaptureOptions(controller: controller)
                     if !active || paused {
                         if controller.scope == 0 {
-                            Picker("显示器", selection: Binding(
+                            Picker(L10n.text("Display"), selection: Binding(
                                 get: { controller.selectedDisplayID ?? 0 }, set: { controller.selectedDisplayID = $0 }
                             )) {
-                                if controller.selectedDisplayID == nil { Text("选择显示器").tag(CGDirectDisplayID(0)) }
+                                if controller.selectedDisplayID == nil { Text(L10n.text("Choose Display")).tag(CGDirectDisplayID(0)) }
                                 ForEach(controller.availableDisplays) { d in Text(d.name).tag(d.id) }
                             }.labelsHidden().frame(maxWidth: 155).disabled(controller.isCapturingFrame)
                         } else {
-                            Text(controller.scope == 1 ? "所有屏幕" : controller.windowChoice?.name ?? "选择窗口").lineLimit(1).frame(maxWidth: 150)
+                            Text(controller.scope == 1 ? L10n.text("All displays") : controller.windowChoice?.name ?? L10n.text("Choose Window")).lineLimit(1).frame(maxWidth: 150)
                         }
                         CaptureIntervalPicker(seconds: Binding(
                             get: { project.intervalSeconds },
@@ -510,12 +513,12 @@ struct MacWritingProcessView: View {
                 if active {
                     HStack(spacing: 6) {
                         Circle().fill(paused ? Color.orange : Color.red).frame(width: 7, height: 7)
-                        Text(paused ? "已暂停" : controller.filesOnly ? "仅记录文件" : "\(controller.secondsUntilNextCapture) 秒后截图")
+                        Text(paused ? L10n.text("Paused") : controller.filesOnly ? (controller.aiMode ? L10n.text("Files and AI activity") : L10n.text("Files only")) : L10n.text("Next capture in %@ sec", controller.secondsUntilNextCapture))
                     }.font(.caption.monospacedDigit()).fixedSize()
                 }
                 if !controller.filesOnly && !paused {
                     Button { Task { await controller.captureNow(projectID: project.id) } } label: {
-                        Label(t("Capture Now", "立即截图"), systemImage: "camera")
+                        Label(L10n.text("Capture Now"), systemImage: "camera")
                     }.modifier(QuietControl()).disabled(controller.isCapturingFrame || project.archived)
                 }
             }
@@ -523,38 +526,48 @@ struct MacWritingProcessView: View {
                 HStack {
                     Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red)
                     Spacer()
-                    Button("关闭") { controller.lastError = nil }.buttonStyle(.borderless)
+                    Button(L10n.text("Close")) { controller.lastError = nil }.buttonStyle(.borderless)
                 }.font(.caption)
             }
             if !controller.hasScreenPermission && section == 0 && !controller.filesOnly {
                 HStack {
-                    Label("截图需要屏幕录制权限。仅记录文件可直接使用。", systemImage: "lock")
+                    Label(L10n.text("Screenshots need Screen Recording permission. Files Only is available now."), systemImage: "lock")
                     Spacer()
-                    Button("打开设置") { controller.openScreenRecordingSettings() }
-                    Button("刷新") { Task { await controller.refreshDisplays() } }
+                    Button(L10n.text("Open Settings")) { controller.openScreenRecordingSettings() }
+                    Button(L10n.text("Refresh")) { Task { await controller.refreshDisplays() } }
                 }.buttonStyle(.borderless).font(.caption).foregroundStyle(.secondary)
             }
             if controller.trackInput && !controller.hasInputPermission && !controller.filesOnly {
-                Button("允许输入监控以记录键盘次数…") {
+                Button(L10n.text("Allow Input Monitoring for Keystroke Counts…")) {
                     if !controller.requestInputPermission() { controller.openInputMonitoringSettings() }
                 }.buttonStyle(.borderless).font(.caption)
             }
-            if section == 0 && !controller.filesOnly && (project.hasInputStats || controller.trackInput || !project.appUsageSeconds.isEmpty || project.appUsageTrackingAuthorized) {
-                DisclosureGroup("活动统计") {
-                    Text(project.formattedAppUsageSummary(isChinese: true, extraAppUsage: controller.sessionAppUsageSeconds, includePrefix: true))
-                    Text(project.formattedInputStats(isChinese: true, extraKeyPresses: controller.sessionKeyPresses,
-                        extraMouseClicks: controller.sessionMouseClicks, extraMouseScrolls: controller.sessionMouseScrolls,
-                        extraMouseDistancePx: controller.sessionMouseDistancePx, extraTrackedSeconds: controller.trackInput ? controller.sessionElapsedSeconds : 0,
-                        keyboardAuthorizedOverride: nil, includePrefix: false))
-                }.font(.caption).foregroundStyle(.secondary)
+            if section == 0 || (active && controller.aiMode && controller.aiConsent.enabled) {
+                HStack(spacing: 12) {
+                    Button { history.openActivity() } label: { Label(L10n.text("Activity"), systemImage: "chart.bar") }.buttonStyle(.borderless)
+                    if active && controller.aiMode && controller.aiConsent.enabled {
+                        Text(paused ? L10n.text("AI detection paused") : controller.aiFeedback.tool.isEmpty ? L10n.text("AI detection on") : controller.aiFeedback.tool + " · " + AIVisit.duration(controller.aiFeedback.elapsed))
+                        if controller.aiConsent.web && !controller.aiFeedback.web.isEmpty { Text(L10n.text("Website · ") + controller.aiFeedback.web) }
+                    } else if !active {
+                        Text(L10n.text("AI Use and Student Notes")).foregroundStyle(.secondary)
+                        Spacer()
+                        if !history.snapshot.root.isEmpty {
+                            Button(L10n.text("Files and AI activity")) {
+                                if AIConsent.load(project.id).enabled {
+                                    Task { await controller.startRecording(projectID: project.id, onlyFiles: true, withAI: true) }
+                                } else { history.openActivity() }
+                            }.buttonStyle(.borderless).disabled(project.archived)
+                        }
+                    }
+                }.font(.callout).lineLimit(1)
             }
         }
     }
 
     private var targetName: String {
-        if controller.scope == 2 { return controller.windowChoice?.name ?? "指定窗口" }
-        if controller.scope == 1 { return "所有屏幕" }
-        return controller.availableDisplays.first { $0.id == controller.selectedDisplayID }?.name ?? "显示器"
+        if controller.scope == 2 { return controller.windowChoice?.name ?? L10n.text("Specific window") }
+        if controller.scope == 1 { return L10n.text("All displays") }
+        return controller.availableDisplays.first { $0.id == controller.selectedDisplayID }?.name ?? L10n.text("Display")
     }
 
     private func selectionActionBar(for project: WritingProject) -> some View {
@@ -569,24 +582,24 @@ struct MacWritingProcessView: View {
                 }
             }.pickerStyle(.segmented).labelsHidden().frame(width: 210)
 
-            Text(t("Selected \(selectedCount) / \(totalCount)", "已选 \(selectedCount) / 共 \(totalCount) 张"))
+            Text(L10n.text("Selected %@ / %@", selectedCount, totalCount))
                 .font(.caption.monospacedDigit().weight(.medium))
                 .foregroundStyle(.secondary)
 
-            Button(t("Select All", "全选")) { controller.selectAllFrames(projectID: project.id) }
+            Button(L10n.text("Select All")) { controller.selectAllFrames(projectID: project.id) }
                 .buttonStyle(.borderless)
                 .disabled(selectedCount == totalCount)
 
-            Button(t("Deselect", "全不选")) { controller.deselectAllFrames(projectID: project.id) }
+            Button(L10n.text("Deselect")) { controller.deselectAllFrames(projectID: project.id) }
                 .buttonStyle(.borderless)
                 .disabled(selectedCount == 0)
 
-            Button(t("Invert", "反选")) { controller.invertFrameSelection(projectID: project.id) }
+            Button(L10n.text("Invert")) { controller.invertFrameSelection(projectID: project.id) }
                 .buttonStyle(.borderless)
                 .disabled(totalCount == 0)
 
             if excludedCount > 0 {
-                Button(t("Delete Excluded (\(excludedCount))", "删除未选 (\(excludedCount))")) {
+                Button(L10n.text("Delete Excluded (%@)", excludedCount)) {
                     isConfirmingDeleteExcluded = true
                 }
                 .buttonStyle(.borderless)
@@ -608,16 +621,13 @@ struct MacWritingProcessView: View {
                 .foregroundStyle(.secondary)
             Text(
                 project.frames.isEmpty
-                    ? t("No screenshots captured yet", "暂无截图")
-                    : t("No screenshots match this filter", "当前筛选条件下没有截图")
+                    ? L10n.text("No screenshots captured yet")
+                    : L10n.text("No screenshots match this filter")
             )
             .font(.headline)
             .foregroundStyle(.secondary)
             if project.frames.isEmpty {
-                Text(t(
-                    "Click \"Start Recording\" to sample the selected source every \(project.intervalSeconds) seconds.",
-                    "点击「开始录制」后，每 \(project.intervalSeconds) 秒检查一次所选范围。"
-                ))
+                Text(L10n.text("Click “Start Capture” to check the selected area every %@ seconds.", project.intervalSeconds))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }

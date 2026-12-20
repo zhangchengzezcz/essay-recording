@@ -13,64 +13,65 @@ struct CaptureOptions: View {
     @State private var page = 0
     var body: some View {
         Button { open = true } label: {
-            Label("录制选项", systemImage: "slider.horizontal.3").labelStyle(.iconOnly)
-        }.help("录制范围、智能截图与隐私")
+            Label(L10n.text("Capture Options"), systemImage: "slider.horizontal.3").labelStyle(.iconOnly)
+        }.help(L10n.text("Capture area, smart capture and privacy"))
         .popover(isPresented: $open) {
             VStack(alignment: .leading, spacing: 14) {
-                Text("录制范围").font(.headline)
-                Picker("范围", selection: $controller.scope) {
-                    Text("所选屏幕").tag(0)
-                    Text("所有屏幕").tag(1)
-                    Text("指定窗口").tag(2)
+                Text(L10n.text("Capture area")).font(.headline)
+                Picker(L10n.text("Source"), selection: $controller.scope) {
+                    Text(L10n.text("Selected display")).tag(0)
+                    Text(L10n.text("All displays")).tag(1)
+                    Text(L10n.text("Specific window")).tag(2)
                 }.pickerStyle(.segmented).labelsHidden()
                 if controller.scope == 2 {
-                    Picker("窗口", selection: $controller.windowChoice) {
-                        Text("请选择窗口…").tag(WindowChoice?.none)
+                    Picker(L10n.text("Window"), selection: $controller.windowChoice) {
+                        Text(L10n.text("Choose a Window…")).tag(WindowChoice?.none)
                         ForEach(controller.windowOptions) { window in
                             Text(window.name).tag(Optional(window))
                         }
                     }
-                    Button("刷新窗口") { Task { await controller.refreshDisplays() } }
+                    Button(L10n.text("Refresh Windows")) { Task { await controller.refreshDisplays(includeWindows: true) } }
                 } else {
-                    Picker("排除应用", selection: $controller.blockedBundle) {
-                        Text("无").tag("")
+                    Picker(L10n.text("Excluded apps"), selection: $controller.blockedBundle) {
+                        Text(L10n.text("None")).tag("")
                         ForEach(controller.bundleOptions.keys.sorted(), id: \.self) { bundle in
                             Text(controller.bundleOptions[bundle] ?? bundle).tag(bundle)
                         }
                     }
                 }
-                Picker("遮挡区域", selection: $controller.mask) {
-                    Text("无遮挡").tag(0)
-                    Text("顶部 12%").tag(1)
-                    Text("右侧 25%").tag(2)
-                    Text("底部 15%").tag(3)
-                    Text("自定义区域").tag(4)
+                Picker(L10n.text("Privacy mask"), selection: $controller.mask) {
+                    Text(L10n.text("No mask")).tag(0)
+                    Text(L10n.text("Top 12%")).tag(1)
+                    Text(L10n.text("Right 25%")).tag(2)
+                    Text(L10n.text("Bottom 15%")).tag(3)
+                    Text(L10n.text("Custom area")).tag(4)
                 }
                 if controller.mask == 4 {
                     MaskEditor(rect: $controller.customMask)
-                    Text("拖动框选要遮挡的位置，按每个目标的宽高比例应用。").font(.caption).foregroundStyle(.secondary)
+                    Text(L10n.text("Drag to mask an area. Its size and position scale with the capture area.")).font(.caption).foregroundStyle(.secondary)
                 }
                 HStack {
-                    Button("预览实际范围") {
+                    Button(L10n.text("Preview Capture Area")) {
                         page = 0
                         Task { await controller.previewCapture() }
                     }.disabled(controller.isCapturingFrame || controller.recordingState.isActive)
                     if controller.isCapturingFrame { ProgressView().controlSize(.small) }
                     Spacer()
                     if controller.previewImages.count > 1 {
-                        Stepper("屏幕 \(page + 1)", value: $page, in: 0...(controller.previewImages.count - 1))
+                        Stepper(L10n.text("Screen %@", page + 1), value: $page, in: 0...(controller.previewImages.count - 1))
                     }
                 }
                 if controller.previewImages.indices.contains(page) {
                     Image(decorative: controller.previewImages[page], scale: 1)
                         .resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: 175).clipShape(.rect(cornerRadius: 9))
-                    Text("预览不会保存。").font(.caption).foregroundStyle(.secondary)
+                    Text(L10n.text("Previews aren’t saved.")).font(.caption).foregroundStyle(.secondary)
                 }
                 Divider()
-                Toggle("统计键鼠操作次数", isOn: $controller.trackInput)
-                Toggle("智能截图 · 跳过相似画面", isOn: $controller.smart)
-                Text("按所选间隔检查画面。立即截图始终保存。").font(.caption).foregroundStyle(.secondary)
+                Toggle(L10n.text("Count keyboard and mouse activity"), isOn: $controller.trackInput)
+                Toggle(L10n.text("Smart capture · Skip similar screenshots"), isOn: $controller.smart)
+                Text(L10n.text("Screens are checked at the chosen interval. Capture Now always saves a screenshot.")).font(.caption).foregroundStyle(.secondary)
             }.padding(20).frame(width: 380)
+                .task { await controller.refreshDisplays(includeWindows: true) }
                 .onDisappear { controller.previewImages.removeAll() }
                 .onChange(of: controller.mask) { controller.previewImages.removeAll() }
                 .onChange(of: controller.customMask) { controller.previewImages.removeAll() }
@@ -110,7 +111,7 @@ private struct MaskEditor: View {
         HStack {
             ForEach(0..<4, id: \.self) { index in
                 let values = [rect.minX, rect.minY, rect.width, rect.height]
-                let titles = ["左", "上", "宽", "高"]
+                let titles = [L10n.text("Left"), L10n.text("Top"), L10n.text("Width"), L10n.text("Height")]
                 Stepper("\(titles[index]) \(Int((values[index] * 100).rounded()))%", value: Binding(get: {
                     Int((values[index] * 100).rounded())
                 }, set: { value in

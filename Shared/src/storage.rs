@@ -111,6 +111,13 @@ pub fn retention(db: &Connection, arg: &str, commit: bool) -> Result<(i64, i64, 
         AND id NOT IN (SELECT e.related FROM events e WHERE e.kind='reference.associated'
              AND NOT EXISTS (SELECT 1 FROM events d WHERE d.resource=e.resource AND d.related=e.related
                 AND d.kind='reference.detached' AND d.id>e.id))",[keep])?;
+    // A version explicitly cited by a student stays available for every
+    // revision, even after it drops out of the ordinary retention window.
+    for note in ai::Activity::project(&schema::list(db, "")?)?.notes {
+        if note.statement.version > 0 {
+            db.execute("DELETE FROM retire WHERE id=?", [note.statement.version])?;
+        }
+    }
     db.execute_batch("INSERT OR IGNORE INTO live SELECT hash FROM files WHERE hash!='';
         INSERT OR IGNORE INTO live SELECT hash FROM events WHERE hash!='' AND id NOT IN (SELECT id FROM retire)
             AND (kind NOT IN ('file.moved','file.renamed','file.deleted','version.restoredCopy') OR id IN (SELECT id FROM pins));

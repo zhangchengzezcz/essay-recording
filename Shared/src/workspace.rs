@@ -12,6 +12,7 @@ pub struct Policy {
     pub mode: String,
     pub exclude: String,
     pub quota: i64,
+    pub automatic: bool,
 }
 impl Default for Policy {
     fn default() -> Self {
@@ -19,6 +20,7 @@ impl Default for Policy {
             mode: "versions".into(),
             exclude: String::new(),
             quota: 0,
+            automatic: true,
         }
     }
 }
@@ -366,6 +368,8 @@ fn record(
     parent: &str,
     detail: &str,
 ) -> Result<i64> {
+    let discovery = get(db,"discovery")?;
+    let detail = if detail.is_empty() && !discovery.is_empty() { &discovery } else { detail };
     append(
         db,
         Entry {
@@ -560,6 +564,13 @@ fn scan_batch(db: &Connection, folder: &Path, force: bool, mut budget: u64) -> R
             reason = "超过 64 MiB，仅索引";
             skipped += 1;
         } else if size > budget {
+            // A forced reconciliation defers large files without erasing their
+            // prior content identity. A later batch must not duplicate versions.
+            if let Some(old)=prev.filter(|_|source.is_none()) {
+                db.execute("UPDATE files SET pending=1 WHERE resource=?",[&old.resource])?;
+                later+=1;
+                continue;
+            }
             deferred = true;
             later += 1;
             reason = "等待下一批快照";
@@ -645,7 +656,7 @@ fn scan_batch(db: &Connection, folder: &Path, force: bool, mut budget: u64) -> R
             messages.push(format!("{later} 项待释放空间后刷新"));
             later = 0;
         } else {
-            messages.push(format!("{later} 项等待下一批，录制中会继续，也可手动刷新"));
+            messages.push(format!("{later} 项等待下一批，将继续检查"));
         }
     }
     let message = messages.join(" · ");

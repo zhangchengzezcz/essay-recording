@@ -1,7 +1,17 @@
+pub mod ai;
+pub mod browser;
+pub mod catalog;
+pub mod coverage;
+pub mod evidence;
+pub mod monitor;
+pub mod report;
+pub mod tracking;
 pub mod watch;
 // Both desktop apps call this local engine. Paths are private to the project.
 // A single SQLite transaction owns each change, including the object bytes.
 mod archive;
+mod comparison;
+pub use comparison::{Change, EditKind, Run};
 mod document;
 mod objects;
 mod research;
@@ -41,6 +51,9 @@ pub struct Entry {
     pub offset: Option<i32>,
     pub digest: String,
     pub pinned: bool,
+    /// Derived at read time. Expired snapshots keep their place in the file's history.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ordinal: Option<usize>,
 }
 
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
@@ -59,7 +72,11 @@ pub struct State {
     pub managed: bool,
     pub more: bool,
     pub token: String,
-    pub changes: Vec<document::Change>,
+    pub changes: Vec<Change>,
+    pub activity: ai::Activity,
+    pub prepared: Vec<i64>,
+    pub report: report::Document,
+    pub english: report::Document,
 }
 
 fn event(
@@ -117,7 +134,14 @@ pub fn run(dir: &Path, action: &str, arg: &str) -> Result<State> {
     }
     let mut db = setup(dir)?;
     let mut state = State::default();
+    let ai_write = matches!(action, "ai-note" | "ai-visit");
+    if ai_write {
+        schema::backup_before_activity(&db, dir)?;
+    }
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    if ai_write {
+        tx.execute_batch("PRAGMA user_version=3;")?;
+    }
     let mut root = get(&tx, "root")?;
     let mut scan = false;
     let mut full = false;
@@ -180,6 +204,48 @@ pub fn run(dir: &Path, action: &str, arg: &str) -> Result<State> {
             state.message = research::apply(&tx, action, arg)?;
         }
         "read-pages" => state.pages = research::pages(&tx, arg.parse()?)?,
+        "recover-activity" => {
+            tracking::recover(&tx)?;
+        }
+        "report-note" => {
+            let (id, include): (i64, bool) = serde_json::from_str(arg)?;
+            ai::select_note(&tx, id, 0, include)?;
+        }
+        "ai-note" => {
+            ensure!(arg.len() <= 128 * 1024 * 1024, "这组截图过大，请分次添加");
+            ai::save(&tx, serde_json::from_str(arg)?)?;
+            state.message = "已保存学生说明".into();
+        }
+        "ai-visit" => ai::record(&tx, serde_json::from_str(arg)?)?,
+        "ai-picture" | "ai-preview" | "report" | "report-pair" | "excerpt" => {
+            match action {
+                "ai-picture" => {
+                    state.preview = evidence::preview(&tx, &serde_json::from_str(arg)?)?
+                }
+                "ai-preview" => {
+                    ensure!(arg.len() <= 256_000, "说明过长，请分成几次填写");
+                    state.report = report::preview(arg);
+                    state.preview = state.report.text();
+                }
+                "excerpt" => {
+                    let version = schema::entry(&tx, arg.parse()?)?;
+                    ensure!(ai::is_version(&version), "请选择有快照的文件版本");
+                    let text =
+                        document::extract(&version.name, &objects::read(&tx, &version.hash)?)?;
+                    state.preview = text.chars().take(200_000).collect();
+                    state.more = state.preview.len() < text.len();
+                }
+                _ => {
+                    let settings: report::Selection = serde_json::from_str(arg)?;
+                    state.report = report::compose(&tx, &settings, false)?;
+                    if action == "report-pair" {
+                        state.english = report::compose(&tx, &settings, true)?;
+                    }
+                }
+            }
+            tx.commit()?;
+            return Ok(state);
+        }
         "declare" => {
             ensure!(
                 !arg.trim().is_empty() && arg.len() <= 100_000,
@@ -204,11 +270,20 @@ pub fn run(dir: &Path, action: &str, arg: &str) -> Result<State> {
                 },
             )?;
         }
-        "diff" => {
-            let (id, base) = arg.split_once('\n').unwrap_or((arg, ""));
+        "diff" | "report-diff" => {
+            let (id, options) = arg.split_once('\n').unwrap_or((arg, ""));
+            let (base, redactions) = if action == "report-diff" {
+                options.split_once('\n').unwrap_or((options, ""))
+            } else {
+                (options, "")
+            };
             let e = schema::entry(&tx, id.parse()?)?;
             ensure!(!e.hash.is_empty(), "此时间点未保留正文快照");
-            let mut parent = e.parent.clone();
+            let mut parent = if action == "report-diff" {
+                String::new()
+            } else {
+                e.parent.clone()
+            };
             if !base.is_empty() {
                 if base == "0" {
                     parent.clear();
@@ -217,15 +292,30 @@ pub fn run(dir: &Path, action: &str, arg: &str) -> Result<State> {
                     ensure!(
                         !e.resource.is_empty()
                             && e.resource == chosen.resource
-                            && !chosen.hash.is_empty(),
+                            && !chosen.hash.is_empty()
+                            && (action != "report-diff"
+                                || (ai::is_version(&e)
+                                    && ai::is_version(&chosen)
+                                    && chosen.id < e.id)),
                         "请选择同一文件的版本"
                     );
                     parent = chosen.hash;
                 }
             }
-            let (preview, changes) = document::diff(&tx, &e.name, &parent, &e.hash)?;
-            state.preview = preview;
-            state.changes = changes;
+            if action == "report-diff" && parent.is_empty() {
+                state.preview = "未选择两个版本，不附正文。".into();
+            } else {
+                let (preview, changes) =
+                    document::diff(&tx, &e.name, &parent, &e.hash, redactions)?;
+                state.preview = preview;
+                if action == "diff" {
+                    state.changes = changes;
+                }
+            }
+            // The caller already has the project. Never round-trip all events and
+            // files for every version during scrubbing or a multi-version export.
+            tx.commit()?;
+            return Ok(state);
         }
         "pin" | "unpin" => {
             let e = schema::entry(&tx, arg.parse()?)?;
@@ -341,6 +431,17 @@ pub fn run(dir: &Path, action: &str, arg: &str) -> Result<State> {
     state.usage = usage;
     if action != "summary" {
         state.entries = schema::list(&db, "")?;
+        ai::number_versions(&mut state.entries);
+        state.activity = ai::Activity::project(&state.entries)?;
+        state.prepared = ai::prepared(&db)?
+            .into_iter()
+            .filter(|id| {
+                state
+                    .activity
+                    .note(*id)
+                    .is_some_and(|n| state.activity.eligible(n))
+            })
+            .collect();
         state.sources = research::sources(&db)?;
     }
     Ok(state)

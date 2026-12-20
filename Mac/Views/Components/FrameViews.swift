@@ -95,7 +95,7 @@ struct WritingFrameCard: View {
                         .background(Color.black.opacity(0.68), in: Capsule())
 
                     if !frame.isIncluded {
-                        Text(WritingProcessController.localized("Excluded", "未选"))
+                        Text(L10n.text("Excluded"))
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 6)
@@ -143,7 +143,7 @@ struct WritingFrameCard: View {
                         .foregroundStyle(.red)
                 }
                 .buttonStyle(.plain)
-                .help(WritingProcessController.localized("Delete Frame", "删除此截图"))
+                .help(L10n.text("Delete Frame"))
             }
 
             if !frame.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -163,14 +163,14 @@ struct WritingFrameCard: View {
                 .stroke(frame.isIncluded ? Color.accentColor.opacity(0.7) : Color.secondary.opacity(0.18), lineWidth: frame.isIncluded ? 1.5 : 1)
         )
         .contextMenu {
-            Button(WritingProcessController.localized("Inspect Full Size", "查看大图")) { onOpenPreview() }
+            Button(L10n.text("Inspect Full Size")) { onOpenPreview() }
             Button(frame.isIncluded
-                ? WritingProcessController.localized("Exclude from Export", "取消选中")
-                : WritingProcessController.localized("Include in Export", "选入导出")) {
+                ? L10n.text("Exclude from Video and Storyboard")
+                : L10n.text("Include in Video and Storyboard")) {
                 onToggleInclude()
             }
             Divider()
-            Button(WritingProcessController.localized("Delete Frame", "删除此截图"), role: .destructive, action: onDelete)
+            Button(L10n.text("Delete Frame"), role: .destructive, action: onDelete)
         }
         .task(id: frame.id) {
             thumbnail = await WritingThumbnailCache.shared.thumbnail(for: imageURL)
@@ -222,7 +222,7 @@ struct WritingFrameLightboxSheet: View {
                     }
                     .disabled(index + 1 >= frames.count)
 
-                    Button(WritingProcessController.localized("Done", "完成")) {
+                    Button(L10n.text("Done")) {
                         selectedFrameID = nil
                     }
                     .buttonStyle(.borderedProminent)
@@ -243,20 +243,20 @@ struct WritingFrameLightboxSheet: View {
                     .frame(minHeight: 420)
 
                 HStack(spacing: 12) {
-                    Toggle(WritingProcessController.localized("Include in Video & Storyboard", "加入导出清单"), isOn: Binding(
+                    Toggle(L10n.text("Include in Video & Storyboard"), isOn: Binding(
                         get: { frame.isIncluded },
                         set: { _ in onToggleInclude(frame.id) }
                     ))
 
-                    TextField(WritingProcessController.localized("Optional milestone note (e.g. Outline, Draft Ch.2)...", "可选备注（如：列大纲、正文第二段、添加引用）..."), text: $noteDraft)
+                    TextField(L10n.text("Optional milestone note (e.g. Outline, Draft Ch.2)..."), text: $noteDraft)
                         .textFieldStyle(.roundedBorder)
 
-                    Button(WritingProcessController.localized("Save Note", "保存备注")) {
+                    Button(L10n.text("Save Note")) {
                         onSaveNote(frame.id, noteDraft)
                     }
                     .buttonStyle(.bordered)
 
-                    Button(WritingProcessController.localized("Delete", "删除"), role: .destructive) {
+                    Button(L10n.text("Delete"), role: .destructive) {
                         isConfirmingDelete = true
                     }
                     .buttonStyle(.bordered)
@@ -268,10 +268,10 @@ struct WritingFrameLightboxSheet: View {
         .frame(minWidth: 820, minHeight: 580)
         .presentationBackground(StudioSurface.canvas)
         .alert(
-            WritingProcessController.localized("Delete Screenshot?", "确认删除截图？"),
+            L10n.text("Delete Screenshot?"),
             isPresented: $isConfirmingDelete
         ) {
-            Button(WritingProcessController.localized("Delete", "删除"), role: .destructive) {
+            Button(L10n.text("Delete"), role: .destructive) {
                 if let frame = currentFrame, let index = currentIndex {
                     let nextID: UUID? = index + 1 < frames.count
                         ? frames[index + 1].id
@@ -280,12 +280,9 @@ struct WritingFrameLightboxSheet: View {
                     selectedFrameID = nextID
                 }
             }
-            Button(WritingProcessController.localized("Cancel", "取消"), role: .cancel) {}
+            Button(L10n.text("Cancel"), role: .cancel) {}
         } message: {
-            Text(WritingProcessController.localized(
-                "The image file will be permanently removed, but its timestamp will remain recorded in the exported Storyboard audit trail.",
-                "将永久删除这张截图，分镜仍会保留截图时间。"
-            ))
+            Text(L10n.text("The image file will be permanently removed, but its timestamp will remain recorded in the exported Storyboard audit trail."))
         }
         .onAppear {
             noteDraft = currentFrame?.note ?? ""

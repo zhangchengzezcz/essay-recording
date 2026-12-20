@@ -13,6 +13,12 @@ nonisolated struct ExportDestination {
         let targets = (0..<pages).map { index in
             index == 0 ? first : parent.appendingPathComponent("\(stem)-page\(index + 1).png")
         }
+        try self.init(outputs: targets)
+    }
+
+    init(outputs targets: [URL]) throws {
+        guard let parent = targets.first?.deletingLastPathComponent(),
+              targets.allSatisfy({ $0.deletingLastPathComponent() == parent }) else { throw CocoaError(.fileWriteUnknown) }
         try Self.check(targets)
         let scratch = parent.appendingPathComponent(".essay-export-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -34,9 +40,15 @@ nonisolated struct ExportDestination {
             let info = try file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
             guard info.isRegularFile == true, (info.fileSize ?? 0) > 0 else { throw CocoaError(.fileWriteUnknown) }
         }
-        for (source, destination) in zip(staged, outputs) {
-            // moveItem fails if the destination appears after the preflight.
-            try FileManager.default.moveItem(at: source, to: destination)
+        var published = [(URL,URL)]()
+        do {
+            for (source, destination) in zip(staged, outputs) {
+                try FileManager.default.moveItem(at: source, to: destination)
+                published.append((source, destination))
+            }
+        } catch {
+            for (source,destination) in published.reversed() { try? FileManager.default.moveItem(at: destination, to: source) }
+            throw error
         }
     }
 

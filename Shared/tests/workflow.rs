@@ -26,10 +26,14 @@ fn full_workflow() {
     fs::write(&source, "new\nsecond").unwrap();
     let state = run(&db, "rescan", "").unwrap();
     assert_eq!(state.entries[0].kind, "version.saved");
-    let diff = run(&db, "diff", &state.entries[0].id.to_string())
-        .unwrap()
-        .preview;
-    assert!(diff.contains("- old") && diff.contains("+ new"));
+    let diff = run(&db, "diff", &state.entries[0].id.to_string()).unwrap();
+    assert_eq!(diff.changes.len(), 1);
+    assert_eq!(
+        diff.changes[0].runs[0].kind,
+        essay_history::EditKind::Replace
+    );
+    assert_eq!(diff.changes[0].runs[0].before.as_deref(), Some("old"));
+    assert_eq!(diff.preview, "第 1 段 · 【改为 new】\n");
     let dest = temp.0.join("copy.md");
     let cmd = format!("{}\n{}", start.entries[0].id, dest.display());
     run(&db, "restore", &cmd).unwrap();

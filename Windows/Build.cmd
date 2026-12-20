@@ -11,9 +11,13 @@ if not exist "dist" mkdir "dist"
 if not defined CARGO_TARGET_DIR set "CARGO_TARGET_DIR=target"
 copy /Y "%CARGO_TARGET_DIR%\release\essay_recording.exe" "dist\essay recording.exe" || exit /b 1
 
+copy /Y "%CARGO_TARGET_DIR%\release\essay-web-host.exe" "dist\essay-web-host.exe" || exit /b 1
+cargo --config "%flags%" run --manifest-path ..\Shared\Cargo.toml --release --locked --example browser_package -- "%CD%\dist\Browser" || exit /b 1
+copy /Y "..\Browser\Connect.cmd" "dist\Browser\Connect.cmd" || exit /b 1
+
 rem Read package version from Cargo.toml for the installer filename.
 for /f "tokens=2 delims== " %%V in ('findstr /r /c:"^version *=" Cargo.toml') do set "APP_VER=%%~V"
-if not defined APP_VER set "APP_VER=1.3.0"
+if not defined APP_VER set "APP_VER=1.3.1"
 
 rem Build Inno Setup installer when ISCC.exe is available.
 set "ISCC="

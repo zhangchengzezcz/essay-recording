@@ -1,4 +1,10 @@
 use super::*;
+
+#[derive(Default)]
+pub struct PagePosition {
+    offsets: HashMap<Zone, f32>,
+    query: String,
+}
 pub fn display_time(time: &str) -> String {
     chrono::DateTime::parse_from_rfc3339(time)
         .map(|t| {
@@ -102,7 +108,7 @@ impl App {
             .sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(b.id.cmp(&a.id)));
         let selected = self.projects.iter().position(|p| !p.archived).unwrap_or(0);
         self.activate(selected);
-        if self.author.seen != appearance::VERSION {
+        if self.author.seen.is_empty() {
             self.prepare_author();
             self.panels.push(Panel::Welcome(0));
         }
@@ -127,8 +133,16 @@ impl App {
         self.history = history::History::default();
         self.filter = 0;
         self.activity = false;
+        self.finish_ai();
+        self.ai=Default::default();
+        self.ai.consent=self.project().map(activity::Consent::load).unwrap_or_default();
         self.privacy.apps = self.project().is_some_and(|p| p.apps_enabled);
         self.scroll.clear();
+        self.positions.clear();
+        self.library = Default::default();
+        self.timeline = Default::default();
+        self.fields.clear();
+        self.page = Page::Capture;
         self.reset_images = true;
         self.navigate(Page::Capture);
         if self
@@ -139,12 +153,22 @@ impl App {
         }
     }
     pub fn navigate(&mut self, page: Page) {
-        self.scroll.retain(|z, _| *z == Zone::Side);
-        self.page = page;
+        let search=|p|match p {Page::Timeline=>Field::Find, Page::Projects|Page::Archived=>Field::Search, _=>Field::Query};
+        let sidebar=self.offset(Zone::Side);
+        self.positions.insert(self.page, PagePosition{
+            offsets:std::mem::take(&mut self.scroll),
+            query:self.field(search(self.page)).to_owned(),
+        });
         self.fields.clear();
-        self.focus = None;
-        self.library = Default::default();
-        self.timeline = Default::default();
+        self.focus=None;
+        self.page=page;
+        let target=self.positions.remove(&page).unwrap_or_default();
+        self.set(search(page),target.query);
+        self.scroll=target.offsets;
+        self.scroll.insert(Zone::Side,sidebar);
+        // Only restore content belonging to this project. Modal and menu
+        // scroll positions are local to their individual sheets.
+        self.scroll.retain(|z,_|matches!(z,Zone::Side|Zone::Main|Zone::Details|Zone::Diff));
         self.notice.clear();
         if page.hub() {
             self.hub.clear();
@@ -160,7 +184,14 @@ impl App {
                 );
             }
         }
+        let offset=self.offset(Zone::Diff);
         self.update_selection();
+        if page==Page::Timeline {
+            if let Some(timeline::Key::Entry(id))=self.timeline.expanded {
+                if self.history.entry(id).is_some_and(library::is_version) {self.request_diff(id,-1)}
+            }
+        }
+        self.scroll_to(Zone::Diff,offset);
         self.changed();
     }
     pub fn event(&mut self, kind: &str, detail: &str) {

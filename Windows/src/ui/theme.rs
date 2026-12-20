@@ -99,8 +99,8 @@ impl Mode {
                 accent: 0x007aff,
                 primary: 0x0075ed,
                 on_primary: 0xffffff,
-                add: 0x16843b,
-                remove: 0xd3322c,
+                add: 0x056e38,
+                remove: 0xba2429,
             },
             Self::Dark => Palette {
                 mode: self,
@@ -116,8 +116,8 @@ impl Mode {
                 accent: 0x429bff,
                 primary: 0x087bf0,
                 on_primary: 0xffffff,
-                add: 0x36d769,
-                remove: 0xff6961,
+                add: 0x5cde91,
+                remove: 0xff7a75,
             },
             Self::HighContrast => unsafe {
                 let sys = |id| swap(GetSysColor(id));

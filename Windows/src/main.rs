@@ -16,6 +16,7 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::*,
 };
 mod actions;
+mod activity;
 mod appearance;
 mod export;
 mod forms;
@@ -28,6 +29,7 @@ mod project;
 mod reader;
 mod recording;
 mod report;
+mod report_pdf;
 mod shell;
 mod timeline;
 mod ui;
@@ -54,8 +56,12 @@ struct App {
     author: appearance::Author,
     hub: HashMap<String, navigation::Summary>,
     history: history::History,
+    background: Option<essay_history::monitor::Background>,
+    background_at: Option<Instant>,
+    refresh_workspace: bool,
     timeline: timeline::Timeline,
     library: library::Browser,
+    positions: HashMap<Page, navigation::PagePosition>,
     capture_worker: recording::Worker,
     targets: privacy::Targets,
     privacy: privacy::Privacy,
@@ -68,8 +74,11 @@ struct App {
     next: Option<Instant>,
     filter: usize,
     activity: bool,
+    ai: activity::Observer,
     export: Option<JoinHandle<Result<PathBuf, String>>>,
-    report_job: Option<JoinHandle<Result<Vec<u8>, String>>>,
+    report_job: Option<JoinHandle<Result<report::Pair, String>>>,
+    report_preview: report::Pair,
+    report_language: usize,
     reader: reader::Reader,
     form: Form,
     panels: Vec<Panel>,

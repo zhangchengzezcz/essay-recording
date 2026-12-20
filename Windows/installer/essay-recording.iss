@@ -1,8 +1,8 @@
 ; Inno Setup 6 installer script for essay recording (Windows x64)
-; Build via: ISCC.exe /DAppVersion=1.3.0 installer\essay-recording.iss
+; Build via: ISCC.exe /DAppVersion=1.3.1 installer\essay-recording.iss
 
 #ifndef AppVersion
-  #define AppVersion "1.3.0"
+  #define AppVersion "1.3.1"
 #endif
 
 #define AppName "essay recording"
@@ -36,7 +36,7 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 CloseApplications=yes
 RestartApplications=no
-VersionInfoVersion={#AppVersion}.2
+VersionInfoVersion={#AppVersion}.0
 
 [Languages]
 Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
@@ -46,6 +46,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
+Source: "..\dist\essay-web-host.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\Browser\*"; DestDir: "{app}\Browser"; Excludes: "safari\*"; Flags: recursesubdirs ignoreversion
 Source: "..\dist\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 

@@ -12,7 +12,10 @@ pub(super) fn label(kind: &str) -> &str {
         "reference.added" => "添加资料",
         "reference.link" => "网页资料",
         "reference.note" => "资料笔记",
-        "ai.declared" => "AI 使用声明",
+        "ai.declared" | "ai.note" => "AI 使用说明",
+        "ai.visit" => "AI 工具前台时段",
+        "ai.gap" => "网站识别中断",
+        "ai.resumed" => "网站识别恢复",
         "workspace.bound" => "关联工作空间",
         "workspace.unbound" => "解除关联",
         "file.modified" => "更新文件索引",
@@ -48,7 +51,6 @@ pub struct History {
     pub diff: State,
     pub diff_for: Option<(i64, i64)>,
     diff_job: Option<((i64, i64), Job)>,
-    monitor: Option<essay_history::watch::Monitor>,
     job: Option<Job>,
     operation: &'static str,
     argument: String,
@@ -185,7 +187,6 @@ impl App {
             self.message(state.message.clone())
         }
         if self.history.state.root != state.root {
-            self.history.monitor = None;
             self.library = Default::default();
         }
         if matches!(
@@ -223,6 +224,11 @@ impl App {
             self.close_panel();
         } else if op == "associate" && matches!(self.panel(), Some(Panel::Associate(_))) {
             self.close_panel();
+        }
+        if self.panels.contains(&Panel::Report) && !self.form.report.appendix.is_empty()
+            && self.form.report.appendix!=report::intervals(&state) {
+            self.form.report.appendix.clear();
+            self.fail("活动已更新。附录已关闭，请重新核对时段。");
         }
         self.history.state = state;
         if changed {
@@ -288,20 +294,34 @@ impl App {
                 self.submit("search", self.field(Field::Query).to_owned())
             }
         }
-        if !self.running || self.paused || self.history.state.root.is_empty() {
-            self.history.monitor = None;
-            return;
+        self.workspace_tick();
+    }
+    fn workspace_tick(&mut self) {
+        if self.background_at.is_some_and(|at| at.elapsed()<Duration::from_millis(500)) {return;}
+        let wake=self.background_at.is_some_and(|at|at.elapsed()>Duration::from_secs(8));
+        self.background_at=Some(Instant::now());
+        let projects=self.projects.iter().enumerate().filter(|(_,p)|!p.archived).map(|(i,p)|{
+            let active=i==self.selected;
+            essay_history::monitor::Project {
+                dir:p.dir(),
+                session:if active && self.running && !self.paused {self.session.clone().unwrap_or_default()}else{String::new()},
+                refresh:if active {format!("{}:{}",self.history.state.root,self.history.state.policy.automatic)}else{String::new()},
+            }
+        }).collect();
+        let notices=self.background.get_or_insert_with(Default::default).poll(projects,wake);
+        for n in notices {
+            if n.changed {
+                if self.project().is_some_and(|p|p.dir()==n.dir) { self.refresh_workspace=true; }
+                if self.page.hub(){self.refresh_summary();}
+            }
+            if !n.warning.is_empty() {
+                let title=self.projects.iter().find(|p|p.dir()==n.dir).map_or("",|p|&p.title);
+                self.message(format!("{title} · {}",n.warning));
+            }
         }
-        if !self.history.busy() {
-            let retry = self.history.next.is_none_or(|t| t <= Instant::now());
-            if self.history.monitor.is_none() && retry {
-                self.history.monitor =
-                    essay_history::watch::Monitor::start(Path::new(&self.history.state.root)).ok()
-            }
-            let due = self.history.monitor.as_mut().map_or(retry, |w| w.due());
-            if due || self.history.state.more {
-                self.submit("scan", self.session.clone().unwrap_or_default());
-            }
+        if self.refresh_workspace && !self.history.busy() {
+            self.refresh_workspace=false;
+            self.submit("list","");
         }
     }
 }

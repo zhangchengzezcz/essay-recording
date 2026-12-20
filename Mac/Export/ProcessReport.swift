@@ -1,290 +1,308 @@
 import AppKit
 import CoreText
-import PDFKit
-import SwiftUI
-import UniformTypeIdentifiers
+import CryptoKit
+import ImageIO
 
-nonisolated struct ReportSelection: Sendable {
-    var alias = ""
-    var author = ""
-    var sessions = true
-    var includeAI = true
-    var sources = Set<Int64>()
+nonisolated struct ReportChoice: Encodable, Sendable {
+    var id: Int64
+    var text = false, time = false, version = false, source = false, excerpt = false
+    var images = Set<Int64>()
+    var selected: Bool { text || time || version || source || excerpt || !images.isEmpty }
+}
+
+nonisolated struct ReportSelection: Encodable, Sendable {
+    var alias = "", author = "", redactions = ""
+    var notes = [ReportChoice]()
+    var appendix = [[Int64]]()
     var versions = Set<Int64>()
+    var sources = Set<Int64>()
+    var names = false, diffs = false, sessions = false
+    var events = [[String]]()
+    var frames = [String]()
+    var deleted = [String]()
+    var retained: Int?
     var screenshots = Set<UUID>()
-    var includeDiff = false
-    var names = false
-    var redactions = ""
-
-    func sanitized(_ value: String) -> String {
-        var visible = value
-        for word in redactions.components(separatedBy: .newlines) {
-            let match = word.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !match.isEmpty { visible = visible.replacingOccurrences(of: match, with: "•••", options: .caseInsensitive) }
-        }
-        return visible
+    enum CodingKeys: CodingKey {
+        case alias, author, redactions, notes, appendix, versions, sources, names, diffs, sessions, events, frames, retained, deleted
     }
+
+    func selectedFrames(_ project: WritingProject) throws -> [WritingFrame] {
+        let frames = project.sortedFrames.filter { screenshots.contains($0.id) }
+        guard frames.count == screenshots.count else { throw ReportError(L10n.text("The selected screenshots changed. Choose them again.")) }
+        return frames
+    }
+    func material(_ project: WritingProject) throws -> ReportSelection {
+        var copy = self
+        copy.retained = project.frames.count
+        copy.deleted = project.deletedTimestamps.map { $0.ISO8601Format() }
+        copy.frames = try selectedFrames(project).map { $0.capturedAt.ISO8601Format() }
+        copy.events = sessions ? project.events.filter { $0.kind.hasPrefix("session.") }.map { [$0.time.ISO8601Format(), $0.kind] } : []
+        copy.notes = notes.filter(\.selected)
+        return copy
+    }
+}
+
+nonisolated struct ReportDocument: Decodable, Sendable {
+    struct Fragment: Decodable, Sendable {
+        let text: String
+        let kind: ParagraphChange.Run.Kind
+    }
+    struct Block: Decodable, Sendable {
+        let style, text: String
+        let marks: [Fragment]
+    }
+    struct ImageReference: Decodable, Sendable {
+        let id: Int64
+        let caption: String
+    }
+    var english = false
+    var blocks = [Block]()
+    var pictures = [ImageReference]()
+    var text: String { blocks.map(\.text).joined(separator: "\n") }
+}
+
+nonisolated struct ReportError: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
 }
 
 nonisolated enum ProcessReport {
-    static func summary(_ project: WritingProject, _ history: HistorySnapshot, options: ReportSelection = ReportSelection(), diffs: [Int64:String] = [:]) -> String {
-        let versions = history.entries.filter(\.version)
-        let revised = Set(history.entries.filter { $0.kind == "ai.declared" }.map(\.related))
-        let declarations = history.entries.filter { $0.kind == "ai.declared" && !revised.contains($0.id) }
-        let sessions = project.events.filter { $0.kind.hasPrefix("session.") }
-        let labels = ["session.started":"开始记录", "session.ended":"停止记录", "session.resumed":"继续记录", "session.paused":"暂停记录", "session.interrupted":"发现未正常结束的记录"]
-        let dates = (sessions.map(\.time) + project.frames.map(\.capturedAt) + history.entries.compactMap(\.date)).sorted()
-        func clock(_ date: Date) -> String { date.formatted(date: .numeric, time: .standard) }
-        let name = options.alias.trimmingCharacters(in: .whitespacesAndNewlines)
-        let limits = "\(clock(dates.first ?? project.createdAt))   –   \(clock(dates.last ?? project.updatedAt))"
-        let frames = project.selectedFrames.filter { options.screenshots.contains($0.id) }
-        let selectedVersions = versions.filter { options.versions.contains($0.id) }
-        let sources = history.sources.filter { options.sources.contains($0.id) }
-        var lines = [
-            "创作过程报告    /    " + (name.isEmpty ? "未署名项目" : name),
-            Product.english, Product.chinese, ""
-        ]
-        if !options.author.isEmpty { lines += ["署名     \(options.author)"] }
-        lines += [
-            "记录范围     " + limits,
-            "生成时间     " + clock(.now),
-            "累计记录 \(project.totalActiveSeconds) 秒    已选截图 \(frames.count) 张",
-            "分享版本 \(selectedVersions.count) 个    引用资料 \(sources.count) 项",
-            "本报告汇总用户选择分享的本机记录。暂停、未授权和未保存的时段可能没有记录。",
-            "", "记录覆盖与缺口"
-        ]
-        let gaps = history.entries.filter { $0.kind == "coverage.gap" }
-        let interruptions = sessions.filter { $0.kind == "session.interrupted" }.count
-        let pauses = sessions.filter { $0.kind == "session.paused" }.count
-        let skipped = project.events.filter { $0.kind == "capture.skipped" }.count
-        lines.append("暂停 \(pauses) 次    非正常结束 \(interruptions) 次    文件检查异常 \(gaps.count) 次")
-        lines.append("跳过相似画面 \(skipped) 次    已删除 \(project.deletedTimestamps.count) 张    未分享 \(project.frames.count - frames.count) 张")
-        lines.append("本次未列出 \(versions.count - selectedVersions.count) 个版本，\(history.sources.count - sources.count) 项资料。")
-        if sessions.last.map({ !["session.ended","session.interrupted"].contains($0.kind) }) == true {
-            lines.append("最后一次记录尚未结束，报告仅包含生成前已保存的部分。")
-        }
-        if !history.usage.last_check.isEmpty {
-            lines.append("版本库上次本地校验    \(history.usage.last_check)")
-        }
-        if options.sessions {
-            lines += ["","会话与文件检查"]
-            var events = sessions.map { ($0.time, labels[$0.kind] ?? "记录状态变化") }
-            events += history.entries.compactMap { row -> (Date,String)? in
-                guard let date = row.date, row.kind.hasPrefix("coverage.") else { return nil }
-                return (date, row.title)
-            }
-            if events.isEmpty { lines.append("没有已保存的会话边界。") }
-            lines += events.sorted { $0.0 < $1.0 }.map { clock($0.0) + "    " + $0.1 }
-        }
-        if !selectedVersions.isEmpty {
-            lines += ["","文件版本"]
-            for (i, item) in selectedVersions.reversed().enumerated() {
-                let title = options.names ? item.displayName : "版本 \(i + 1)"
-                lines.append("\(title)    \(item.date.map(clock) ?? item.time)    SHA-256 \(item.hash.prefix(16))…")
-                if options.includeDiff, let diff = diffs[item.id] { lines.append(diff) }
-            }
-        }
-        if !sources.isEmpty {
-            lines += ["","参考资料"]
-            for (i, info) in sources.reversed().enumerated() { lines.append("[\(i+1)]   " + info.formatted) }
-        }
-        lines += ["","AI 使用声明 · 用户自述"]
-        if options.includeAI { lines += declarations.isEmpty ? ["未声明"] : declarations.reversed().map { $0.detail } }
-        else { lines.append("本次未分享声明。") }
-        lines += ["","说明","本机记录和摘要可供核对，无法证明未使用 AI 或独立原创。报告不提供原创率评分。"]
-        return options.sanitized(lines.joined(separator: "\n"))
+    static func compose(_ project: WritingProject, folder: URL, options: ReportSelection) async throws -> ReportDocument {
+        try await HistoryEngine.shared.request(folder, "report", options.material(project)).report
     }
 
-    static func pdf(_ text: String, to url: URL) throws {
-        let data = try render(text)
-        try ExportDestination.save(data, to: url)
+    static func preview(_ project: WritingProject, folder: URL, options: ReportSelection) async throws -> Data {
+        try await pair(project, folder: folder, options: options).chinese
+    }
+    nonisolated struct Pair: Sendable {
+        let chinese: Data
+        let english: Data
+        func save(_ url: URL) throws -> [URL] {
+            let stem = url.deletingPathExtension()
+            let outputs = ["-中文.pdf", "-English.pdf"].map { stem.deletingLastPathComponent().appendingPathComponent(stem.lastPathComponent + $0) }
+            let dest = try ExportDestination(outputs: outputs)
+            defer { dest.discardStaging() }
+            try chinese.write(to: dest.staged[0], options: .withoutOverwriting)
+            try english.write(to: dest.staged[1], options: .withoutOverwriting)
+            try dest.publish()
+            return outputs
+        }
+    }
+    static func pair(_ project: WritingProject, folder: URL, options: ReportSelection) async throws -> Pair {
+        let state = try await HistoryEngine.shared.request(folder, "report-pair", options.material(project))
+        let zh = state.report, en = state.english
+        guard zh.pictures.map(\.id) == en.pictures.map(\.id) else { throw ReportError(L10n.text("The two reports contain different pictures. Preview them again.")) }
+        return try await Task.detached(priority: .userInitiated) {
+            let first = try ReportWriter(english: false)
+            let second = try ReportWriter(english: true)
+            try first.write(zh.blocks)
+            try second.write(en.blocks)
+            var frames = try options.selectedFrames(project).makeIterator()
+            for (picture, translated) in zip(zh.pictures, en.pictures) {
+                try Task.checkCancellation()
+                let data: Data
+                if picture.id > 0 {
+                    data = try await HistoryEngine.shared.contents(folder, picture.id)
+                } else {
+                    guard let frame = frames.next() else { throw ReportError(L10n.text("This screenshot is no longer available.")) }
+                    data = try frameBytes(frame, folder: folder)
+                }
+                try autoreleasepool {
+                    try first.picture(data, caption: picture.caption)
+                    try second.picture(data, caption: translated.caption)
+                }
+            }
+            return Pair(chinese: try first.finish(), english: try second.finish())
+        }.value
     }
 
-    static func render(_ text: String, pictures: [(URL,Date)] = []) throws -> Data {
-        let body = NSMutableAttributedString()
-        let headings: Set<String> = ["记录覆盖与缺口","会话与文件检查","文件版本","参考资料","AI 使用声明 · 用户自述","说明"]
-        for (index, line) in text.components(separatedBy: "\n").enumerated() {
-            let heading = headings.contains(line)
-            let style = NSMutableParagraphStyle()
-            style.lineSpacing = 3
-            style.paragraphSpacing = heading ? 8 : 3
-            style.lineBreakMode = .byCharWrapping
-            let font = NSFont.systemFont(ofSize: index == 0 ? 21 : heading ? 14 : 11.5, weight: heading || index == 0 ? .semibold : .regular)
-            let color: NSColor = line.hasPrefix("+ ") ? NSColor(srgbRed: 0.03, green: 0.37, blue: 0.21, alpha: 1) : line.hasPrefix("- ") ? .systemRed : .black
-            body.append(NSAttributedString(string: line + "\n", attributes: [.font: font, .paragraphStyle: style, .foregroundColor: color]))
+    static func frameBytes(_ frame: WritingFrame, folder: URL) throws -> Data {
+        let name = frame.fileName
+        guard (name as NSString).lastPathComponent == name, !name.hasPrefix(".") else { throw CocoaError(.fileReadInvalidFileName) }
+        let base = folder.appendingPathComponent("frames")
+        let url = base.appendingPathComponent(name)
+        let attributes = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard attributes.isRegularFile == true, attributes.isSymbolicLink != true, (attributes.fileSize ?? 0) <= 64 * 1024 * 1024,
+              try base.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else { throw CocoaError(.fileReadCorruptFile) }
+        let data = try Data(contentsOf: url)
+        if let digest = frame.sha256, !digest.isEmpty,
+           SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() != digest {
+            throw ReportError(L10n.text("A screenshot failed verification. Check the file and choose it again."))
         }
-        let framesetter = CTFramesetterCreateWithAttributedString(body)
-        var rect = CGRect(x: 0, y: 0, width: 595, height: 842)
-        let path = CGPath(rect: rect.insetBy(dx: 44, dy: 56), transform: nil)
-        let output = NSMutableData()
-        guard let consumer = CGDataConsumer(data: output), let context = CGContext(consumer: consumer, mediaBox: &rect, nil) else { throw CocoaError(.fileWriteUnknown) }
-        var page = 0
-        func startPage() {
-            page += 1
-            context.beginPDFPage(nil)
-            context.setFillColor(red: 0.04, green: 0.4, blue: 0.87, alpha: 1)
-            context.fill(CGRect(x: 44, y: 800, width: 34, height: 3))
-            let footer = NSAttributedString(string: "essay recording     /     \(page)", attributes: [.font: NSFont.systemFont(ofSize: 9), .foregroundColor: NSColor.darkGray])
-            context.textPosition = .init(x: 44, y: 27)
-            CTLineDraw(CTLineCreateWithAttributedString(footer),context)
-        }
-        var start = 0
-        while start < body.length {
+        return data
+    }
+}
+
+/// Draw from the disclosure manifest alone. Native fonts, measured line breaks
+/// and real PDF text keep CJK and Latin copyable at every zoom level.
+private nonisolated final class ReportWriter {
+    private let output = NSMutableData()
+    private let context: CGContext
+    private let left: CGFloat = 46, width: CGFloat = 503, bottom: CGFloat = 56
+    private var baseline: CGFloat = 0
+    private var page = 0
+    private let ink = NSColor(srgbRed: 0.07, green: 0.09, blue: 0.12, alpha: 1)
+    private let secondary = NSColor(srgbRed: 0.29, green: 0.33, blue: 0.38, alpha: 1)
+    private let editKey = NSAttributedString.Key("StudentEdit")
+    private let english: Bool
+    init(english: Bool) throws {
+        self.english = english
+        var paper = CGRect(x: 0, y: 0, width: 595, height: 842)
+        guard let consumer = CGDataConsumer(data: output),
+              let pdf = CGContext(consumer: consumer, mediaBox: &paper, nil) else { throw CocoaError(.fileWriteUnknown) }
+        context = pdf
+    }
+    private func nextPage() {
+        if page > 0 { context.endPDFPage() }
+        page += 1
+        context.beginPDFPage(nil)
+        context.textMatrix = .identity
+        context.setFillColor(CGColor(gray: 0.86, alpha: 1))
+        context.fill(CGRect(x: left, y: 46, width: width, height: 0.6))
+        let footer = NSAttributedString(string: (english ? "Student selection" : "学生节选") + "     /     \(page)", attributes: [.font: NSFont.systemFont(ofSize: 9), .foregroundColor: secondary])
+        context.textPosition = CGPoint(x: left, y: 27)
+        CTLineDraw(CTLineCreateWithAttributedString(footer), context)
+        baseline = 797
+    }
+    func write(_ blocks: [ReportDocument.Block]) throws {
+        guard !blocks.isEmpty else { throw ReportError(L10n.text("Choose what to share first.")) }
+        for block in blocks {
             try Task.checkCancellation()
-            let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: start, length: 0), path, nil)
-            let count = CTFrameGetVisibleStringRange(frame).length
-            guard count > 0 else { throw CocoaError(.fileWriteUnknown) }
-            startPage()
-            CTFrameDraw(frame, context)
-            context.endPDFPage()
-            start += count
+            try paragraph(block)
         }
-        for index in pictures.indices {
+    }
+
+    private func paragraph(_ block: ReportDocument.Block) throws {
+        let style = block.style
+        let (size, weight, color, gap, step): (CGFloat, NSFont.Weight, NSColor, CGFloat, CGFloat) = switch style {
+        case "highlight": (12.5, .bold, NSColor(srgbRed: 0.61, green: 0.30, blue: 0.02, alpha: 1), 8, 20)
+        case "title": (24, .bold, ink, 0, 35)
+        case "heading": (17, .bold, ink, 16, 27)
+        case "label": (11.5, .semibold, secondary, 10, 20)
+        case "question": (14, .bold, ink, 13, 23)
+        case "subheading": (12, .semibold, ink, 10, 20)
+        case "meta": (10.5, .regular, secondary, 4, 17)
+        case "bullet", "nested": (11.5, .regular, ink, 3, 18)
+        case "quote": (11.8, .regular, ink, 5, 19)
+        case "code": (11, .regular, ink, 5, 18)
+        default: (12, .regular, ink, 3, 19.5)
+        }
+        let isBox = ["quote", "code"].contains(style)
+        let bullet = ["bullet", "nested"].contains(style)
+        let inset: CGFloat = isBox ? 12 : (bullet ? (style == "nested" ? 37 : 21) : 0)
+        let font = style == "code" ? NSFont.monospacedSystemFont(ofSize: size, weight: weight) : NSFont.systemFont(ofSize: size, weight: weight)
+        var visible = block.text
+        var marker = "•"
+        if bullet {
+            if visible.hasPrefix("• ") { visible.removeFirst(2) }
+            else if let space = visible.firstIndex(of: " "), visible[..<space].last == ".",
+                Int(visible[..<space].dropLast()) != nil {
+                marker = String(visible[..<space])
+                visible.removeSubrange(...space)
+            }
+        }
+        let body = NSMutableAttributedString(string: visible, attributes: [.font: font, .foregroundColor: color])
+        var offset = 0
+        for mark in block.marks {
+            let n = mark.text.utf16.count
+            defer { offset += n }
+            guard mark.kind != .same else { continue }
+            let paint = mark.kind == .remove ? NSColor(srgbRed: 0.72, green: 0.10, blue: 0.10, alpha: 1) : NSColor(srgbRed: 0.02, green: 0.38, blue: 0.19, alpha: 1)
+            body.addAttributes([.foregroundColor: paint, editKey: mark.kind.rawValue], range: NSRange(location: offset, length: n))
+        }
+        let setter = CTTypesetterCreateWithAttributedString(body)
+        let pad: CGFloat = isBox ? 9 : 0
+        let keepWithNext: CGFloat = ["title","heading","label","question","subheading"].contains(style) ? 36 : 0
+        if baseline - gap - step - keepWithNext - pad * 2 < bottom { nextPage() }
+        else { baseline -= gap }
+        var index = 0
+        while index < body.length {
+            if baseline - step - pad * 2 < bottom { nextPage() }
+            let limit = max(1, Int((baseline - bottom - pad * 2) / step))
+            var rows = [(Int, Int)]()
+            while index < body.length && rows.count < limit {
+                let count = CTTypesetterSuggestLineBreak(setter, index, width - inset - (isBox ? 12 : 0))
+                guard count > 0 else { throw ReportError(L10n.text("This text couldn’t be laid out. Check the original and try again.")) }
+                rows.append((index, count))
+                index += count
+            }
+            if isBox {
+                let height = step * CGFloat(rows.count) + pad * 2
+                let area = CGRect(x: left, y: baseline - height, width: width, height: height)
+                context.setFillColor(CGColor(gray: 0.956, alpha: 1))
+                context.addPath(CGPath(roundedRect: area, cornerWidth: 6, cornerHeight: 6, transform: nil))
+                context.fillPath()
+                baseline -= pad
+            }
+            for (startIndex, count) in rows {
+                if bullet && startIndex == 0 {
+                    let token = CTLineCreateWithAttributedString(NSAttributedString(string: marker, attributes: [
+                        .font: NSFont.systemFont(ofSize: 10, weight: .medium), .foregroundColor: secondary
+                    ]))
+                    let length = CGFloat(CTLineGetTypographicBounds(token, nil, nil, nil))
+                    context.textPosition = CGPoint(x: left + inset - 6 - length, y: baseline - size)
+                    CTLineDraw(token, context)
+                }
+                let line = CTTypesetterCreateLine(setter, CFRange(location: startIndex, length: count))
+                let y = baseline - size
+                context.textPosition = CGPoint(x: left + inset, y: y)
+                CTLineDraw(line, context)
+                if !block.marks.isEmpty {
+                    for run in CTLineGetGlyphRuns(line) as! [CTRun] {
+                        let attributes = CTRunGetAttributes(run) as NSDictionary
+                        guard let kind = attributes[editKey] as? String, let color = attributes[NSAttributedString.Key.foregroundColor] as? NSColor else { continue }
+                        let range = CTRunGetStringRange(run)
+                        let start = CTLineGetOffsetForStringIndex(line, range.location, nil)
+                        let end = CTLineGetOffsetForStringIndex(line, range.location + range.length, nil)
+                        context.setFillColor(color.cgColor)
+                        context.fill(CGRect(x: left + min(start, end), y: y + (kind == "remove" ? 4 : -2.3), width: abs(end - start), height: 0.8))
+                    }
+                }
+                baseline -= step
+            }
+            baseline -= pad
+        }
+    }
+    func picture(_ data: Data, caption: String) throws {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 32768, kCGImageSourceShouldCacheImmediately: true
+              ] as CFDictionary) else { throw ReportError(L10n.text("The selected picture couldn’t be read. Remove it or choose it again.")) }
+        let scale = min(width / CGFloat(image.width), 1)
+        // Long phone chats are sliced at the native pixel boundary. The PDF
+        // only embeds the flattened strip drawn on each page.
+        var top = 0, part = 1
+        while top < image.height {
             try Task.checkCancellation()
-            if index % 2 == 0 { startPage() }
-            let (url, date) = pictures[index]
-            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 1600
-                  ] as CFDictionary) else { throw CocoaError(.fileReadCorruptFile) }
-            let top: CGFloat = index % 2 == 0 ? 766 : 402
-            let scale = min(507 / CGFloat(image.width), 309 / CGFloat(image.height))
-            let w = CGFloat(image.width) * scale, h = CGFloat(image.height) * scale
-            context.draw(image, in: CGRect(x: (595 - w) / 2, y: top - 22 - h, width: w, height: h))
-            context.textPosition = CGPoint(x: 44, y: top)
-            let caption = NSAttributedString(string: "截图 \(index + 1)   ·   \(date.formatted(date: .numeric, time: .standard))", attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.black])
-            CTLineDraw(CTLineCreateWithAttributedString(caption), context)
-            if index % 2 == 1 || index == pictures.count - 1 { context.endPDFPage() }
+            let remaining = CGFloat(image.height - top) * scale
+            if baseline - bottom < min(remaining, 360) + 56 { nextPage() }
+            let suffix = part == 1 ? "" : (english ? " · continued \(part)" : " · 续 \(part)")
+            try paragraph(.init(style: "label", text: caption + suffix, marks: []))
+            if baseline - bottom < 50 { nextPage() }
+            let rows = min(image.height - top, Int((baseline - bottom - 6) / scale))
+            guard rows > 0, let strip = image.cropping(to: CGRect(x: 0, y: top, width: image.width, height: rows)),
+                  let bitmap = CGContext(data: nil, width: strip.width, height: strip.height, bitsPerComponent: 8, bytesPerRow: 0,
+                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+            else { throw ReportError(L10n.text("This picture couldn’t be placed on the page.")) }
+            let area = CGRect(x: 0, y: 0, width: strip.width, height: strip.height)
+            bitmap.setFillColor(CGColor(gray: 1, alpha: 1))
+            bitmap.fill(area)
+            bitmap.draw(strip, in: area)
+            guard let clean = bitmap.makeImage() else { throw CocoaError(.fileReadCorruptFile) }
+            let height = CGFloat(rows) * scale
+            baseline -= height + 4
+            context.draw(clean, in: CGRect(x: left, y: baseline, width: CGFloat(image.width) * scale, height: height))
+            baseline -= 14
+            top += rows
+            part += 1
         }
+    }
+    func finish() throws -> Data {
+        guard page > 0 else { throw ReportError(L10n.text("There’s nothing to export.")) }
+        context.endPDFPage()
         context.closePDF()
         return output as Data
-    }
-}
-
-private struct ReportPreview: NSViewRepresentable {
-    let data: Data
-    func makeNSView(context: Context) -> PDFView {
-        let view = PDFView()
-        view.autoScales = true
-        view.displayMode = .singlePageContinuous
-        view.document = PDFDocument(data: data)
-        return view
-    }
-    func updateNSView(_ view: PDFView, context: Context) {}
-}
-
-struct ReportComposer: View {
-    let project: WritingProject
-    @Bindable var store: HistoryStore
-    @State private var options = ReportSelection(includeAI: false)
-    @State private var data: Data?
-    @State private var working = false
-    @State private var error = ""
-    @State private var chooser = 0
-    @AppStorage("local.author") private var author = ""
-    @Environment(\.dismiss) private var close
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(data == nil ? "创作过程报告" : "分享前预览").font(.title2.bold())
-                Spacer()
-                if working { ProgressView().controlSize(.small) }
-                Button("取消") { close() }.keyboardShortcut(.cancelAction)
-                if data == nil {
-                    Button("预览 PDF", action: preview).modifier(PrimaryRecordingButton()).disabled(working)
-                } else {
-                    Button("返回编辑") { data = nil }
-                    Button("保存 PDF…", action: save).modifier(PrimaryRecordingButton())
-                }
-            }
-            if let data { ReportPreview(data: data).clipShape(.rect(cornerRadius: 12)) }
-            else {
-                HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        TextField("项目别名（默认隐藏名称）", text: $options.alias)
-                        TextField("报告署名（选填）", text: $options.author)
-                        if !author.isEmpty { Button("使用我的署名") { options.author = author }.buttonStyle(.borderless) }
-                        Divider()
-                        Toggle("会话时间与记录缺口", isOn: $options.sessions)
-                        Toggle("AI 使用声明", isOn: $options.includeAI)
-                        Toggle("文件名（不含路径）", isOn: $options.names)
-                        Toggle("所选版本的正文差异", isOn: $options.includeDiff)
-                        Divider()
-                        Text("隐藏指定文字").font(.headline)
-                        TextField("每行一项", text: $options.redactions, axis: .vertical).lineLimit(2...5)
-                        Text("替换报告中的文字，不会遮挡图片。仅分享你逐张选中的画面。").font(.caption).foregroundStyle(.secondary)
-                        Spacer()
-                    }.frame(width: 232)
-                    Divider()
-                    VStack {
-                        Picker("",selection: $chooser) {
-                            Text("版本 \(options.versions.count)").tag(0)
-                            Text("资料 \(options.sources.count)").tag(1)
-                            Text("画面 \(options.screenshots.count)").tag(2)
-                        }.labelsHidden().pickerStyle(.segmented)
-                        List {
-                            if chooser == 0 {
-                                ForEach(store.snapshot.entries.filter(\.version)) { v in
-                                    Toggle(v.displayName + "  ·  " + (v.date?.formatted() ?? v.time), isOn: member(v.id, in: $options.versions))
-                                }
-                            } else if chooser == 1 {
-                                ForEach(store.snapshot.sources) { source in Toggle(source.formatted, isOn: member(source.id, in: $options.sources)) }
-                            } else {
-                                ForEach(project.selectedFrames) { frame in
-                                    Toggle(frame.capturedAt.formatted(date: .numeric, time: .standard), isOn: member(frame.id, in: $options.screenshots))
-                                }
-                            }
-                        }.listStyle(.inset).scrollContentBackground(.hidden)
-                        Text("默认隐藏正文、截图、应用名称、私人备注和绝对路径。").font(.caption).foregroundStyle(.secondary)
-                    }
-                }.disabled(working)
-            }
-            if !error.isEmpty { Text(error).foregroundStyle(.red) }
-        }.padding(20).frame(width: 802, height: 548)
-        .presentationBackground(StudioSurface.canvas)
-    }
-
-    private func member<T: Hashable>(_ id: T, in set: Binding<Set<T>>) -> Binding<Bool> {
-        Binding(get: { set.wrappedValue.contains(id) }, set: { value in
-            if value { set.wrappedValue.insert(id) } else { set.wrappedValue.remove(id) }
-        })
-    }
-
-    private func preview() {
-        guard let folder = store.folder else { return }
-        error = ""
-        working = true
-        let snapshot = store.snapshot, settings = options
-        Task {
-            defer { working = false }
-            do {
-                var diffs = [Int64:String]()
-                if settings.includeDiff {
-                    for v in snapshot.entries.filter({ $0.version && settings.versions.contains($0.id) }) {
-                        if v.parent.isEmpty { diffs[v.id] = "首版未附全文。"; continue }
-                        let result = try await HistoryEngine.shared.run(folder, "diff", String(v.id))
-                        diffs[v.id] = result.preview
-                    }
-                }
-                let lines = ProcessReport.summary(project, snapshot, options: settings, diffs: diffs)
-                let pictures = project.selectedFrames.filter { settings.screenshots.contains($0.id) }.map {
-                    (folder.appendingPathComponent("frames").appendingPathComponent(($0.fileName as NSString).lastPathComponent), $0.capturedAt)
-                }
-                data = try await Task.detached(priority: .utility) { try ProcessReport.render(lines, pictures: pictures) }.value
-            } catch { self.error = error.localizedDescription }
-        }
-    }
-
-    private func save() {
-        guard let data else { return }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.pdf]
-        panel.nameFieldStringValue = "创作过程报告.pdf"
-        panel.message = "请选择新的文件名。已有文件不会被覆盖。"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try ExportDestination.save(data, to: url); close(); NSWorkspace.shared.activateFileViewerSelecting([url]) }
-        catch { self.error = error.localizedDescription }
     }
 }

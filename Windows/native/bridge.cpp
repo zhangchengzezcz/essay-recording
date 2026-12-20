@@ -87,19 +87,3 @@ bool page(const char* out,bool png,const char* title,const char* summary,const c
   return GetImageEncoderClsid(png?L"image/png":L"image/jpeg",&enc)&&b.Save(Utf8ToWide(out).c_str(),&enc)==Ok;
 }
 }
-
-extern "C" bool report_page(const char* out, const char* content) {
-  using namespace Gdiplus;
-  if (!GdiplusSession::EnsureStarted()) return false;
-  Bitmap bitmap(1654,2339);
-  Graphics g(&bitmap);
-  g.Clear(Color::White);
-  g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-  Font heading(L"Microsoft YaHei UI",46,FontStyleBold,UnitPixel);
-  Font body(L"Microsoft YaHei UI",30,FontStyleRegular,UnitPixel);
-  SolidBrush ink(Color(27,41,61));
-  g.DrawString(L"创作过程报告",-1,&heading,PointF(90,90),&ink);
-  g.DrawString(Utf8ToWide(content).c_str(),-1,&body,RectF(90,200,1474,2060),nullptr,&ink);
-  CLSID enc{};
-  return GetImageEncoderClsid(L"image/jpeg",&enc) && bitmap.Save(Utf8ToWide(out).c_str(),&enc)==Ok;
-}

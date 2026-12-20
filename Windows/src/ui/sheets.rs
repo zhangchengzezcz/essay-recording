@@ -21,7 +21,7 @@ impl Studio<'_> {
                 (self.all.w - 54.).clamp(820., 1150.),
                 (self.all.h - 48.).clamp(560., 840.),
             ),
-            Panel::Policy => (488., 414.),
+            Panel::Policy => (488., 460.),
             Panel::Storage => (510., 527.),
             Panel::Note(Prompt::Link) => (460., 164.),
             Panel::Note(_) => (460., 274.),
@@ -605,6 +605,7 @@ impl Studio<'_> {
             font(12).wrap(),
             self.p.secondary,
         );
+        self.check(c.row(350.,24.),"未录制时自动检查文件，重开应用时校验历史",f.automatic,Action::Toggle(Toggle::Automatic));
         self.actions(
             r,
             if bind { "关联" } else { "应用" },

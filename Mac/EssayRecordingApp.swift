@@ -16,7 +16,7 @@ struct EssayRecording: App {
     var body: some Scene {
         Window("essay recording", id: "main") {
             MacWritingProcessView(controller: .shared).frame(minWidth: 960, minHeight: 640)
-                .onAppear { showWelcome = seenVersion != Product.version }
+                .onAppear { showWelcome = seenVersion.isEmpty }
                 .sheet(isPresented: $showWelcome, onDismiss: { seenVersion = Product.version }) {
                     WelcomeView(firstRun: true) { seenVersion = Product.version }
                 }

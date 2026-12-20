@@ -1,301 +1,291 @@
 use super::*;
-use essay_history::State;
-use navigation::display_time;
-use std::collections::HashSet;
+use anyhow::{ensure, Context};
+use essay_history::{
+    ai::{self, Note},
+    report::{Choice, Selection},
+    State,
+};
+use report_pdf::{Fonts, Writer};
+use std::{collections::HashSet, sync::Arc};
 
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub enum Material {
+    Text,
+    Time,
+    Version,
+    Source,
+    Excerpt,
+    Chat(i64),
+}
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub enum Item {
     Version(i64),
     Source(i64),
     Picture(usize),
+    Note(i64, Material),
 }
 #[derive(Default, Clone)]
 pub struct Options {
     pub alias: String,
     pub author: String,
     pub sessions: bool,
-    pub ai: bool,
     pub names: bool,
     pub diffs: bool,
     pub redactions: String,
     pub selected: HashSet<Item>,
+    pub appendix: Vec<(i64, i64)>,
+    pub previous: bool,
+    frames: Vec<(String, String, String)>,
 }
-fn redacted(text: &str, terms: &str) -> String {
-    let mut output = text.to_owned();
-    for term in terms.lines().map(str::trim).filter(|s| !s.is_empty()) {
-        let pattern = term.to_lowercase();
-        let mut next = String::new();
-        let mut start = 0;
-        let mut bytes = Vec::new();
-        let mut lowered = String::new();
-        for (i, c) in output.char_indices() {
-            for l in c.to_lowercase() {
-                bytes.extend(std::iter::repeat_n(i, l.len_utf8()));
-                lowered.push(l);
-            }
-        }
-        bytes.push(output.len());
-        for (at, _) in lowered.match_indices(&pattern) {
-            if bytes[at] < start {
-                continue;
-            }
-            next.push_str(&output[start..bytes[at]]);
-            next.push_str("•••");
-            start = bytes[at + pattern.len()];
-        }
-        next.push_str(&output[start..]);
-        output = next;
-    }
-    output
+pub fn intervals(state: &State) -> Vec<(i64, i64)> {
+    state
+        .activity
+        .visits
+        .iter()
+        .filter(|v| v.status != "mistake")
+        .map(|v| (v.id, v.note))
+        .collect()
 }
-fn summary(project: &Project, state: &State, options: &Options) -> Result<String, String> {
-    let versions = state
-        .entries
-        .iter()
-        .rev()
-        .filter(|v| library::is_version(v))
-        .collect::<Vec<_>>();
-    let selected = versions
-        .iter()
-        .filter(|v| options.selected.contains(&Item::Version(v.id)))
-        .collect::<Vec<_>>();
-    let sources = state
-        .sources
-        .iter()
-        .rev()
-        .filter(|s| options.selected.contains(&Item::Source(s.id)))
-        .collect::<Vec<_>>();
-    let pictures = project
-        .frames
-        .iter()
-        .enumerate()
-        .filter(|(i, f)| f.included && options.selected.contains(&Item::Picture(*i)))
-        .count();
-    let count = |kind: &str| project.events.iter().filter(|e| e.kind == kind).count();
-    let dates = project
-        .events
-        .iter()
-        .map(|e| &e.time)
-        .chain(project.frames.iter().map(|f| &f.time))
-        .chain(state.entries.iter().map(|e| &e.time))
-        .map(|s| display_time(s))
-        .collect::<Vec<_>>();
-    let mut lines = vec![
-        if options.alias.is_empty() {
-            "未署名项目".into()
-        } else {
-            options.alias.clone()
-        },
-        appearance::SLOGAN.into(),
-        appearance::SLOGAN_ZH.into(),
-        String::new(),
-    ];
-    if !options.author.is_empty() {
-        lines.push(format!("署名    {}", options.author));
-    }
-    if let (Some(first), Some(last)) = (dates.iter().min(), dates.iter().max()) {
-        lines.push(format!("记录范围    {first} 至 {last}"));
-    }
-    lines.extend([
-        format!("生成时间    {}", display_time(&now())),
-        format!("累计记录 {} 秒    分享截图 {pictures} 张", project.seconds),
-        format!(
-            "分享版本 {} 个    引用资料 {} 项",
-            selected.len(),
-            sources.len()
-        ),
-        "本报告汇总用户选择分享的本机记录。暂停、未授权和未保存的时段可能没有记录。".into(),
-        "\n记录覆盖与缺口".into(),
-        format!(
-            "暂停 {} 次    非正常结束 {} 次    文件检查异常 {} 次",
-            count("session.paused"),
-            count("session.interrupted"),
-            state
-                .entries
-                .iter()
-                .filter(|e| e.kind == "coverage.gap")
-                .count()
-        ),
-        format!(
-            "跳过相似画面 {} 次    隐私排除 {} 次    已删除 {} 张",
-            count("capture.skipped"),
-            count("capture.excluded"),
-            project.deleted.len()
-        ),
-        format!(
-            "未分享 {} 张截图、{} 个版本和 {} 项资料。",
-            project.frames.len() - pictures,
-            versions.len() - selected.len(),
-            state.sources.len() - sources.len()
-        ),
-    ]);
-    if project
-        .events
-        .iter()
-        .rev()
-        .find(|e| e.kind.starts_with("session."))
-        .is_some_and(|e| !matches!(e.kind.as_str(), "session.ended" | "session.interrupted"))
+pub fn materials(note: &Note, state: &State) -> Vec<Material> {
+    let mut out = Vec::new();
+    let s = &note.statement;
+    if !s.markdown.trim().is_empty()
+        || !s.purpose.is_empty()
+        || matches!(s.status.as_str(), "used" | "browsed" | "none")
     {
-        lines.push("最后一次记录尚未结束，报告仅包含生成前已保存的部分。".into());
+        out.push(Material::Text)
     }
-    if !state.usage.last_check.is_empty() {
-        lines.push(format!(
-            "版本库上次本地校验    {}",
-            display_time(&state.usage.last_check)
-        ));
+    if s.visit > 0 {
+        out.push(Material::Time)
     }
-    if options.sessions {
-        lines.push("\n会话与文件检查".into());
-        let mut events = project
-            .events
-            .iter()
-            .filter(|e| e.kind.starts_with("session."))
-            .map(|e| format!("{}    {}", display_time(&e.time), history::label(&e.kind)))
-            .collect::<Vec<_>>();
-        events.extend(
-            state
-                .entries
-                .iter()
-                .filter(|e| e.kind.starts_with("coverage."))
-                .map(|e| format!("{}    {}", display_time(&e.time), history::label(&e.kind))),
-        );
-        events.sort();
-        if events.is_empty() {
-            lines.push("没有已保存的会话边界。".into());
-        }
-        lines.extend(events);
+    if s.version > 0 {
+        out.push(Material::Version)
     }
-    if !selected.is_empty() {
-        lines.push("\n文件版本".into());
+    if state.sources.iter().any(|o| o.id == s.source) {
+        out.push(Material::Source)
     }
-    for (i, v) in selected.into_iter().enumerate() {
-        let name = if options.names {
-            v.name
-                .rsplit(['/', '\\'])
-                .next()
-                .unwrap_or_default()
-                .to_owned()
-        } else {
-            format!("版本 {}", i + 1)
-        };
-        lines.push(format!(
-            "{name}    {}    SHA-256 {}…",
-            display_time(&v.time),
-            v.hash.chars().take(16).collect::<String>()
-        ));
-        if options.diffs {
-            lines.push(if v.parent.is_empty() {
-                "首版未附全文。".into()
-            } else {
-                essay_history::run(&project.dir(), "diff", &v.id.to_string())
-                    .map_err(|e| e.to_string())?
-                    .preview
-            });
-        }
+    if !s.excerpt.is_empty() {
+        out.push(Material::Excerpt)
     }
-    if !sources.is_empty() {
-        lines.push("\n参考资料".into());
-    }
-    for (i, s) in sources.into_iter().enumerate() {
-        lines.push(format!("[{}]    {}", i + 1, s.formatted));
-    }
-    lines.push("\nAI 使用声明 · 用户自述".into());
-    if options.ai {
-        let revised = state
-            .entries
-            .iter()
-            .filter(|e| e.kind == "ai.declared")
-            .map(|e| e.related)
-            .collect::<HashSet<_>>();
-        let notes = state
-            .entries
-            .iter()
-            .rev()
-            .filter(|e| e.kind == "ai.declared" && !revised.contains(&e.id))
-            .map(|e| e.detail.clone())
-            .collect::<Vec<_>>();
-        if notes.is_empty() {
-            lines.push("未声明".into());
-        }
-        lines.extend(notes);
-    } else {
-        lines.push("本次未分享声明。".into());
-    }
-    lines.push(
-        "\n说明\n本机记录和摘要可供核对，无法证明未使用 AI 或独立原创。报告不提供原创率评分。"
-            .into(),
-    );
-    Ok(redacted(&lines.join("\n"), &options.redactions))
+    out.extend(note.images.iter().map(|&id| Material::Chat(id)));
+    out
 }
-pub fn render(project: &Project, state: &State, options: &Options) -> Result<Vec<u8>, String> {
-    let text = summary(project, state, options)?;
-    let dir = std::env::temp_dir().join(format!("essay-report-{}-{}", std::process::id(), stamp()));
-    fs::create_dir(&dir).map_err(|e| e.to_string())?;
-    let result = (|| -> Result<Vec<u8>, String> {
-        let mut pages = Vec::new();
-        let mut lines = Vec::new();
-        for line in text.lines() {
-            if line.is_empty() {
-                lines.push(String::new());
-            }
-            for chunk in line
-                .replace('\t', "    ")
-                .chars()
-                .collect::<Vec<_>>()
-                .chunks(42)
+impl Options {
+    pub fn new(project: &Project, state: &State) -> Self {
+        let mut o = Self::default();
+        for (i, frame) in project.frames.iter().enumerate() {
+            o.frames
+                .push((frame.time.clone(), frame.file.clone(), frame.sha256.clone()));
+            o.selected.insert(Item::Picture(i));
+        }
+        for &id in &state.prepared {
+            if let Some(n) = state
+                .activity
+                .note(id)
+                .filter(|n| state.activity.eligible(n))
             {
-                lines.push(chunk.iter().collect());
+                o.selected.extend(
+                    materials(n, state)
+                        .into_iter()
+                        .map(|what| Item::Note(id, what)),
+                );
             }
         }
-        for chunk in lines.chunks(38) {
-            let file = dir.join(format!("{}.jpg", pages.len()));
-            if !unsafe { report_page(path(&file).as_ptr(), cs(&chunk.join("\n")).as_ptr()) } {
-                return Err("生成报告失败。".into());
-            }
-            pages.push(file);
-        }
-        let pictures = project
-            .frames
+        o
+    }
+    pub fn can_compare(&self, state: &State) -> bool {
+        let mut versions = state
+            .entries
             .iter()
-            .enumerate()
-            .filter(|(i, f)| f.included && options.selected.contains(&Item::Picture(*i)))
-            .collect::<Vec<_>>();
-        for group in pictures.chunks(2) {
-            let file = dir.join(format!("{}.jpg", pages.len()));
-            let paths = group
+            .filter(|e| ai::is_version(e) && self.selected.contains(&Item::Version(e.id)));
+        matches!((versions.next(),versions.next(),versions.next()),(Some(a),Some(b),None) if !a.resource.is_empty() && a.resource==b.resource)
+    }
+    pub fn note_ids(&self) -> HashSet<i64> {
+        self.selected
+            .iter()
+            .filter_map(|item| {
+                if let Item::Note(id, _) = item {
+                    Some(*id)
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+    fn manifest(&self, p: &Project, state: &State) -> anyhow::Result<(Selection, Vec<usize>)> {
+        let mut result = Selection {
+            alias: self.alias.clone(),
+            author: self.author.clone(),
+            names: self.names,
+            sessions: self.sessions,
+            diffs: self.diffs,
+            redactions: self.redactions.clone(),
+            retained: Some(p.frames.len()),
+            deleted: p.deleted.clone(),
+            appendix: self.appendix.clone(),
+            ..Default::default()
+        };
+        if self.sessions {
+            result.events = p
+                .events
                 .iter()
-                .map(|(_, f)| path(&project.dir().join(f.image_name())))
-                .collect::<Vec<_>>();
-            let labels = group
-                .iter()
-                .map(|(_, f)| cs(&display_time(&f.time)))
-                .collect::<Vec<_>>();
-            let images = paths.iter().map(|s| s.as_ptr()).collect::<Vec<_>>();
-            let titles = labels.iter().map(|s| s.as_ptr()).collect::<Vec<_>>();
-            if !unsafe {
-                page(
-                    path(&file).as_ptr(),
-                    false,
-                    cs("创作过程报告").as_ptr(),
-                    cs("已选画面").as_ptr(),
-                    images.as_ptr(),
-                    titles.as_ptr(),
-                    group.len() as i32,
-                    1,
-                    2,
-                )
-            } {
-                return Err("无法生成部分画面，请检查文件格式。".into());
-            }
-            pages.push(file);
+                .filter(|e| e.kind.starts_with("session."))
+                .map(|e| (e.time.clone(), e.kind.clone()))
+                .collect();
         }
-        let pdf = dir.join("report.pdf");
-        export::pdf(&pages, &pdf).map_err(|e| e.to_string())?;
-        fs::read(pdf).map_err(|e| e.to_string())
-    })();
-    let _ = fs::remove_dir_all(dir);
-    result
+        let mut frames = vec![];
+        for item in &self.selected {
+            match *item {
+                Item::Version(id) => result.versions.push(id),
+                Item::Source(id) => result.sources.push(id),
+                Item::Picture(i) => {
+                    let current = p.frames.get(i).context("写作截图已变化，请重新选择。")?;
+                    ensure!(
+                        self.frames
+                            .get(i)
+                            .is_some_and(|(time, file, hash)| *time == current.time
+                                && *file == current.file
+                                && *hash == current.sha256),
+                        "截图列表已变化，请重新打开项目报告。"
+                    );
+                    frames.push(i);
+                }
+                Item::Note(_, _) => {}
+            }
+        }
+        result.sources.sort_unstable();
+        frames.sort_unstable();
+        result.frames = frames.iter().map(|&i| p.frames[i].time.clone()).collect();
+        for n in &state.activity.notes {
+            let id = n.id;
+            let on = |what| self.selected.contains(&Item::Note(id, what));
+            let choice = Choice {
+                id,
+                text: on(Material::Text),
+                time: on(Material::Time),
+                version: on(Material::Version),
+                source: on(Material::Source),
+                excerpt: on(Material::Excerpt),
+                images: n
+                    .images
+                    .iter()
+                    .filter(|&&v| on(Material::Chat(v)))
+                    .copied()
+                    .collect(),
+            };
+            if choice.selected() {
+                result.notes.push(choice);
+            }
+        }
+        ensure!(
+            result.notes.len() == self.note_ids().len(),
+            "说明已变化，请重新预览。"
+        );
+        Ok((result, frames))
+    }
 }
+
+#[derive(Default, Clone)]
+pub struct Pair {
+    pub documents: [Arc<Vec<u8>>; 2],
+}
+impl Pair {
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        use windows_sys::Win32::Storage::FileSystem::MoveFileW;
+        let stem = path
+            .file_stem()
+            .ok_or(std::io::ErrorKind::InvalidInput)?
+            .to_string_lossy();
+        let outputs =
+            ["中文", "English"].map(|lang| path.with_file_name(format!("{stem}-{lang}.pdf")));
+        let suffix = stamp();
+        let staging = [0, 1].map(|n| path.with_file_name(format!(".essay-{suffix}-{n}.tmp")));
+        for dest in &outputs {
+            if dest.try_exists()? {
+                return Err(std::io::ErrorKind::AlreadyExists.into());
+            }
+        }
+        save_new(&staging[0], &self.documents[0])?;
+        if let Err(e) = save_new(&staging[1], &self.documents[1]) {
+            let _ = fs::remove_file(&staging[0]);
+            return Err(e);
+        }
+        for i in 0..2 {
+            let src = wide(&staging[i].to_string_lossy());
+            let dst = wide(&outputs[i].to_string_lossy());
+            // MoveFile (without REPLACE_EXISTING) protects files created during preview.
+            if unsafe { MoveFileW(src.as_ptr(), dst.as_ptr()) } == 0 {
+                let error = std::io::Error::last_os_error();
+                if i == 1 {
+                    let _ = fs::remove_file(&outputs[0]);
+                }
+                for tmp in &staging {
+                    let _ = fs::remove_file(tmp);
+                }
+                return Err(error);
+            }
+        }
+        Ok(())
+    }
+}
+pub fn frame_bytes(project: &Project, frame: &Frame) -> anyhow::Result<Vec<u8>> {
+    use std::os::windows::fs::MetadataExt;
+    ensure!(frame.valid_paths(), "截图名称无效。");
+    let read = |name: &str| -> anyhow::Result<Vec<u8>> {
+        let file = project.dir().join(name);
+        let attr = file.symlink_metadata()?;
+        ensure!(
+            attr.is_file() && attr.file_attributes() & 0x400 == 0 && attr.len() <= 64 * 1024 * 1024,
+            "请选择普通本地图片，大小不超过 64 MB。"
+        );
+        Ok(fs::read(file)?)
+    };
+    let data = read(&frame.file)?;
+    ensure!(
+        frame.sha256.is_empty() || essay_history::sha256(&data) == frame.sha256,
+        "所选画面校验失败。"
+    );
+    if let Some(name) = &frame.preview {
+        return read(name);
+    }
+    Ok(data)
+}
+
+fn pair(p: &Project, state: &State, o: &Options) -> anyhow::Result<Pair> {
+    let (selection, frames) = o.manifest(p, state)?;
+    let answer = essay_history::run(&p.dir(), "report-pair", &serde_json::to_string(&selection)?)?;
+    let (zh, en) = (answer.report, answer.english);
+    ensure!(
+        zh.pictures
+            .iter()
+            .map(|x| x.id)
+            .eq(en.pictures.iter().map(|x| x.id)),
+        "中英文的附图不一致。"
+    );
+    let fonts = Fonts::load()?;
+    let (mut a, mut b) = (Writer::new(&fonts, false), Writer::new(&fonts, true));
+    a.write(&zh.blocks)?;
+    b.write(&en.blocks)?;
+    let mut frames = frames.into_iter();
+    for (x, y) in zh.pictures.iter().zip(&en.pictures) {
+        let chat = x.id > 0;
+        let data = if chat {
+            essay_history::contents(&p.dir(), x.id)?
+        } else {
+            frame_bytes(p, &p.frames[frames.next().context("缺少所选截图。")?])?
+        };
+        let image = essay_history::evidence::decode(&data)?;
+        a.image(&image, &x.caption, chat)?;
+        b.image(&image, &y.caption, chat)?;
+    }
+    Ok(Pair {
+        documents: [Arc::new(a.finish()?), Arc::new(b.finish()?)],
+    })
+}
+pub fn render(p: &Project, state: &State, o: &Options) -> Result<Pair, String> {
+    pair(p, state, o).map_err(|e| format!("{e:#}"))
+}
+
 pub fn save_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let mut file = fs::OpenOptions::new()
@@ -309,34 +299,79 @@ pub fn save_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     }
     Ok(())
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     #[test]
     fn process_pdf() {
         let p = Project {
-            title: "不要公开这个名称".into(),
+            id: format!("teacher-{}", stamp()),
+            title: "PRIVATE_TITLE".into(),
             ..Default::default()
         };
-        let mut state = State::default();
-        state.entries.push(essay_history::Entry {
-            kind: "ai.declared".into(),
-            id: 1,
-            detail: "Private words".into(),
-            ..Default::default()
-        });
-        let mut o = Options::default();
-        let text = summary(&p, &state, &o).unwrap();
-        assert!(!text.contains(&p.title) && !text.contains("Private words"));
-        o.ai = true;
-        o.redactions = "PRIVATE".into();
-        assert!(summary(&p, &state, &o).unwrap().contains("••• words"));
-        let pdf = render(&p, &state, &o).unwrap();
-        assert!(pdf.starts_with(b"%PDF"));
-        let path = std::env::temp_dir().join(format!("report-{}.pdf", stamp()));
-        save_new(&path, &pdf).unwrap();
-        assert!(save_new(&path, b"overwrite").is_err());
-        assert_eq!(fs::read(&path).unwrap(), pdf);
-        fs::remove_file(&path).unwrap();
+        p.save().unwrap();
+        let dir = p.dir();
+        let old = essay_history::run(&dir, "declare", "DRAFT_PRIVATE")
+            .unwrap()
+            .entries[0]
+            .id;
+        let private = essay_history::run(&dir, "declare", "OTHER_PRIVATE").unwrap();
+        assert!(pair(&p, &private, &Options::default()).is_err());
+        let md="## 我问了什么\n> 如何把河边道路的变化改写为一个中性的采访问题？\n\n## 得到了什么回答\n> 河边修路后有什么变化？\n\n## 我如何核实或取舍\n- 保留了地点。\n- 删除了预设结论。\n\n[提问记录](https://SECRET_LINK)  TEST_HIDE\n\n![SECRET_ALT](file:///HIDDEN)";
+        let note = json!({"prior":old,"include":true,"statement":{"tool":"Cursor","status":"used","purpose":"论文写作","markdown":md,"excerpt":"你平时怎样去河边？"}});
+        let state = essay_history::run(&dir, "ai-note", &note.to_string()).unwrap();
+        let mut options = Options::new(&p, &state);
+        options.alias = "河流与城市".into();
+        options.author = "林同学".into();
+        options.redactions = "TEST_HIDE".into();
+        let pair = render(&p, &state, &options).unwrap();
+        let out = std::env::var_os("ESSAY_PDF_OUTPUT")
+            .map(PathBuf::from)
+            .unwrap_or(dir.clone());
+        fs::create_dir_all(&out).unwrap();
+        let target = out.join("windows-words.pdf");
+        pair.save(&target).unwrap();
+        assert!(pair.save(&target).is_err());
+        for (n, language) in ["中文", "English"].iter().enumerate() {
+            let bytes = fs::read(out.join(format!("windows-words-{language}.pdf"))).unwrap();
+            assert_eq!(&bytes, pair.documents[n].as_ref());
+            let doc = lopdf::Document::load_mem(&bytes).unwrap();
+            let text = doc.extract_text(&[1]).unwrap();
+            assert!(
+                text.contains("Cursor")
+                    && text.contains("核实")
+                    && text.contains("你平时怎样去河边")
+            );
+            for secret in ["PRIVATE", "HIDDEN", "SECRET", "TEST_HIDE"] {
+                assert!(!text.contains(secret));
+            }
+            assert!(bytes.starts_with(b"%PDF"));
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn preview_image() {
+        let mut target=std::io::Cursor::new(Vec::new());
+        image::RgbImage::new(630,420).write_to(&mut target,image::ImageFormat::Png).unwrap();
+        assert!(reader::decode(target.get_ref()).is_ok());
+    }
+    #[test]
+    fn teacher_preview() {
+        unsafe { assert!(CoInitializeEx(null(),COINIT_APARTMENTTHREADED as u32)>=0); }
+        let fonts=Fonts::load().unwrap();
+        let mut writer=Writer::new(&fonts,false);
+        writer.write(&[essay_history::report::Block{style:"title".into(),text:"报告预览".into(),..Default::default()}]).unwrap();
+        let data=Arc::new(writer.finish().unwrap());
+        for _ in 0..2 {
+            let mut reader=reader::Reader::report(data.clone());
+            let page=reader.job.take().unwrap().join().unwrap().unwrap();
+            assert_eq!(page.total,1);
+            let image = page.image.unwrap();
+            assert!(image.width > 1000 && image.height > 1500);
+            assert!(image.pixels.chunks_exact(4).filter(|px| px[0]<128).count() > 500);
+        }
+        unsafe {CoUninitialize();}
     }
 }

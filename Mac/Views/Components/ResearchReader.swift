@@ -76,17 +76,17 @@ struct ResearchReader: View {
                 Text(copy.item.name).font(.headline).lineLimit(1)
                 Spacer()
                 if isPDF {
-                    TextField("查找 PDF 正文", text: $query).frame(width: 135).onSubmit(find)
+                    TextField(L10n.text("Search PDF text"), text: $query).frame(width: 135).onSubmit(find)
                         .onChange(of: query) { lastMatch = nil }
-                    Button("查找", action: find)
-                    Button("摘录") {
+                    Button(L10n.text("Find"), action: find)
+                    Button(L10n.text("Excerpt")) {
                         selected = pdf.currentSelection?.string ?? ""
                         targetPage = page
                         if note.isEmpty { note = selected }
                     }
                 }
-                Button("识别当前页文字") { recognize() }.disabled(processing)
-                Button("完成") { close() }
+                Button(L10n.text("Recognize Text on This Page")) { recognize() }.disabled(processing)
+                Button(L10n.text("Done")) { close() }
             }
             if isPDF {
                 PDFReader(view: pdf).onAppear {
@@ -94,24 +94,24 @@ struct ResearchReader: View {
                     pdf.autoScales = true
                     pdf.displayMode = .singlePageContinuous
                     if let target = pdf.document?.page(at: copy.page - 1) { pdf.go(to: target) }
-                    if pdf.document?.isLocked == true { error = "此 PDF 受密码保护，请另存副本后使用系统阅读器打开。" }
+                    if pdf.document?.isLocked == true { error = L10n.text("This PDF is password-protected. Save a copy and open it in Preview.") }
                 }
             } else if let image = NSImage(data: copy.data) {
                 Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else { ContentUnavailableView("无法预览该文件", systemImage: "doc") }
+            } else { ContentUnavailableView(L10n.text("This file can’t be previewed"), systemImage: "doc") }
             if !error.isEmpty { Text(error).foregroundStyle(.secondary) }
             TextEditor(text: $note).frame(height: 76).border(.quaternary)
             HStack {
-                Text(copy.item.reference ? "批注单独保存，可从资料库回到这一页。" : "将此版本加入资料库后可以保存批注。").font(.caption)
+                Text(copy.item.reference ? L10n.text("Annotations are saved separately. Return to this page from Research.") : L10n.text("Add this version to Research to save annotations.")).font(.caption)
                 Spacer()
                 if copy.item.reference {
-                    Button("保存批注") {
+                    Button(L10n.text("Save Annotation")) {
                         let annotation = PageText(id: copy.id, page: targetPage ?? page, source: recognized ? "ocr" : "text", text: note, selected: selected == note ? "" : selected)
                         store.submit("annotation", annotation, id: copy.id)
                         close()
                     }.disabled(note.isEmpty || processing || store.busy).modifier(PrimaryRecordingButton())
                 } else {
-                    Button("加入资料库") { store.send("collect", String(copy.id)); close() }
+                    Button(L10n.text("Add to Research")) { store.send("collect", String(copy.id)); close() }
                 }
             }
         }.padding(20).frame(width: 788, height: 572)
@@ -126,26 +126,26 @@ struct ResearchReader: View {
             pdf.setCurrentSelection(match, animate: false)
             pdf.go(to: match)
             error = ""
-        } else { error = "没有找到可提取的文字，可尝试识别当前页。" }
+        } else { error = L10n.text("No text was found. Try recognizing text on this page.") }
     }
 
     private func recognize() {
         let data = isPDF ? pdf.currentPage?.thumbnail(of: CGSize(width: 1800, height: 2400), for: .cropBox).tiffRepresentation : copy.data
-        guard let data else { error = "该页面无法渲染"; return }
+        guard let data else { error = L10n.text("This page couldn’t be rendered"); return }
         let index = page
         processing = true
         Task {
             defer { processing = false }
             do {
                 let result = try await HistoryEngine.shared.recognize(data)
-                if result.isEmpty { error = "未识别到文字" }
+                if result.isEmpty { error = L10n.text("No text recognized") }
                 else {
                     recognized = true
                     targetPage = index
                     note += (note.isEmpty ? "" : "\n") + result
                     if copy.item.reference {
                         store.submit("pages", [PageText(id: copy.id, page: index, source: "ocr", text: result)], id: copy.id)
-                        error = "识别结果已加入本地搜索，保存批注前请核对。"
+                        error = L10n.text("Recognized text was added to local search. Check it before saving your annotation.")
                     }
                 }
             } catch { self.error = error.localizedDescription }

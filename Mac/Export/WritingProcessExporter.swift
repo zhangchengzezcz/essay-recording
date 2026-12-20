@@ -17,20 +17,19 @@ nonisolated enum WritingProcessExportError: LocalizedError {
     case storyboardFailed(String)
 
     var errorDescription: String? {
-        let isChinese = Locale.current.language.languageCode?.identifier == "zh"
         switch self {
         case .noSelectedFrames:
-            return isChinese ? "请至少选择一张截图后再导出。" : "Select at least one frame before exporting."
+            return L10n.text("Select at least one frame before exporting.")
         case .unreadableFrame(let name):
-            return isChinese ? "无法读取截图文件：\(name)" : "Could not read captured frame: \(name)"
+            return L10n.text("Could not read captured frame: %@", name)
         case .writerInitializationFailed(let reason):
-            return isChinese ? "无法初始化 H.265 视频编码器：\(reason)" : "Unable to initialize H.265 video encoder: \(reason)"
+            return L10n.text("Unable to initialize H.265 video encoder: %@", reason)
         case .writerAppendFailed:
-            return isChinese ? "写入视频帧时发生错误。" : "Failed to append frame buffer to video writer."
+            return L10n.text("Failed to append frame buffer to video writer.")
         case .writerFailed(let reason):
-            return isChinese ? "H.265 视频导出失败：\(reason)" : "H.265 video export failed: \(reason)"
+            return L10n.text("H.265 video export failed: %@", reason)
         case .storyboardFailed(let reason):
-            return isChinese ? "生成 Storyboard 失败：\(reason)" : "Failed to generate storyboard: \(reason)"
+            return L10n.text("Failed to generate storyboard: %@", reason)
         }
     }
 }

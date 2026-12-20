@@ -283,7 +283,7 @@ impl App {
                 })?
                 .data;
             let result = std::thread::spawn(move || {
-                let result = reader::decode(&data, false, 1, false);
+                let result = reader::decode(&data);
                 data.fill(0);
                 result
             })

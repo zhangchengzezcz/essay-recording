@@ -6,12 +6,11 @@ output="${1:?Pass the build staging directory}"
 app="$output/$name.app"
 art="$root/build/Installer"
 tools="$root/build/.cache/installer-tools"
-codesign --verify --deep --strict "$app"
+"$root/build/Scripts/VerifyApp.command" "$app"
 if [[ ! -x "$tools/bin/python" ]] || ! "$tools/bin/python" -c 'import ds_store,mac_alias' 2>/dev/null; then
     python3 -m venv "$tools"
     "$tools/bin/python" -m pip install -q --disable-pip-version-check 'ds-store==1.3.1' 'mac-alias==2.2.2'
 fi
-version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
 stage=$(mktemp -d /private/tmp/essay-recording.XXXXXXXX)
 volume=""
 use_diskutil=0
@@ -54,7 +53,7 @@ for size in 16 32 128 256 512; do
     sips -z "$double" "$double" "$icon_src" --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns "$iconset" -o "$stage/VolumeIcon.icns"
-hdiutil create -quiet -size 64m -volname "$name $version" -fs HFS+ "$stage/editable.dmg"
+hdiutil create -quiet -size 64m -volname "$name" -fs HFS+ "$stage/editable.dmg"
 mount_image "$stage/editable.dmg" -readwrite
 ditto "$app" "$volume/$name.app"
 ln -s /Applications "$volume/Applications"
@@ -85,6 +84,6 @@ cmp "$stage/VolumeIcon.icns" "$volume/.VolumeIcon.icns"
 [[ "$(readlink "$volume/Applications")" == /Applications ]]
 cmp "$art/Guide.txt" "$volume/安装说明.txt"
 cmp "$stage/installation.png" "$volume/.background/installation.png"
-codesign --verify --deep --strict "$volume/$name.app"
+"$root/build/Scripts/VerifyApp.command" "$volume/$name.app"
 detach
 mv "$stage/package.dmg" "$output/$name.dmg"

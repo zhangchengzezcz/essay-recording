@@ -1,4 +1,4 @@
-//! UI-independent, page-at-a-time WinRT rendering and on-device OCR.
+//! Render a single PDF page on a worker. Use WinRT for pictures and on-device OCR.
 use super::*;
 use essay_history::Annotation;
 use std::sync::Arc;
@@ -10,65 +10,112 @@ pub struct PageData {
     pub total: u32,
     pub text: String,
 }
-extern "C" {
-    fn decode_document(
-        bytes: *const u8,
-        size: usize,
-        pdf: bool,
-        page: u32,
-        ocr: bool,
-        context: *mut std::ffi::c_void,
-        receive: unsafe extern "C" fn(*mut std::ffi::c_void, *const u8, u32, u32, u32, Str),
-    ) -> bool;
-}
-unsafe extern "C" fn receive(
-    out: *mut std::ffi::c_void,
-    bytes: *const u8,
-    w: u32,
-    h: u32,
-    total: u32,
-    text: Str,
-) {
-    let size = u64::from(w) * u64::from(h);
-    let image = if !bytes.is_null() && (1..=40_000_000).contains(&size) {
-        Some(Raster::new(
-            w,
-            h,
-            std::slice::from_raw_parts(bytes, size as usize * 4).to_vec(),
-        ))
-    } else {
-        None
-    };
-    *out.cast::<PageData>() = PageData {
-        image,
-        total,
-        text: read(text),
-    };
-}
-pub fn decode(data: &[u8], pdf: bool, page: u32, ocr: bool) -> Result<PageData, String> {
-    let mut output = PageData::default();
-    if !unsafe {
-        decode_document(
-            data.as_ptr(),
-            data.len(),
-            pdf,
-            page,
-            ocr,
-            (&mut output as *mut PageData).cast(),
-            receive,
-        )
-    } {
-        return Err(if ocr {
-            "无法识别，请检查系统 OCR 语言包。"
-        } else {
-            "无法预览此文件。请确认文件格式受支持且未加密。"
-        }
-        .into());
+fn render_pdf(data: Arc<Vec<u8>>, page: u32, ocr: bool) -> anyhow::Result<PageData> {
+    use hayro::{hayro_syntax::Pdf, vello_cpu::color::palette::css::WHITE, PixmapSettings, RenderCache};
+    let doc = Pdf::new(data).map_err(|_| anyhow::anyhow!("无法读取 PDF"))?;
+    let total = u32::try_from(doc.pages().len())?;
+    anyhow::ensure!((1..=total).contains(&page), "页码超出范围");
+    let source = &doc.pages()[page as usize-1];
+    let (w,h) = source.render_dimensions();
+    anyhow::ensure!(w.is_finite() && h.is_finite() && w > 0. && h > 0., "页面尺寸无效");
+    let scale = (1800. / w).min(2400. / h);
+    anyhow::ensure!(scale.is_finite() && w*scale >= 1. && h*scale >= 1., "页面比例无效");
+    let pix = hayro::render(
+        source, &RenderCache::new(), &Default::default(), &Default::default(),
+        &PixmapSettings { x_scale:scale, y_scale:scale, bg_color:WHITE }
+    );
+    if ocr {
+        return load_image(&pix.into_png()?, total, true);
     }
-    if ocr && output.text.trim().is_empty() {
+    let mut pixels = pix.data_as_u8_slice().to_vec();
+    for px in pixels.chunks_exact_mut(4) { px.swap(0,2); }
+    Ok(PageData {
+        image: Some(Raster::new(pix.width().into(),pix.height().into(),pixels)),
+        total, ..Default::default()
+    })
+}
+
+fn load_image(data: &[u8], total: u32, ocr: bool) -> anyhow::Result<PageData> {
+    use windows::{
+        Graphics::Imaging::{
+            BitmapAlphaMode, BitmapDecoder, BitmapPixelFormat, BitmapTransform,
+            ColorManagementMode, ExifOrientationMode,
+        },
+        Media::Ocr::OcrEngine,
+        Storage::Streams::{DataWriter, InMemoryRandomAccessStream},
+        Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED},
+    };
+    struct Apartment;
+    impl Drop for Apartment {
+        fn drop(&mut self) {
+            unsafe { RoUninitialize() }
+        }
+    }
+    anyhow::ensure!(!data.is_empty(), "页面无效");
+    unsafe { RoInitialize(RO_INIT_MULTITHREADED)? }
+    let _apartment = Apartment;
+    let input = InMemoryRandomAccessStream::new()?;
+    let writer = DataWriter::CreateDataWriter(&input)?;
+    writer.WriteBytes(data)?;
+    writer.StoreAsync()?.join()?;
+    writer.DetachStream()?;
+    input.Seek(0)?;
+    let decoder = BitmapDecoder::CreateAsync(&input)?.join()?;
+    let w = decoder.PixelWidth()?;
+    let h = decoder.PixelHeight()?;
+    let count = u64::from(w) * u64::from(h);
+    anyhow::ensure!((1..=40_000_000).contains(&count), "图片过大");
+    let format = BitmapPixelFormat::Bgra8;
+    let alpha = BitmapAlphaMode::Premultiplied;
+    if ocr {
+        let bitmap = decoder
+            .GetSoftwareBitmapConvertedAsync(format, alpha)?
+            .join()?;
+        let engine = OcrEngine::TryCreateFromUserProfileLanguages()?;
+        let text = engine
+            .RecognizeAsync(&bitmap)?
+            .join()?
+            .Text()?
+            .to_string_lossy();
+        return Ok(PageData {
+            image: None,
+            total,
+            text,
+        });
+    }
+    let pixels = decoder
+        .GetPixelDataTransformedAsync(
+            format,
+            alpha,
+            &BitmapTransform::new()?,
+            ExifOrientationMode::IgnoreExifOrientation,
+            ColorManagementMode::DoNotColorManage,
+        )?
+        .join()?
+        .DetachPixelData()?;
+    anyhow::ensure!(pixels.len() as u64 == count * 4, "预览像素不完整");
+    Ok(PageData {
+        image: Some(Raster::new(w, h, pixels.to_vec())),
+        total,
+        text: String::new(),
+    })
+}
+pub fn decode(data: &[u8]) -> Result<PageData, String> {
+    read_result(load_image(data,1,false), false)
+}
+
+fn read_result(result:anyhow::Result<PageData>,ocr:bool) -> Result<PageData,String> {
+    let result = result.map_err(|e| {
+        if ocr {
+            format!("无法识别，请检查系统 OCR 语言包。{e}")
+        } else {
+            format!("无法预览此文件。请确认文件格式受支持且未加密。{e}")
+        }
+    })?;
+    if ocr && result.text.trim().is_empty() {
         return Err("当前页没有识别到文字。".into());
     }
-    Ok(output)
+    Ok(result)
 }
 pub fn readable(name: &str) -> bool {
     matches!(
@@ -147,7 +194,10 @@ impl Reader {
             self.ocr = false;
         }
         let (bytes, pdf, page) = (self.data.clone(), self.pdf, self.page);
-        self.job = Some(std::thread::spawn(move || decode(&bytes, pdf, page, ocr)));
+        self.job = Some(std::thread::spawn(move || {
+            let result = if pdf { render_pdf(bytes,page,ocr) } else { load_image(&bytes,1,ocr) };
+            read_result(result,ocr)
+        }));
     }
     pub fn text(&self) -> &str {
         self.pages
@@ -275,11 +325,11 @@ impl App {
 }
 
 impl Reader {
-    pub fn report(bytes: Vec<u8>) -> Self {
+    pub fn report(bytes: Arc<Vec<u8>>) -> Self {
         let mut reader = Reader {
-            name: "分享前预览".into(),
+            name: "老师收到的 PDF".into(),
             pdf: true,
-            data: Arc::new(bytes),
+            data: bytes,
             ..Default::default()
         };
         reader.start(1, false);

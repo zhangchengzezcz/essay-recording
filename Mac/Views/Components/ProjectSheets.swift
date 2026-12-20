@@ -14,19 +14,19 @@ struct NewWritingProjectSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(WritingProcessController.localized("New Writing Project", "新建写作项目"))
+            Text(L10n.text("New Writing Project"))
                 .font(.title3.weight(.bold))
 
-            TextField(WritingProcessController.localized("Project name (e.g. Physics essay)", "项目名称（例如：物理论文）"), text: $title)
+            TextField(L10n.text("Project name (e.g. Physics essay)"), text: $title)
                 .textFieldStyle(.roundedBorder)
 
             CaptureIntervalPicker(seconds: $intervalSeconds)
 
             HStack {
                 Spacer()
-                Button(WritingProcessController.localized("Cancel", "取消")) { dismiss() }
+                Button(L10n.text("Cancel")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(WritingProcessController.localized("Create", "创建")) {
+                Button(L10n.text("Create")) {
                     onCreate(title, intervalSeconds)
                     dismiss()
                 }
@@ -50,15 +50,15 @@ struct RenameWritingProjectSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(WritingProcessController.localized("Rename Project", "重命名写作项目"))
+            Text(L10n.text("Rename Project"))
                 .font(.headline)
             TextField("", text: $title)
                 .textFieldStyle(.roundedBorder)
             HStack {
                 Spacer()
-                Button(WritingProcessController.localized("Cancel", "取消")) { dismiss() }
+                Button(L10n.text("Cancel")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(WritingProcessController.localized("Save", "保存")) {
+                Button(L10n.text("Save")) {
                     onSave(title)
                     dismiss()
                 }

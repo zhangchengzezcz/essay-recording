@@ -24,8 +24,8 @@ pub(super) fn setup(dir: &Path) -> Result<Connection> {
     db.busy_timeout(std::time::Duration::from_secs(8))?;
     db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON;")?;
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    ensure!(version <= 2, "项目使用更新的版本库，请升级后打开");
-    if version == 2 {
+    ensure!(version <= 3, "项目使用更新的版本库，请升级后打开");
+    if version >= 2 {
         return Ok(db);
     }
     db.execute_batch("PRAGMA journal_mode=WAL;")?;
@@ -136,7 +136,30 @@ pub(super) fn validate(db: &Connection) -> Result<usize> {
     }
     ensure!(head == get(db, "head")?, "事件尾部不完整");
     ensure!(!db.query_row("SELECT EXISTS(SELECT 1 FROM events WHERE (hash!='' AND NOT EXISTS(SELECT 1 FROM objects WHERE objects.hash=events.hash)) OR (parent!='' AND NOT EXISTS(SELECT 1 FROM objects WHERE objects.hash=events.parent)) OR (related>0 AND NOT EXISTS(SELECT 1 FROM events e WHERE e.id=events.related)))",[],|r|r.get::<_,bool>(0))?,"历史引用缺失");
+    ai::Activity::project(&list(db, "")?)?;
     Ok(count)
+}
+
+// Version 3 adds immutable activity event kinds. Leave untouched projects
+// readable by old builds. A consistent copy precedes the first v3 write.
+// SQLite refuses to VACUUM INTO an existing, non-empty destination.
+pub(crate) fn backup_before_activity(db: &Connection, dir: &Path) -> Result<()> {
+    if db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? >= 3
+        || !db.query_row("SELECT EXISTS(SELECT 1 FROM events)", [], |r| {
+            r.get::<_, bool>(0)
+        })?
+    {
+        return Ok(());
+    }
+    validate(db)?;
+    let path = dir.join(format!("history.sqlite.before-activity-{}", uid(db)?));
+    let result = db.execute("VACUUM INTO ?1", [path.to_string_lossy().as_ref()]);
+    if let Err(error) = result {
+        anyhow::bail!("无法备份历史库，项目未升级。{error}");
+    }
+    let backup = Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    validate(&backup)?;
+    Ok(())
 }
 
 pub(crate) const SELECT:&str="SELECT id,time,kind,name,hash,detail,parent,resource,session,related,offset,digest, EXISTS(SELECT 1 FROM pins WHERE pins.id=events.id) FROM events";
@@ -155,6 +178,7 @@ pub(crate) fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Entry> {
         offset: r.get(10)?,
         digest: r.get(11)?,
         pinned: r.get(12)?,
+        ordinal: None,
     })
 }
 pub(crate) fn entry(db: &Connection, id: i64) -> Result<Entry> {

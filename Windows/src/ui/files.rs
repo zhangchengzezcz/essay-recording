@@ -372,26 +372,7 @@ impl Studio<'_> {
         y += 38.;
         let preview = h.preview(e.id, -1);
         if let Some(diff) = preview.filter(|d| !e.parent.is_empty() && !d.changes.is_empty()) {
-            let plus = diff.changes.iter().filter(|c| c.kind == "add").count();
-            let minus = diff.changes.len() - plus;
-            self.d.text(
-                c.at(0., y, 44., 17.),
-                &format!("+{plus}"),
-                font(12).strong(),
-                self.p.add,
-            );
-            self.d.text(
-                c.at(46., y, 44., 17.),
-                &format!("−{minus}"),
-                font(12).strong(),
-                self.p.remove,
-            );
-            self.d.text(
-                c.at(90., y, c.w - 90., 17.),
-                "较上一版",
-                font(11),
-                self.p.secondary,
-            );
+            self.change_counts(c.row(y, 19.), &diff.changes);
             y += 27.;
         }
         let bottom = if a.library.details { 131. } else { 85. };

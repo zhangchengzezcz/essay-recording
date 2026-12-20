@@ -11,8 +11,7 @@ struct CaptureIntervalPicker: View {
     }
 
     var body: some View {
-        let t = WritingProcessController.localized
-        Picker(t("Interval", "截图间隔"), selection: Binding(
+        Picker(L10n.text("Interval"), selection: Binding(
             get: { seconds },
             set: { value in
                 if value == 0 {
@@ -22,25 +21,25 @@ struct CaptureIntervalPicker: View {
             }
         )) {
             ForEach(WritingProject.allowedIntervals, id: \.self) { value in
-                Text(value < 60 ? t("30 seconds", "30 秒") : t("\(value/60) min", "\(value/60) 分钟")).tag(value)
+                Text(value < 60 ? L10n.text("30 seconds") : L10n.text("%@ mins", value/60)).tag(value)
             }
             if !WritingProject.allowedIntervals.contains(seconds) {
-                Text(t("\(seconds) seconds", "\(seconds) 秒")).tag(seconds)
+                Text(L10n.text("%@ sec", seconds)).tag(seconds)
             }
             Divider()
-            Text(t("Custom…", "自定义…")).tag(0)
+            Text(L10n.text("Custom…")).tag(0)
         }
         .popover(isPresented: $editing) {
             VStack(alignment: .leading, spacing: 14) {
-                Text(t("Custom capture interval", "自定义截图间隔")).font(.headline)
+                Text(L10n.text("Custom capture interval")).font(.headline)
                 HStack {
                     TextField("5–3600", text: $draft).frame(width: 90)
-                    Text(t("seconds (5–3600)", "秒（5–3600）"))
+                    Text(L10n.text("seconds (5–3600)"))
                 }
                 HStack {
                     Spacer()
-                    Button(t("Cancel", "取消")) { editing = false }.keyboardShortcut(.cancelAction)
-                    Button(t("Apply", "应用")) {
+                    Button(L10n.text("Cancel")) { editing = false }.keyboardShortcut(.cancelAction)
+                    Button(L10n.text("Apply")) {
                         if let valid { seconds = valid; editing = false }
                     }.keyboardShortcut(.defaultAction).disabled(valid == nil)
                 }

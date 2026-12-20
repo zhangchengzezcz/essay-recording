@@ -20,48 +20,39 @@ struct WritingVideoExportSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(WritingProcessController.localized("Export H.265 Writing Video", "导出写作视频"))
+            Text(L10n.text("Export H.265 Writing Video"))
                 .font(.title3.weight(.bold))
 
-            Text(WritingProcessController.localized(
-                "Using HEVC (H.265) keeps file size compact while preserving crisp, readable text across \(selectedFrames.count) selected screenshots.",
-                "将使用 H.265 编码导出已选的 \(selectedFrames.count) 张截图。"
-            ))
+            Text(L10n.text("Using HEVC (H.265) keeps file size compact while preserving crisp, readable text across %@ selected screenshots.", selectedFrames.count))
             .font(.callout)
             .foregroundStyle(.secondary)
 
-            Picker(WritingProcessController.localized("Duration per frame", "每张持续时长"), selection: $options.secondsPerFrame) {
+            Picker(L10n.text("Duration per frame"), selection: $options.secondsPerFrame) {
                 ForEach(WritingVideoExportOptions.allowedSecondsPerFrame, id: \.self) { sec in
                     Text("\(sec, specifier: "%.1f")s").tag(sec)
                 }
             }
 
-            Picker(WritingProcessController.localized("Resolution", "输出分辨率"), selection: $options.resolution) {
+            Picker(L10n.text("Resolution"), selection: $options.resolution) {
                 ForEach(WritingVideoResolution.allCases) { res in
                     Text(res.label).tag(res)
                 }
             }
 
             Toggle(
-                WritingProcessController.localized("Show timestamp & frame index watermark", "在右下角显示时间戳与序号水印"),
+                L10n.text("Show timestamp & frame index watermark"),
                 isOn: $options.showTimestampWatermark
             )
 
             let estimatedDuration = Double(selectedFrames.count) * options.secondsPerFrame
-            Text(WritingProcessController.localized(
-                "Estimated duration: \(estimatedDuration.formatted(.number.precision(.fractionLength(1)))) seconds",
-                "预计成片时长：\(estimatedDuration.formatted(.number.precision(.fractionLength(1)))) 秒"
-            ))
+            Text(L10n.text("Estimated duration: %@ seconds", estimatedDuration.formatted(.number.precision(.fractionLength(1)))))
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
 
             if isExporting {
                 VStack(alignment: .leading, spacing: 6) {
                     ProgressView(value: progress)
-                    Text(WritingProcessController.localized(
-                        "Encoding H.265 video… \(Int((progress * 100).rounded()))%",
-                        "正在编码 H.265 视频… \(Int((progress * 100).rounded()))%"
-                    ))
+                    Text(L10n.text("Encoding H.265 video… %@%", Int((progress * 100).rounded())))
                     .font(.caption.monospacedDigit())
                 }
             }
@@ -72,17 +63,17 @@ struct WritingVideoExportSheet: View {
 
             if let result {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label(WritingProcessController.localized("H.265 Video Exported", "H.265 视频导出成功"), systemImage: "checkmark.circle.fill")
+                    Label(L10n.text("H.265 Video Exported"), systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                         .font(.subheadline.weight(.semibold))
                     Text("\(result.url.lastPathComponent) · \(ByteCountFormatter.string(fromByteCount: result.byteSize, countStyle: .file)) · \(result.codec)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     HStack {
-                        Button(WritingProcessController.localized("Reveal in Finder", "在访达中显示")) {
+                        Button(L10n.text("Reveal in Finder")) {
                             NSWorkspace.shared.activateFileViewerSelecting([result.url])
                         }
-                        Button(WritingProcessController.localized("Open Video", "打开视频")) {
+                        Button(L10n.text("Open Video")) {
                             NSWorkspace.shared.open(result.url)
                         }
                     }
@@ -94,9 +85,9 @@ struct WritingVideoExportSheet: View {
 
             HStack {
                 Spacer()
-                Button(WritingProcessController.localized("Close", "关闭")) { dismiss() }
+                Button(L10n.text("Close")) { dismiss() }
                     .disabled(isExporting)
-                Button(WritingProcessController.localized("Choose Save Location & Export", "选择保存位置并导出")) {
+                Button(L10n.text("Choose Save Location & Export")) {
                     chooseAndExport()
                 }
                 .buttonStyle(.borderedProminent)
@@ -110,7 +101,7 @@ struct WritingVideoExportSheet: View {
 
     private func chooseAndExport() {
         let panel = NSSavePanel()
-        panel.message = WritingProcessController.localized("Choose a new filename. Existing files will be kept.", "请选择新的文件名。已有文件不会被覆盖。")
+        panel.message = L10n.text("Choose a new filename. Existing files will be kept.")
         panel.allowedContentTypes = [.mpeg4Movie]
         panel.nameFieldStringValue = "\(sanitizedFileStem(project.title))-H265.mp4"
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -163,24 +154,24 @@ struct WritingStoryboardExportSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(WritingProcessController.localized("Generate Writing Storyboard", "导出写作分镜"))
+            Text(L10n.text("Export Storyboard"))
                 .font(.title3.weight(.bold))
 
-            Picker(WritingProcessController.localized("Output Format", "输出格式"), selection: $options.format) {
+            Picker(L10n.text("Output Format"), selection: $options.format) {
                 ForEach(WritingStoryboardFormat.allCases) { fmt in
                     Text(fmt.label).tag(fmt)
                 }
             }
             .pickerStyle(.segmented)
 
-            Picker(WritingProcessController.localized("Grid Layout", "每页排版网格"), selection: $options.layout) {
+            Picker(L10n.text("Grid Layout"), selection: $options.layout) {
                 ForEach(WritingStoryboardLayout.allCases) { layout in
                     Text(layout.label).tag(layout)
                 }
             }
             .pickerStyle(.segmented)
 
-            Picker(WritingProcessController.localized("Export Language", "导出语言"), selection: $options.language) {
+            Picker(L10n.text("Export Language"), selection: $options.language) {
                 ForEach(WritingExportLanguage.allCases) { lang in
                     Text(lang.label).tag(lang)
                 }
@@ -188,18 +179,12 @@ struct WritingStoryboardExportSheet: View {
             .pickerStyle(.segmented)
 
             let pages = max(1, Int(ceil(Double(selectedFrames.count) / Double(options.layout.framesPerPage))))
-            Text(WritingProcessController.localized(
-                "\(selectedFrames.count) selected screenshots across \(pages) portrait A4 page(s) with project header, input activity stats, timestamps, and notes.",
-                "共 \(selectedFrames.count) 张已选截图，将排成 \(pages) 页 A4 竖版页面，包含项目标题、时间范围、累计时长、工作期间键鼠操作统计、逐帧时间戳与备注。"
-            ))
+            Text(L10n.text("%@ selected screenshots across %@ portrait A4 page(s) with project header, input activity stats, timestamps, and notes.", selectedFrames.count, pages))
             .font(.caption)
             .foregroundStyle(.secondary)
 
             if selectedFrames.count < project.totalCapturedCount {
-                Text(WritingProcessController.localized(
-                    "Note: Selected \(selectedFrames.count) of \(project.totalCapturedCount) captured frames. Unselected and deleted timestamps will be clearly listed in the Storyboard audit section.",
-                    "已选 \(selectedFrames.count) / 共 \(project.totalCapturedCount) 张。分镜会列出未选及已删除截图的时间。"
-                ))
+                Text(L10n.text("Note: Selected %@ of %@ captured frames. Unselected and deleted timestamps will be clearly listed in the Storyboard audit section.", selectedFrames.count, project.totalCapturedCount))
                 .font(.caption)
                 .foregroundStyle(.orange)
             }
@@ -214,17 +199,17 @@ struct WritingStoryboardExportSheet: View {
 
             if let result {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label(WritingProcessController.localized("Storyboard Ready", "分镜已导出"), systemImage: "checkmark.circle.fill")
+                    Label(L10n.text("Storyboard Ready"), systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                         .font(.subheadline.weight(.semibold))
                     Text("\(result.primaryURL.lastPathComponent) · \(result.pageCount)p · \(ByteCountFormatter.string(fromByteCount: result.byteSize, countStyle: .file))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     HStack {
-                        Button(WritingProcessController.localized("Reveal in Finder", "在访达中显示")) {
+                        Button(L10n.text("Reveal in Finder")) {
                             NSWorkspace.shared.activateFileViewerSelecting(result.outputURLs)
                         }
-                        Button(WritingProcessController.localized("Open Storyboard", "打开文件")) {
+                        Button(L10n.text("Open Storyboard")) {
                             NSWorkspace.shared.open(result.primaryURL)
                         }
                     }
@@ -236,9 +221,9 @@ struct WritingStoryboardExportSheet: View {
 
             HStack {
                 Spacer()
-                Button(WritingProcessController.localized("Close", "关闭")) { dismiss() }
+                Button(L10n.text("Close")) { dismiss() }
                     .disabled(isExporting)
-                Button(WritingProcessController.localized("Choose Save Location & Generate", "选择保存位置并生成")) {
+                Button(L10n.text("Choose Save Location & Generate")) {
                     chooseAndExport()
                 }
                 .buttonStyle(.borderedProminent)
@@ -252,7 +237,7 @@ struct WritingStoryboardExportSheet: View {
 
     private func chooseAndExport() {
         let panel = NSSavePanel()
-        panel.message = WritingProcessController.localized("Choose a new filename. Existing files will be kept.", "请选择新的文件名。已有文件不会被覆盖。")
+        panel.message = L10n.text("Choose a new filename. Existing files will be kept.")
         panel.allowedContentTypes = [options.format == .pdf ? .pdf : .png]
         panel.nameFieldStringValue = "\(sanitizedFileStem(project.title))-Storyboard.\(options.format.fileExtension)"
         guard panel.runModal() == .OK, let url = panel.url else { return }
