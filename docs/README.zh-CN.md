@@ -14,11 +14,19 @@ Your work. Your process. Your proof.
 | 设备 | 发布附件 | 安装方式 |
 | --- | --- | --- |
 | Apple 芯片 Mac，macOS Sonoma 14 或更高版本 | `essay-recording-…-macOS-arm64.dmg` | [打开磁盘映像](images/mac-install.png)，将 **essay recording** 拖入「应用程序」，复制完成后推出映像。 |
-| Windows 11 x64 | `essay-recording-…-Windows-x64.exe` | 把单文件 EXE 保存在可信目录中，直接运行。 |
+| Windows 11 x64 | `essay-recording-…-Windows-x64-Setup.exe` | 运行安装程序。可选的浏览器扩展随应用提供。 |
 
-本次为开发版。Mac 应用使用临时签名，未经 Apple 公证。Windows EXE 没有发布者签名。打开前请核对同一版本的 `SHA256SUMS`。在 Mac 终端中使用 `shasum -a 256`，在 Windows PowerShell 中使用 `Get-FileHash -Algorithm SHA256`，命令后面加下载文件的路径。摘要一致表示文件与发布清单相符。
+本次为开发版。Mac 应用使用 Apple Development 证书签名，未经 Apple 公证。Windows EXE 没有发布者签名。打开前请核对同一版本的 `SHA256SUMS`。在 Mac 终端中使用 `shasum -a 256`，在 Windows PowerShell 中使用 `Get-FileHash -Algorithm SHA256`，命令后面加下载文件的路径。摘要一致表示文件与发布清单相符。
 
 **更新前请先退出应用并备份项目。** 首次打开旧项目时，本地历史数据库可能升级。关联目录中的原始文档需要单独备份。
+
+## 应用内更新
+
+1.3.1 及更早版本需先手动安装 1.3.2。Mac 请在「应用程序」原位替换同名应用。Windows 请运行 x64 安装程序。
+
+在「个人资料 → 软件更新」中设置。默认开启自动检查，关闭自动下载。应用在启动时和运行中约每 5 分钟向 GitHub 检查更新，返回前台、唤醒或恢复联网时也会按间隔检查。检查失败会延长重试间隔。检查请求不上传项目内容。关闭自动检查后，仍可通过 Mac 应用菜单或 Windows 的 Ctrl+U 手动检查。
+
+发现新版时立即提醒。开启自动下载后，下载并校验完成会再次提示。Mac 使用 Sparkle，可选择重启安装或退出时安装。Windows 经确认后才启动安装程序。
 
 ## 首次使用
 
@@ -49,12 +57,12 @@ Your work. Your process. Your proof.
 ## 选择分享范围
 
 - **MP4、分镜 PDF 或 PNG** 使用已选截图。分享前请检查标题、时间、备注和活动统计。Windows 将这类导出保存到当前项目目录。
-- **创作过程报告 PDF** 可以选择版本、差异、资料、声明和画面。请逐页检查预览，文字替换无法遮挡截图中的内容。报告只反映实际留存的记录，可能存在未记录的时段。AI 使用说明由用户自行填写，报告不提供原创率评分，也不能证明作者从未使用 AI。
+- **创作过程报告 PDF** 同时保存中文和英文两份，学生原文保持原语言。按工具和时段选择说明、截图、节选与文件版本。私人修订不会替换已选的旧稿。普通录制截图默认全选，识别到的聊天原图及其相同副本需单独确认。旧项目可能没有来源信息，分享前请自行复核。报告区分未选和已删除的画面，提示原截图时间与 AI 工具前台时段的重合。请逐页检查预览，文字替换无法遮挡截图中的内容。报告只反映实际留存的记录，可能存在未记录的时段。AI 使用说明由用户自行填写，报告不提供原创率评分，也不能证明作者从未使用 AI。
 - **完整项目归档 ZIP** 包含已保存的历史版本、资料、笔记及所有留存的截图，包括未勾选的画面。ZIP 未加密。仅索引文件的正文、未保存的原件和文件夹访问权限不会随归档转移。导入会新建独立项目，继续记录前请重新关联目录。旧记录中没有时区的时间按导入端本地时区解释。
 
 ## 隐私与存储
 
-项目保存在本机。录制按间隔采集静态画面。开始前请检查目标和遮挡区域。Mac 录制显示器时可以排除应用。Windows 发现所排除应用的可见窗口时会跳过整帧。某些受保护窗口可能显示黑屏。可选的键鼠统计只保存操作计数和移动距离，截图和文档版本仍可能包含私人文字。
+项目保存在本机。关联目录可在未录制时检查文件变化，重开后能核对上次保存的版本，无法重建关闭期间的每一步。AI 工具识别按项目授权，[网站识别](../Browser/README.md)需要单独配置。前台时长不能证明使用了 AI。录制按间隔采集静态画面。开始前请检查目标和遮挡区域。Mac 录制显示器时可以排除应用。Windows 发现所排除应用的可见窗口时会跳过整帧。某些受保护窗口可能显示黑屏。可选的键鼠统计只保存操作计数和移动距离，截图和文档版本仍可能包含私人文字。
 
 | 平台 | 项目数据目录 |
 | --- | --- |
@@ -70,7 +78,7 @@ Your work. Your process. Your proof.
 | 平台 | 构建工具与入口 | 输出位置 |
 | --- | --- | --- |
 | macOS | SwiftUI 和 AppKit。准备 Xcode 27、Python 3 及已登录的 Finder 桌面会话。用 [EssayRecording.xcodeproj](../EssayRecording.xcodeproj/) 编辑，运行 [build/Build.command](../build/Build.command) 打包当前 Mac 架构的 DMG。 | `build/Output/essay recording.dmg` |
-| Windows | Rust 和 Win32，使用原生 C++ 桥接部分截图、媒体与文档接口。准备 x64 MSVC 版 Rust、Visual Studio C++ Build Tools 和含 C++/WinRT 的 Windows SDK。在 x64 Native Tools 命令提示符中运行 [Windows/Build.cmd](../Windows/Build.cmd)。 | `Windows\dist\essay recording.exe` |
+| Windows | Rust 和 Win32，使用原生 C++ 桥接部分截图、媒体与文档接口。准备 x64 MSVC 版 Rust、Visual Studio C++ Build Tools 和含 C++/WinRT 的 Windows SDK，并安装带简体中文语言文件的 Inno Setup 6。在 x64 Native Tools 命令提示符中运行 [Windows/Build.cmd](../Windows/Build.cmd)。 | `Windows\dist\essay-recording-…-Windows-x64-Setup.exe` |
 
 运行 `cargo test --manifest-path Shared/Cargo.toml --release --locked` 检查版本库和归档。Mac 的 [Test.command](../build/Scripts/Test.command) 编译 14、15、26、27 四个部署目标，在当前系统上执行导出和导航测试。完成后再运行打包脚本。Windows 构建脚本包含原生窗口和导出测试。[跨端往返测试](Testing.md) 需要两套系统。
 

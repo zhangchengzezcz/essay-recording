@@ -377,7 +377,7 @@ impl Studio<'_> {
         self.button(c.at(c.w - 74., 17., 74., 29.), "取消", Action::Dismiss);
         self.d.text(
             c.row(54., 24.),
-            "遮挡只作用于说明中的副本。分享时，请同时检查报告里的项目原图。",
+            "报告默认排除对应的录制原图。完整项目归档仍包含原图和旧修订。",
             font(12),
             self.p.secondary,
         );

@@ -440,6 +440,10 @@ impl Window {
         }
         self.read_edit();
         let menu = self.pointer.menu.is_some();
+        if ctrl && key == VK_U && !menu && self.app.panel().is_none() {
+            self.perform(Action::Update(updates::Command::Show), Rect::default());
+            return true;
+        }
         if key == VK_RETURN && !menu {
             match self.app.focus {
                 Some(Field::PageQuery) => {
@@ -715,6 +719,14 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
             WM_TIMER => {
                 win.read_edit();
                 win.app.tick();
+                win.app.poll_updates(
+                    hwnd,
+                    false,
+                    false,
+                    win.pointer.menu.is_some()
+                        || win.drag.is_some()
+                        || win.pointer.pressed != Action::None,
+                );
                 if win.pointer.hint.is_none()
                     && win.mouse_since.elapsed() > Duration::from_millis(900)
                     && win.pointer.pressed == Action::None
@@ -741,6 +753,13 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
                 win.pointer.menu = None;
                 win.pointer.hint = None;
                 win.invalidate()
+            }
+            WM_ACTIVATE => {
+                win.app.poll_updates(hwnd, true, false, true);
+            }
+            WM_POWERBROADCAST if w == 18 || w == 7 => {
+                win.app.poll_updates(hwnd, false, true, true);
+                return Some(1);
             }
             WM_CLOSE => {
                 if win.app.busy() {
@@ -832,6 +851,7 @@ unsafe fn open() -> Result<(), String> {
     let canvas = Canvas::new().map_err(|e| format!("无法初始化 Direct2D。{e}"))?;
     let mut app = App::default();
     app.init();
+    app.updates = updates::Manager::load();
     let win = Window {
         hwnd,
         app,

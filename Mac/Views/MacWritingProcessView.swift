@@ -29,6 +29,7 @@ struct MacWritingProcessView: View {
     }
 
     @State private var history = HistoryStore()
+    @ObservedObject private var updates = SoftwareUpdate.shared
     @State private var hub: Bool?
     @State private var section = 0
     @State private var filter: WritingFrameFilter = .all
@@ -68,7 +69,11 @@ struct MacWritingProcessView: View {
                 .clipShape(.rect(cornerRadius: 23))
                 .padding(.trailing, 11).padding(.vertical, 11)
         }
-        .disabled(history.archiving)
+        .onAppear {
+            updates.history = history
+            updates.controller = controller
+        }
+        .disabled(history.archiving || updates.phase == .installing)
         .overlay {
             if history.archiving {
                 ProgressView(L10n.text("Exporting project…"))

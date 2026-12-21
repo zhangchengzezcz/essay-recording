@@ -7,10 +7,23 @@
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>EssayRecording</string>
 <key>CFBundleIconName</key><string>EssayRecording</string>
-<key>CFBundleShortVersionString</key><string>1.3.1</string>
-<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleShortVersionString</key><string>1.3.2</string>
+<key>CFBundleVersion</key><string>7</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
 <key>NSScreenCaptureUsageDescription</key><string>Save periodic screenshots of your selected screen or window during writing sessions.</string>
 <key>NSPhotoLibraryUsageDescription</key><string>Choose a profile picture for this device. Only the selected image is used.</string>
+<key>SUFeedURL</key><string>https://github.com/zhangchengzezcz/essay-recording/releases/latest/download/appcast.xml</string>
+<key>SUPublicEDKey</key><string>iSXdJHdy0W6/o6ex7EUFYxXp1ngqtV1OXO4WaekZdcE=</string>
+<key>SURequireSignedFeed</key><true/>
+<key>SURequireFeedBundleIdentifier</key><true/>
+<key>SUSignedFeedFailureExpirationInterval</key><integer>0</integer>
+<key>SUVerifyUpdateBeforeExtraction</key><true/>
+<key>SUAllowsKeyRotationBeforeExtraction</key><false/>
+<key>SUAllowsPackageUpdates</key><false/>
+<key>SUEnableJavaScript</key><false/>
+<key>SUEnableSystemProfiling</key><false/>
+<!-- The app schedules checks and presents downloads through SPUUserDriver. -->
+<key>SUEnableAutomaticChecks</key><false/>
+<key>SUAllowsAutomaticUpdates</key><false/>
 </dict></plist>

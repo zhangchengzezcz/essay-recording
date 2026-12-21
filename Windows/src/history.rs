@@ -236,6 +236,12 @@ impl App {
         {
             self.close_panel();
         }
+        if self.panels.contains(&Panel::Report) {
+            self.form.report.reconcile(&state);
+            if state.saved_note != 0 {
+                self.scroll_to(Zone::Report, 0.);
+            }
+        }
         if self.panels.contains(&Panel::Report)
             && !self.form.report.appendix.is_empty()
             && self.form.report.appendix != report::intervals(&state)

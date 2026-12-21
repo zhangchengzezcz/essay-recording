@@ -6,10 +6,12 @@ nonisolated struct AIObservation: Codable, Sendable {
     var rule: String
     var channel: String { source == "web" ? L10n.text("Web") : L10n.text("Desktop") }
 
+    private func date(_ s: String) -> Date? {
+        (try? Date(s, strategy: .iso8601)) ?? (try? Date(s, strategy: .iso8601.time(includingFractionalSeconds: true)))
+    }
+    var startLabel: String { date(started)?.formatted(date: .numeric, time: .standard) ?? started }
+
     var interval: String {
-        func date(_ s: String) -> Date? {
-            (try? Date(s, strategy: .iso8601)) ?? (try? Date(s, strategy: .iso8601.time(includingFractionalSeconds: true)))
-        }
         guard let a = date(started), let b = date(ended) else { return started + " – " + ended }
         let sameDay = Calendar.current.isDate(a, inSameDayAs: b)
         return a.formatted(date: .numeric, time: .standard) + " – " + b.formatted(date: sameDay ? .omitted : .numeric, time: .standard)
@@ -105,7 +107,23 @@ nonisolated struct AITotal: Identifiable, Decodable, Sendable {
     var id: String { tool }
 }
 
+nonisolated struct AIReviewRow: Identifiable, Decodable, Sendable {
+    let id, visit, note: Int64
+    let tool: String
+    let current: Bool
+    let total_ms: Int
+    var name: String { tool.isEmpty ? L10n.text("Student note") : tool }
+}
+
 nonisolated struct AIActivity: Decodable, Sendable {
+    var review = [AIReviewRow]()
+    var protected = Set<String>()
+    var legacy_pictures = false
+    func protects(_ frame: WritingFrame) -> Bool {
+        guard !protected.isEmpty else { return false }
+        guard let digest = frame.sha256?.lowercased(), digest.count == 64 else { return true }
+        return protected.contains(digest)
+    }
     var visits = [AIVisit]()
     var notes = [AINote]()
     var totals = [AITotal]()
@@ -120,6 +138,7 @@ nonisolated struct AIActivity: Decodable, Sendable {
 nonisolated struct AIPicture: Codable, Sendable, Equatable {
     var id: Int64 = 0
     var data = Data()
+    var origin = ""
     var crop: [Double]?
     var masks = [[Double]]()
 }

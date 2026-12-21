@@ -56,3 +56,11 @@ Use a fresh folder for each round trip. Existing output files are protected agai
 - Test a disappearing capture window, an unplugged display, sleep, screen lock, permission revocation, a mask and an excluded app. Inspect saved frames and verify that the capture target never silently expands.
 - Review both appearance modes, reduced transparency, high contrast, keyboard navigation and multiple display scales. Check DOCX and PDF samples saved by the actual editors in use.
 - Try an existing filename, a full disk and a damaged archive. Verify preserved originals and the recorded gap. Inspect PDF pages separately from the full ZIP.
+
+## Signed releases
+
+Build the Mac DMG and Windows x64 installer from the same revision. Increase the Mac build number on every release. Keep the installed application name, bundle identifier and signing team stable. The public update key must match the Sparkle signing account in Keychain. Never store its private key in the repository.
+
+After packaging, run `build/Tests/UpdateIntegration.command` on the signing Mac. It uses isolated test apps and a loopback server to exercise Sparkle, including rejected feeds, cancellation, busy work and an actual replacement and relaunch. On Windows, the optional `signed_installer` test takes a signed manifest and the corresponding installer from `ESSAY_UPDATE_FIXTURE`.
+
+Run `python3 -B build/Scripts/Release.py --en "Short English notes" --zh "简短中文说明"` to stage both installers, appcast.xml, windows-update.json and SHA256SUMS under `build/Archive/<version>`. Upload all five to the same GitHub release before marking it latest. The script does not publish. Compare the public downloads with the staged bytes, then run `build/Tests/UpdateIntegration.command live` on Mac and `cargo test --manifest-path Windows/Cargo.toml --release --locked live_feed -- --ignored` on Windows.

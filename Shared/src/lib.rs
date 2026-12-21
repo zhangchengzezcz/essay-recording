@@ -75,6 +75,8 @@ pub struct State {
     pub changes: Vec<Change>,
     pub activity: ai::Activity,
     pub prepared: Vec<i64>,
+    #[serde(default)]
+    pub saved_note: i64,
     pub report: report::Document,
     pub english: report::Document,
 }
@@ -213,7 +215,7 @@ pub fn run(dir: &Path, action: &str, arg: &str) -> Result<State> {
         }
         "ai-note" => {
             ensure!(arg.len() <= 128 * 1024 * 1024, "这组截图过大，请分次添加");
-            ai::save(&tx, serde_json::from_str(arg)?)?;
+            state.saved_note = ai::save(&tx, serde_json::from_str(arg)?)?;
             state.message = "已保存学生说明".into();
         }
         "ai-visit" => ai::record(&tx, serde_json::from_str(arg)?)?,

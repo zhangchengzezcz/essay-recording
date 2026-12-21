@@ -101,7 +101,9 @@ impl App {
                     return;
                 };
                 self.form.report = report::Options::new(project, &self.history.state);
-                self.form.report_group = 0;
+                self.form.report_group =
+                    usize::from(!self.history.state.activity.review.is_empty());
+                self.scroll_to(Zone::ReportVisits, 0.);
                 for id in [Field::Alias, Field::Byline, Field::Redactions] {
                     self.set(id, "")
                 }
@@ -142,7 +144,10 @@ impl App {
                     self.update_selection()
                 }
             }
-            Some(Panel::Report) => self.form.report = Default::default(),
+            Some(Panel::Report) => {
+                self.form.report = Default::default();
+                self.thumbnails = Default::default();
+            }
             Some(Panel::Policy) => self.form.pending = None,
             _ => {}
         }

@@ -222,7 +222,7 @@ impl Studio<'_> {
         let group = a.form.report_group;
         let state = &a.history.state;
         let s = &a.form.report;
-        let body = r.inset(21., 20.);
+        let body = r.inset(22., 20.);
         let notes = s.note_ids();
         let count = s
             .selected
@@ -232,30 +232,24 @@ impl Studio<'_> {
         let ready = !a.history.busy()
             && (!s.selected.is_empty()
                 || !s.appendix.is_empty()
-                || s.sessions
+                || (s.sessions
+                    && (project
+                        .events
+                        .iter()
+                        .any(|e| e.kind.starts_with("session."))
+                        || state.entries.iter().any(|e| {
+                            e.kind.starts_with("coverage.")
+                                || matches!(e.kind.as_str(), "ai.gap" | "ai.resumed")
+                        })))
                 || !project.deleted.is_empty());
-        self.d
-            .text(body.row(0., 28.), "项目报告", font(18).bold(), self.p.text);
-        self.button(
-            body.at(body.w - 193., 0., 61., 28.),
-            "取消",
-            Action::Dismiss,
-        );
-        self.primary(
-            body.at(body.w - 121., 0., 121., 28.),
-            "预览中英双版",
-            Action::Save.when(ready),
-        );
-        let overview = body.row(43., 64.);
-        self.d.fill(overview, 12., self.p.group);
         self.d.text(
-            overview.at(14., 8., overview.w - 185., 22.),
+            body.at(0., 0., body.w - 215., 28.),
             &project.title,
-            font(14).strong(),
+            font(18).bold(),
             self.p.text,
         );
         self.d.text(
-            overview.at(14., 32., overview.w - 185., 22.),
+            body.at(0., 30., body.w - 215., 22.),
             &format!(
                 "录制截图 {count}/{} 张    ·    已删除 {} 张    ·    AI 说明 {} 条",
                 project.frames.len(),
@@ -266,228 +260,230 @@ impl Studio<'_> {
             self.p.secondary,
         );
         self.button(
-            overview.at(overview.w - 153., 18., 139., 28.),
-            if group == 0 {
-                "其他材料与隐私…"
-            } else {
-                "返回文件编辑"
-            },
-            Action::ReportGroup(usize::from(group == 0)),
+            body.at(body.w - 193., 8., 61., 28.),
+            "取消",
+            Action::Dismiss,
         );
-        let area = body.row(122., body.h - 166.);
-        let mut items = vec![];
-        let right = if group == 0 {
-            self.d.text(
-                area.row(0., 24.),
-                "选择文件编辑",
-                font(14).bold(),
-                self.p.text,
-            );
-            self.link(
-                area.at(area.w - 82., 0., 82., 24.),
-                "清除选择",
-                Action::ReportAll(false),
-            );
-            items.extend(
-                state
-                    .entries
-                    .iter()
-                    .filter(|e| library::is_version(e))
-                    .map(|e| {
-                        (
-                            Item::Version(e.id),
-                            format!(
-                                "{}    ·    第 {} 版    ·    {}",
-                                file_title(&e.name),
-                                e.ordinal.unwrap_or_default(),
-                                display_time(&e.time)
-                            ),
-                        )
-                    }),
-            );
-            let compare = s.can_compare(state);
-            if compare {
-                self.check(
-                    area.row(area.h - 33., 26.),
-                    "展示两版间的正文改动，包括新增、替换和删除的文字",
-                    s.diffs,
-                    Action::Toggle(Toggle::Diffs),
-                );
+        self.primary(
+            body.at(body.w - 121., 8., 121., 28.),
+            "预览中英双版",
+            Action::Save.when(ready),
+        );
+        let groups = [1, 0, 3, 2];
+        self.segments(
+            body.at(0., 62., 490., 28.),
+            &["AI 使用", "文件编辑", "录制截图", "参考资料"],
+            groups.iter().position(|&g| g == group).unwrap_or(4),
+            |index| Action::ReportGroup(groups[index]),
+        );
+        self.button(
+            body.at(body.w - 124., 62., 124., 28.),
+            if group == 4 {
+                "返回选材"
             } else {
-                self.d.text(
-                    area.row(area.h - 33., 26.),
-                    "只列原版次和保存时间。要展示正文改动，请选同一文件的两个版本。",
-                    font(12),
-                    self.p.secondary,
-                );
-            }
-            area.row(32., area.h - 73.)
+                "报告详情…"
+            },
+            Action::ReportGroup(if group == 4 {
+                usize::from(!state.activity.review.is_empty())
+            } else {
+                4
+            }),
+        );
+        let area = body.row(106., body.h - 146.);
+        match group {
+            1 => self.report_visits(area),
+            4 => self.report_privacy(area),
+            _ => self.report_items(area, project, group),
+        }
+        self.divider(body.x, body.bottom() - 33., body.w);
+        let hint = if !project.frames.is_empty() && state.activity.legacy_pictures {
+            "旧版说明没有记录原图来源，分享前请核对录制截图。"
+        } else if !s.protected.is_empty() {
+            "聊天截图的原图和重复副本默认不选。要分享未遮挡的原图，请逐张勾选。"
+        } else if !ready {
+            "请选择一条说明、一张截图、一个版本或一项资料。"
+        } else if project.frames.is_empty() && project.deleted.is_empty() {
+            "只分享你选择的材料。工具在前台停留不代表使用了 AI。"
         } else {
-            let left = area.at(0., 0., 228., area.h);
-            self.field(left.row(0., 28.), Field::Alias, "作品别名（默认隐藏原名）");
-            self.field(left.row(36., 28.), Field::Byline, "署名（选填）");
-            let mut y = 70.;
-            if !a.author.name.is_empty() {
-                self.link(left.row(y, 22.), "使用我的署名", Action::UseAuthor);
-                y += 25.;
-            }
-            self.check(
-                left.row(y, 25.),
-                "显示文件名，不含路径",
-                s.names,
-                Action::Toggle(Toggle::Names),
-            );
-            self.check(
-                left.row(y + 28., 25.),
-                "会话时间与记录缺口",
-                s.sessions,
-                Action::Toggle(Toggle::Sessions),
-            );
-            let ids = report::intervals(state);
-            let extra = ids
-                .iter()
-                .filter(|(_, id)| !s.selected.contains(&Item::Note(*id, Material::Time)))
-                .count();
-            self.check(
-                left.row(y + 56., 25.),
-                "附上全部已识别时段",
-                !s.appendix.is_empty(),
-                Action::Toggle(Toggle::Appendix).when(!ids.is_empty() || !s.appendix.is_empty()),
-            );
+            "现存截图默认全选。报告会显示删除数量、原截图时间范围和与 AI 前台时段的重合。"
+        };
+        self.d.text(
+            body.row(body.h - 26., 26.),
+            hint,
+            font(12),
+            self.p.secondary,
+        );
+    }
+
+    fn report_privacy(&mut self, area: Rect) {
+        let a = self.a;
+        let s = &a.form.report;
+        let state = &a.history.state;
+        let left = area.at(0., 0., area.w * 0.47, area.h);
+        let right = area.at(area.w * 0.53, 0., area.w * 0.47, area.h);
+        self.d.text(
+            left.row(0., 26.),
+            "报告详情",
+            font(14).strong(),
+            self.p.text,
+        );
+        self.field(left.row(36., 28.), Field::Alias, "作品别名（默认隐藏原名）");
+        self.field(left.row(75., 28.), Field::Byline, "署名（选填）");
+        if !a.author.name.is_empty() {
+            self.link(left.row(108., 24.), "使用我的署名", Action::UseAuthor);
+        }
+        self.check(
+            left.row(142., 25.),
+            "显示文件名，不含路径",
+            s.names,
+            Action::Toggle(Toggle::Names),
+        );
+        self.check(
+            left.row(172., 25.),
+            "会话时间与记录缺口",
+            s.sessions,
+            Action::Toggle(Toggle::Sessions),
+        );
+        let ids = report::intervals(state);
+        let extra = ids
+            .iter()
+            .filter(|(visit, _)| {
+                !state.activity.notes.iter().any(|n| {
+                    n.statement.visit == *visit
+                        && s.selected.contains(&Item::Note(n.id, Material::Time))
+                })
+            })
+            .count();
+        self.check(
+            left.row(202., 25.),
+            "附上全部已识别时段",
+            !s.appendix.is_empty(),
+            Action::Toggle(Toggle::Appendix).when(!ids.is_empty() || !s.appendix.is_empty()),
+        );
+        if !ids.is_empty() {
             self.d.text(
-                left.row(y + 83., 32.),
-                &format!("将额外公开 {extra} 次停留，含工具、时间和确认状态。已排除误判。"),
-                font(11).wrap(),
+                left.row(233., 52.),
+                &format!("附录将额外显示 {extra} 个时段，包含工具、时间和确认状态。已排除误判。"),
+                font(12).wrap(),
                 self.p.secondary,
             );
-            self.field(
-                left.row(y + 122., 61.),
-                Field::Redactions,
-                "隐藏指定文字，每行一项",
-            );
-            self.d.text(
-                left.row(y + 189., 40.),
-                "只替换报告文字。请在说明中遮挡聊天截图里的隐私信息。",
-                font(11).wrap(),
-                self.p.secondary,
-            );
-            self.d.fill(area.at(242., 0., 1., area.h), 0., self.p.line);
-            let side = area.at(258., 0., area.w - 258., area.h);
-            self.segments(
-                side.row(0., 28.),
-                &["AI 说明", "参考资料", "录制截图"],
-                group - 1,
-                |i| Action::ReportGroup(i + 1),
-            );
+        }
+        self.d.text(
+            right.row(0., 26.),
+            "隐藏指定文字",
+            font(14).strong(),
+            self.p.text,
+        );
+        self.field(right.row(36., 144.), Field::Redactions, "每行一项");
+        self.d.text(
+            right.row(190., 54.),
+            "只替换报告文字。请在说明中遮挡聊天截图里的隐私信息。",
+            font(12).wrap(),
+            self.p.secondary,
+        );
+    }
+
+    fn report_items(&mut self, area: Rect, project: &Project, group: usize) {
+        let state = &self.a.history.state;
+        let s = &self.a.form.report;
+        let mut items = Vec::new();
+        let list =
             match group {
-                1 => {
-                    self.check(
-                        side.row(34., 25.),
-                        "显示旧修订",
-                        s.previous,
-                        Action::Toggle(Toggle::PreviousNotes),
+                0 => {
+                    self.d.text(
+                        area.row(0., 24.),
+                        "选择文件编辑",
+                        font(14).bold(),
+                        self.p.text,
                     );
-                    for note in state.activity.notes.iter().filter(|n| {
-                        state.activity.eligible(n)
-                            && (n.current || s.previous || notes.contains(&n.id))
-                    }) {
-                        let st = &note.statement;
-                        let tool = if st.tool.is_empty() {
-                            "学生说明"
-                        } else {
-                            &st.tool
-                        };
-                        for part in report::materials(note, state) {
-                            let label = match part {
-                                Material::Text => format!(
-                                    "{}  {}",
-                                    essay_history::ai::label(&st.status),
-                                    st.markdown.lines().find(|l| !l.is_empty()).unwrap_or("")
+                    self.link(
+                        area.at(area.w - 85., 0., 85., 24.),
+                        "清除选择",
+                        Action::ReportAll(false),
+                    );
+                    items.extend(state.entries.iter().filter(|e| library::is_version(e)).map(
+                        |e| {
+                            (
+                                Item::Version(e.id),
+                                format!(
+                                    "{}    ·    第 {} 版    ·    {}",
+                                    file_title(&e.name),
+                                    e.ordinal.unwrap_or_default(),
+                                    display_time(&e.time)
                                 ),
-                                Material::Time => format!(
-                                    "设备时段  {}",
-                                    state
-                                        .activity
-                                        .visit(st.visit)
-                                        .map_or_else(String::new, essay_history::report::interval)
-                                ),
-                                Material::Version => state
-                                    .entries
-                                    .iter()
-                                    .find(|e| e.id == st.version)
-                                    .map(|e| {
-                                        format!(
-                                            "关联作品  {}  第 {} 版",
-                                            file_title(&e.name),
-                                            e.ordinal.unwrap_or_default()
-                                        )
-                                    })
-                                    .unwrap_or_default(),
-                                Material::Source => "关联资料".into(),
-                                Material::Excerpt => format!("作品节选  {}", st.excerpt),
-                                Material::Chat(id) => format!(
-                                    "聊天截图  {}",
-                                    note.images.iter().position(|&n| n == id).unwrap_or(0) + 1
-                                ),
-                            };
-                            let status = if note.current { "" } else { "旧稿 · " };
-                            items.push((
-                                Item::Note(note.id, part),
-                                format!("{status}{tool} · 修订 {}    {label}", note.revision),
-                            ));
-                        }
+                            )
+                        },
+                    ));
+                    if s.can_compare(state) {
+                        self.check(
+                            area.row(area.h - 33., 26.),
+                            "展示两版间的正文改动，包括新增、替换和删除的文字",
+                            s.diffs,
+                            Action::Toggle(Toggle::Diffs),
+                        );
+                    } else {
+                        self.d.text(
+                            area.row(area.h - 33., 26.),
+                            "只列原版次和保存时间。要展示正文改动，请选同一文件的两个版本。",
+                            font(12),
+                            self.p.secondary,
+                        );
                     }
-                    side.row(66., side.h - 66.)
+                    area.row(32., area.h - 73.)
                 }
                 2 => {
                     items.extend(
                         state
                             .sources
                             .iter()
-                            .map(|s| (Item::Source(s.id), s.formatted.clone())),
+                            .map(|v| (Item::Source(v.id), v.formatted.clone())),
                     );
-                    side.row(37., side.h - 37.)
+                    area
                 }
                 _ => {
-                    self.link(side.at(0., 33., 55., 25.), "全选", Action::ReportAll(true));
+                    self.link(area.at(0., 0., 65., 26.), "全选", Action::ReportAll(true));
                     self.link(
-                        side.at(62., 33., 78., 25.),
+                        area.at(70., 0., 78., 26.),
                         "全不选",
                         Action::ReportAll(false),
                     );
                     self.d.text(
-                        side.at(145., 33., side.w - 145., 25.),
+                        area.at(161., 0., area.w - 161., 26.),
                         "不影响视频和分镜的选图",
-                        font(11),
+                        font(12),
                         self.p.secondary,
                     );
-                    items.extend(project.frames.iter().enumerate().map(|(i, f)| {
-                        (
+                    for (i, frame) in project.frames.iter().enumerate() {
+                        let label = if s.protected.contains(&i) {
+                            "   ·   分享未应用聊天遮挡的原图"
+                        } else {
+                            ""
+                        };
+                        items.push((
                             Item::Picture(i),
-                            format!("截图 {:03}    ·    {}", i + 1, display_time(&f.time)),
-                        )
-                    }));
-                    side.row(65., side.h - 65.)
+                            format!(
+                                "截图 {:03}   ·   {}{label}",
+                                i + 1,
+                                display_time(&frame.time)
+                            ),
+                        ));
+                    }
+                    area.row(34., area.h - 34.)
                 }
-            }
-        };
+            };
         if items.is_empty() {
             self.d.text(
-                right,
-                [
-                    "暂无作品版本",
-                    "可在活动统计中添加说明或聊天截图",
-                    "暂无参考资料",
-                    "暂无录制截图",
-                ][group],
+                list,
+                ["暂无作品版本", "", "暂无参考资料", "暂无录制截图"][group],
                 font(13).center(),
                 self.p.secondary,
             );
         }
-        self.scroll(right, Zone::Report, items.len() as f32 * 36., |u, y| {
+        let h = if group == 3 { 76. } else { 38. };
+        self.scroll(list, Zone::Report, items.len() as f32 * h, |u, start| {
             for (i, (item, text)) in items.iter().enumerate() {
-                let row = rect(right.x + 5., y + i as f32 * 36., right.w - 16., 36.);
-                if !row.intersection(right).visible() {
+                let row = rect(list.x + 5., start + i as f32 * h, list.w - 17., h);
+                if !row.intersection(list).visible() {
                     continue;
                 }
                 u.check(
@@ -496,20 +492,320 @@ impl Studio<'_> {
                     s.selected.contains(item),
                     Action::ReportItem(*item),
                 );
+                if let Item::Picture(index) = item {
+                    let frame = &project.frames[*index];
+                    if frame.valid_paths() {
+                        u.d.file(
+                            row.at(row.w - 108., 5., 102., 66.),
+                            &project.dir().join(frame.image_name()),
+                            6.,
+                        );
+                    }
+                }
                 u.divider(row.x + 21., row.bottom() - 1., row.w - 21.);
             }
         });
-        self.divider(body.x, body.bottom() - 34., body.w);
-        self.d.text(
-            body.row(body.h - 26., 26.),
-            if ready {
-                "现存截图默认全选。报告会显示删除数量、原截图时间范围和与 AI 前台时段的重合。"
-            } else {
-                "请选择一条说明、一张截图、一个版本或一项资料。"
-            },
-            font(12),
-            self.p.secondary,
+    }
+
+    fn report_visits(&mut self, area: Rect) {
+        use activity_editor::Command as C;
+        use essay_history::report::{duration, interval};
+        let state = &self.a.history.state;
+        let activity = &state.activity;
+        let s = &self.a.form.report;
+        let rows = s.review(state);
+        let focus = s.focused(&rows);
+        let selected = s.note_ids();
+        let side = area.at(0., 0., 232., area.h);
+        self.d
+            .text(side.row(0., 28.), "学生选材", font(14).bold(), self.p.text);
+        self.link(
+            side.at(side.w - 106., 0., 102., 28.),
+            "添加说明…",
+            Action::Ai(C::Manual),
         );
+        let history = activity.review.iter().any(|r| !r.current);
+        let list = side.row(34., side.h - if history { 68. } else { 34. });
+        if history {
+            self.check(
+                side.row(area.h - 28., 27.),
+                "显示旧修订",
+                s.previous,
+                Action::Toggle(Toggle::PreviousNotes),
+            );
+        }
+        let mut previous: Option<&str> = None;
+        let mut offset = 0.;
+        let mut layout = Vec::new();
+        for row in &rows {
+            let key = if row.visit == 0 {
+                ""
+            } else {
+                row.tool.as_str()
+            };
+            let header = Some(key) != previous;
+            previous = Some(key);
+            if header {
+                offset += 30.;
+            }
+            layout.push((*row, offset, header));
+            offset += 59.;
+        }
+        self.scroll(list, Zone::ReportVisits, offset, |u, start| {
+            for (row, top, header) in &layout {
+                let cell = rect(list.x, start + top, list.w - 11., 56.);
+                if *header {
+                    let title = if row.visit == 0 {
+                        "手动说明"
+                    } else {
+                        &row.tool
+                    };
+                    u.d.text(
+                        cell.at(6., -30., cell.w - 78., 28.),
+                        title,
+                        font(13).strong(),
+                        u.p.text,
+                    );
+                    if row.visit != 0 {
+                        u.d.text(
+                            cell.at(cell.w - 90., -30., 84., 28.),
+                            &duration(row.total_ms),
+                            font(11).right(),
+                            u.p.secondary,
+                        );
+                    }
+                }
+                if !cell.intersection(list).visible() {
+                    continue;
+                }
+                let marked = selected.contains(&row.note);
+                let current = focus.is_some_and(|f| f.id == row.id);
+                let note = activity.note(row.note);
+                let visit = activity.visit(row.visit);
+                let title = if let Some(v) = visit {
+                    display_time(&v.observation.started)
+                } else if row.tool.is_empty() {
+                    "学生说明".into()
+                } else {
+                    row.tool.clone()
+                };
+                let status = if row.current {
+                    note.map(|n| essay_history::ai::label(&n.statement.status))
+                        .unwrap_or("未确认")
+                } else {
+                    "旧修订"
+                };
+                let detail = if let Some(v) = visit {
+                    format!(
+                        "{} · {} · {}",
+                        if v.observation.source == "web" {
+                            "网页"
+                        } else {
+                            "桌面应用"
+                        },
+                        duration(v.observation.ms),
+                        status
+                    )
+                } else {
+                    format!("{status} · 修订 {}", note.map_or(1, |n| n.revision))
+                };
+                u.hover(cell, current, 9.);
+                let color = u.selected_text(current);
+                u.d.text(
+                    cell.at(10., 4., cell.w - 38., 23.),
+                    &title,
+                    font(12).strong(),
+                    color,
+                );
+                u.d.text(
+                    cell.at(10., 28., cell.w - 16., 22.),
+                    &detail,
+                    font(11),
+                    if current { color } else { u.p.secondary },
+                );
+                if marked {
+                    u.d.icon(
+                        cell.at(cell.w - 23., 6., 16., 16.),
+                        Icon::Check,
+                        14.,
+                        u.p.accent,
+                    );
+                }
+                u.hit(
+                    cell,
+                    &format!("{title} · {detail}"),
+                    Action::ReportFocus(row.id),
+                );
+            }
+        });
+        self.d.fill(area.at(242., 0., 1., area.h), 0., self.p.line);
+        let right = area.at(261., 0., area.w - 261., area.h);
+        let Some(row) = focus else {
+            self.empty(
+                right,
+                Icon::Report,
+                "暂无可选说明",
+                "可直接添加 Markdown 说明或聊天截图。",
+            );
+            self.button(
+                right.at(right.w * 0.5 - 68., right.h * 0.5 + 84., 136., 28.),
+                "手动添加说明…",
+                Action::Ai(C::Manual),
+            );
+            return;
+        };
+        let visit = activity.visit(row.visit);
+        let note = activity.note(row.note);
+        let name = if row.tool.is_empty() {
+            "学生说明"
+        } else {
+            &row.tool
+        };
+        self.d.text(
+            right.at(0., 0., right.w - 118., 28.),
+            name,
+            font(17).bold(),
+            self.p.text,
+        );
+        self.button(
+            right.at(right.w - 109., 0., 109., 28.),
+            if note.is_some() {
+                "修订说明…"
+            } else {
+                "添加说明…"
+            },
+            Action::Ai(if note.is_some() {
+                C::Edit(row.note)
+            } else {
+                C::Visit(row.visit)
+            }),
+        );
+        if let Some(v) = visit {
+            self.d.text(
+                right.row(32., 24.),
+                &interval(v),
+                font(12),
+                self.p.secondary,
+            );
+        }
+        let Some(note) = note else {
+            self.empty(
+                right.row(60., right.h - 60.),
+                Icon::Report,
+                "未确认",
+                "可确认这次停留或添加说明。这段记录不会自动分享。",
+            );
+            return;
+        };
+        let st = &note.statement;
+        let start = if visit.is_some() { 62. } else { 36. };
+        let revision = if row.current { "修订" } else { "旧修订" };
+        let heading = format!(
+            "{}    ·    {}    ·    {revision} {}",
+            essay_history::ai::label(&st.status),
+            display_time(&note.time),
+            note.revision
+        );
+        self.d.text(
+            right.row(start, 23.),
+            &heading,
+            font(12).strong(),
+            self.p.text,
+        );
+        let detail = right.row(start + 29., right.h - start - 29.);
+        let mut height = 0.;
+        let mut contents = Vec::new();
+        for part in report::materials(note, state) {
+            let (title, detail_text) = match part {
+                Material::Text => (
+                    if st.purpose.is_empty() {
+                        "学生说明".into()
+                    } else {
+                        format!("学生说明 · {}", st.purpose)
+                    },
+                    essay_history::report::markdown(&st.markdown),
+                ),
+                Material::Time => ("附上此次前台时段".into(), String::new()),
+                Material::Version => (
+                    state
+                        .entries
+                        .iter()
+                        .find(|e| e.id == st.version)
+                        .map(|e| {
+                            format!(
+                                "关联作品 · 第 {} 版 · {}",
+                                e.ordinal.unwrap_or_default(),
+                                display_time(&e.time)
+                            )
+                        })
+                        .unwrap_or_else(|| "关联作品".into()),
+                    String::new(),
+                ),
+                Material::Source => (
+                    "关联资料".into(),
+                    state
+                        .sources
+                        .iter()
+                        .find(|e| e.id == st.source)
+                        .map(|e| e.formatted.clone())
+                        .unwrap_or_default(),
+                ),
+                Material::Excerpt => ("作品节选".into(), st.excerpt.clone()),
+                Material::Chat(id) => (
+                    format!(
+                        "聊天截图 {}",
+                        note.images.iter().position(|&i| i == id).unwrap_or(0) + 1
+                    ),
+                    String::new(),
+                ),
+            };
+            let h = if matches!(part, Material::Chat(_)) {
+                96.
+            } else if detail_text.is_empty() {
+                36.
+            } else {
+                self.d
+                    .measure(&detail_text, font(12).wrap(), detail.w - 48.)
+                    .1
+                    + 50.
+            };
+            contents.push((part, title, detail_text, height, h));
+            height += h;
+        }
+        self.scroll(detail, Zone::Report, height, |u, y| {
+            for (part, title, text, offset, h) in &contents {
+                let r = rect(detail.x, y + offset, detail.w - 12., *h);
+                if !r.intersection(detail).visible() {
+                    continue;
+                }
+                let item = Item::Note(row.note, *part);
+                u.check(
+                    r.row(0., 32.),
+                    title,
+                    s.selected.contains(&item),
+                    Action::ReportItem(item),
+                );
+                if let Material::Chat(id) = part {
+                    if let Some(image) = u.a.thumbnails.images.get(id) {
+                        u.d.raster(r.at(24., 32., 110., 60.), image);
+                    } else {
+                        u.d.text(
+                            r.at(23., 31., r.w - 26., 30.),
+                            "可在修订说明中查看图片",
+                            font(11),
+                            u.p.secondary,
+                        );
+                    }
+                } else if !text.is_empty() {
+                    u.d.text(
+                        r.at(22., 32., detail.w - 48., h - 42.),
+                        text,
+                        font(12).wrap(),
+                        u.p.secondary,
+                    );
+                }
+            }
+        });
     }
 }
 

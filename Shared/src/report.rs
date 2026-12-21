@@ -51,6 +51,10 @@ pub struct Selection {
     pub sessions: bool,
     pub events: Vec<(String, String)>,
     pub frames: Vec<String>,
+    /// Digests are matched in the exact frame order sent to both renderers.
+    /// Consent is per occurrence, including byte-identical duplicate captures.
+    pub frame_hashes: Vec<String>,
+    pub originals: Vec<usize>,
     pub retained: Option<usize>,
     pub deleted: Vec<String>,
 }
@@ -377,6 +381,19 @@ pub(crate) fn compose(db: &Connection, options: &Selection, en: bool) -> Result<
     let mut entries = schema::list(db, "")?;
     ai::number_versions(&mut entries);
     let activity = Activity::project(&entries)?;
+    if !activity.protected.is_empty() {
+        let approvals: HashSet<_> = options.originals.iter().copied().collect();
+        ensure!(
+            options.frames.len() == options.frame_hashes.len()
+                && options.frame_hashes.iter().enumerate().all(|(i, hash)| {
+                    approvals.contains(&i)
+                        || (hash.len() == 64
+                            && hash.bytes().all(|b| b.is_ascii_hexdigit())
+                            && !activity.protected.contains(&hash.to_ascii_lowercase()))
+                }),
+            "所选画面中有聊天截图的原图，请重新核对并逐张确认。"
+        );
+    }
     let selected = options
         .notes
         .iter()

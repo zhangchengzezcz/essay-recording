@@ -20,9 +20,17 @@ These are development builds. The Mac app is signed with an Apple Development ce
 
 **Before upgrading**, quit the app and back up your projects. Keep any linked documents separately. Opening a project may upgrade its local history database.
 
+## Updates
+
+Install 1.3.2 manually if you have 1.3.1 or earlier. Replace **essay recording.app** in Applications or run the Windows x64 installer.
+
+**Profile → Software Update** controls checks and downloads. Checks run at launch and about every five minutes while open. Returning to the app, waking or reconnecting can trigger an earlier check. Failures slow down retries. No project material is sent to GitHub. Checks can be disabled. Use the Mac app menu or Ctrl+U on Windows for a manual check.
+
+The app alerts you when it finds a new release. Automatic downloads are off by default. A second prompt appears after verification. Sparkle on Mac supports restarting now or installing on quit. On Windows, confirm before the installer opens.
+
 ## First launch
 
-1. Choose a display name and picture, or skip this step. You can change both from the top-right profile button. The interface is primarily in Simplified Chinese.
+1. Choose a display name and picture, or skip this step. You can change both from the top-right profile button. Mac supports English and Simplified Chinese. Windows uses Simplified Chinese.
 2. Create a project with **新建项目**. To track documents, open **工作空间** and link a folder. Choose indexing only or save versions. A linked folder stays in place. Managed mode lets you copy selected documents into a separate project folder.
 3. For screenshots, choose a display, all displays or a window. Review the capture preview and privacy settings before you start. On Mac, grant screen recording access when prompted. For a session without screenshots or activity counters, use **仅记录文件** in Workspace.
 4. Pause before changing the capture target. Stop when finished, then open **时间线** to review what was saved. Use **导出** to choose an output.
@@ -49,7 +57,7 @@ The workspace follows the system appearance. A white or black canvas keeps the d
 ## Choose what to share
 
 - **MP4, PDF storyboard or PNG** uses included screenshots. Review titles, notes, timestamps and activity summaries before sharing. Windows saves these exports inside the project folder.
-- **Project report** saves Chinese and English PDFs together. Your own writing stays in its original language. All retained project screenshots start selected, including frames excluded from video. Check the preview and remove sensitive images before sharing. File edits are optional. Reports distinguish omitted screenshots from deletions and flag timing overlaps without inferring what a deleted image showed. Text replacements cannot hide pixels in a screenshot. A report describes the records that were kept. Gaps are possible, AI disclosures are self-reported and the app does not assign an originality score.
+- **Project report** saves Chinese and English PDFs together. Your own writing stays in its original language. Ordinary project screenshots start selected, including frames excluded from video. Choose notes, intervals, excerpts and chat pictures by visit. Saving a private revision keeps the earlier selection. Identified originals of chat attachments and their exact duplicates require separate confirmation, even with Select All. Review older projects manually because previous versions did not track every attachment’s origin. Check the preview and remove sensitive images before sharing. File edits are optional. Reports distinguish omitted screenshots from deletions and flag timing overlaps without inferring what a deleted image showed. Text replacements cannot hide pixels in a screenshot. A report describes the records that were kept. Gaps are possible, AI disclosures are self-reported and the app does not assign an originality score.
 - **Project ZIP** is an unencrypted backup of saved records, including excluded screenshots, notes and sources. Index-only content, unsaved originals and folder permissions are outside the archive. Import creates a separate project. Relink your folder to resume tracking. Older timestamps without a time zone use the importing computer’s local time.
 
 ## Privacy and storage

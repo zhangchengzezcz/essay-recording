@@ -451,6 +451,13 @@ impl App {
                     paths.len() + self.editor.pictures.len() <= 20,
                     "每条说明最多 20 张图片。"
                 );
+                let known: std::collections::HashSet<_> = self
+                    .project()
+                    .unwrap()
+                    .frames
+                    .iter()
+                    .map(|frame| frame.sha256.clone())
+                    .collect();
                 self.editor.start(move || {
                     let mut pics = vec![];
                     let mut total = 0;
@@ -458,7 +465,12 @@ impl App {
                         let bytes = chat_picture::local(Path::new(&path), chat_picture::MAX_BYTES)?;
                         total += bytes.len();
                         ensure!(total <= 94 * 1024 * 1024, "图片总大小超过 94 MB。");
-                        pics.push(Attachment::from_file(&bytes)?);
+                        let mut attachment = Attachment::from_file(&bytes)?;
+                        let hash = essay_history::sha256(&bytes);
+                        if known.contains(&hash) {
+                            attachment.settings.origin = hash;
+                        }
+                        pics.push(attachment);
                     }
                     Ok(Ready::Added(pics))
                 });
@@ -472,14 +484,15 @@ impl App {
             Frame(i) => {
                 let p = self.project().unwrap();
                 let item = p.frames.get(i).context("截图已变化。")?.clone();
-                let project = Project {
-                    id: p.id.clone(),
-                    ..Default::default()
-                };
                 self.editor.start(move || {
-                    Ok(Ready::Added(vec![Attachment::from_file(
-                        &report::frame_bytes(&project, &item)?,
-                    )?]))
+                    let data = report::frame_bytes(&dir, &item)?;
+                    let mut copy = Attachment::from_file(&data)?;
+                    copy.settings.origin = if item.sha256.is_empty() {
+                        essay_history::sha256(&fs::read(dir.join(&item.file))?)
+                    } else {
+                        item.sha256
+                    };
+                    Ok(Ready::Added(vec![copy]))
                 });
             }
             Move(i, j) => {

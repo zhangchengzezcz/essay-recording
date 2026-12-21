@@ -3,6 +3,31 @@ import SwiftUI
 
 @main struct NavigationTest {
     @MainActor static func main() {
+        let now = Date()
+        var schedule = UpdateSchedule()
+        precondition(schedule.begin(at: now))
+        precondition(!schedule.begin(at: now.addingTimeInterval(59), foreground: true))
+        precondition(schedule.begin(at: now.addingTimeInterval(60), foreground: true))
+        precondition(!schedule.begin(at: now.addingTimeInterval(359)))
+        precondition(schedule.begin(at: now.addingTimeInterval(360)))
+        schedule.complete(success: false)
+        precondition(!schedule.begin(at: now.addingTimeInterval(680), foreground: true))
+        precondition(schedule.begin(at: now.addingTimeInterval(680), restored: true))
+        schedule.complete(success: true)
+        precondition(schedule.delay == 300)
+        func decision(_ manual: Bool, _ checks: Bool, _ downloads: Bool, later: Bool = false,
+                      prepared: Bool = false, major: Bool = false) -> UpdateSchedule.Action {
+            UpdateSchedule.action(manual: manual, checks: checks, downloads: downloads,
+                                  deferred: later, prepared: prepared, major: major)
+        }
+        precondition(decision(false, false, true) == .ignore)
+        precondition(decision(true, false, true) == .offer)
+        precondition(decision(false, true, true) == .download)
+        precondition(decision(false, true, true, major: true) == .offer)
+        precondition(decision(false, true, true, prepared: true) == .ready)
+        precondition(decision(false, true, true, later: true) == .ignore)
+        precondition(decision(true, true, false, later: true) == .offer)
+        print("Update preferences, backoff, foreground checks, deferral and staged updates passed")
         let application = NSApplication.shared
         application.setActivationPolicy(.prohibited)
         for scheme in [ColorScheme.light, .dark] {

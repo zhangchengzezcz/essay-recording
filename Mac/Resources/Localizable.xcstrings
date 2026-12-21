@@ -1157,6 +1157,40 @@
         }
       }
     },
+    "Automatic checks are off. You can still check manually. These settings save automatically." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic checks are off. You can still check manually. These settings save automatically."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已关闭自动检查，仍可手动检查更新。更新设置会自动保存。"
+          }
+        }
+      }
+    },
+    "Automatically check for updates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatically check for updates"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动检查更新"
+          }
+        }
+      }
+    },
     "Back" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1323,6 +1357,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取消"
+          }
+        }
+      }
+    },
+    "Cancel Update" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel Update"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消更新"
           }
         }
       }
@@ -1565,6 +1616,23 @@
         }
       }
     },
+    "Check for Updates…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check for Updates…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查更新…"
+          }
+        }
+      }
+    },
     "Check your display and permission." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1582,6 +1650,23 @@
         }
       }
     },
+    "Checking for updates…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking for updates…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在检查更新…"
+          }
+        }
+      }
+    },
     "Checking resumed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1595,6 +1680,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "恢复检查"
+          }
+        }
+      }
+    },
+    "Checks GitHub every five minutes while open. Prepared updates can install on quit. These settings save automatically." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checks GitHub every five minutes while open. Prepared updates can install on quit. These settings save automatically."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用运行时每 5 分钟向 GitHub 检查一次。更新准备好后可在退出时安装。更新设置会自动保存。"
           }
         }
       }
@@ -2275,6 +2377,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "去重压缩后的对象"
+          }
+        }
+      }
+    },
+    "Confirm this visit or add a note. It won’t be shared automatically." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm this visit or add a note. It won’t be shared automatically."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可确认这次停留或添加说明。这段记录不会自动分享。"
           }
         }
       }
@@ -3078,6 +3197,57 @@
         }
       }
     },
+    "Download Update" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download Update"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下载更新"
+          }
+        }
+      }
+    },
+    "Download updates automatically" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download updates automatically"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动下载更新"
+          }
+        }
+      }
+    },
+    "Downloading version %@…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading version %@…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在下载版本 %@…"
+          }
+        }
+      }
+    },
     "Drag over each area to hide it permanently in this copy only." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3142,6 +3312,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "每张持续时长"
+          }
+        }
+      }
+    },
+    "Earlier revision" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Earlier revision"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旧修订"
           }
         }
       }
@@ -3724,6 +3911,23 @@
         }
       }
     },
+    "File Edits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File Edits"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件编辑"
+          }
+        }
+      }
+    },
     "File Version" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3911,6 +4115,23 @@
         }
       }
     },
+    "Finish recording, saving or exporting and close any open sheets, then try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish recording, saving or exporting and close any open sheets, then try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先结束记录，等待保存或导出完成，关闭打开的对话框后重试。"
+          }
+        }
+      }
+    },
     "For your local profile and an optional report byline. You can change it anytime." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4094,6 +4315,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "高"
+          }
+        }
+      }
+    },
+    "Hide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏"
           }
         }
       }
@@ -5781,6 +6019,23 @@
         }
       }
     },
+    "History.所选画面中有聊天截图的原图，请重新核对并逐张确认。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review the unmasked originals of chat pictures individually before sharing."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所选画面中有聊天截图的原图，请重新核对并逐张确认。"
+          }
+        }
+      }
+    },
     "History.所选聊天截图合计过大，请分开导出" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6423,6 +6678,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法确定旧记录的本地时区"
+          }
+        }
+      }
+    },
+    "History.无法确认这张录制截图的来源，请重新选择" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the project screenshot again. Its source could not be verified."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法确认这张录制截图的来源，请重新选择"
           }
         }
       }
@@ -8178,6 +8450,40 @@
         }
       }
     },
+    "Install and Restart" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install and Restart"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安装并重启"
+          }
+        }
+      }
+    },
+    "Install on Quit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install on Quit"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出时安装"
+          }
+        }
+      }
+    },
     "Integrity & Storage" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8327,6 +8633,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "语言润色"
+          }
+        }
+      }
+    },
+    "Last checked %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last checked %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上次检查时间 %@"
           }
         }
       }
@@ -8746,6 +9069,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Manual note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手动说明"
+          }
+        }
+      }
+    },
+    "Manual notes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manual notes"
           }
         },
         "zh-Hans" : {
@@ -9504,6 +9844,23 @@
         }
       }
     },
+    "Older notes don’t identify their original screenshots. Review project screenshots before sharing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Older notes don’t identify their original screenshots. Review project screenshots before sharing."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旧版说明没有记录原图来源，分享前请核对录制截图。"
+          }
+        }
+      }
+    },
     "Older records contain totals only. Individual visits are unavailable." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9517,6 +9874,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "旧数据只有累计时长，无法还原每一次活动。"
+          }
+        }
+      }
+    },
+    "Once prepared, the update can also install when you quit." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once prepared, the update can also install when you quit."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新准备好后，也可以在退出应用时安装。"
           }
         }
       }
@@ -9551,6 +9925,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本次保存只写入处理后的图片。项目原图和旧修订仍会保留在完整备份中。"
+          }
+        }
+      }
+    },
+    "Only selected material is shared. Foreground time alone does not establish AI use." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only selected material is shared. Foreground time alone does not establish AI use."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只分享你选择的材料。工具在前台停留不代表使用了 AI。"
           }
         }
       }
@@ -9721,6 +10112,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "版本及资料原始大小"
+          }
+        }
+      }
+    },
+    "Originals of chat pictures and their duplicates are off by default. Check each unmasked original separately." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Originals of chat pictures and their duplicates are off by default. Check each unmasked original separately."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "聊天截图的原图和重复副本默认不选。要分享未遮挡的原图，请逐张勾选。"
           }
         }
       }
@@ -10813,6 +11221,23 @@
         }
       }
     },
+    "Remind Me Tomorrow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remind Me Tomorrow"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "明天提醒我"
+          }
+        }
+      }
+    },
     "Remove" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11081,6 +11506,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "输出分辨率"
+          }
+        }
+      }
+    },
+    "Restarting to install the update…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restarting to install the update…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在重启应用以安装更新…"
           }
         }
       }
@@ -11969,6 +12411,23 @@
         }
       }
     },
+    "Share original without chat masks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share original without chat masks"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分享未应用聊天遮挡的原图"
+          }
+        }
+      }
+    },
     "Show All Text" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12016,6 +12475,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "查看资料"
+          }
+        }
+      }
+    },
+    "Show Update…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Update…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看更新…"
           }
         }
       }
@@ -12271,6 +12747,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "快照已清理"
+          }
+        }
+      }
+    },
+    "Software Update" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Software Update"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "软件更新"
           }
         }
       }
@@ -12581,6 +13074,23 @@
         }
       }
     },
+    "Student selection" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Student selection"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学生选材"
+          }
+        }
+      }
+    },
     "Teacher’s PDF Preview" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12717,6 +13227,23 @@
         }
       }
     },
+    "The new revision is private. The earlier selection hasn’t changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The new revision is private. The earlier selection hasn’t changed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新修订仅自己可见，报告中仍保留先前的选择。"
+          }
+        }
+      }
+    },
     "The project is updating. Try saving again shortly." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12798,6 +13325,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "包含已保存版本、资料、未选画面、AI 活动、所有修订和聊天截图。ZIP 未加密，不含文件夹授权。给老师的节选请用 PDF。"
+          }
+        }
+      }
+    },
+    "The update couldn’t be verified. Nothing was installed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The update couldn’t be verified. Nothing was installed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法验证更新，未安装任何内容。"
           }
         }
       }
@@ -13278,6 +13822,23 @@
         }
       }
     },
+    "Try Again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Again"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重试"
+          }
+        }
+      }
+    },
     "Try another file name." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13359,6 +13920,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法初始化 H.265 视频编码器：%@"
+          }
+        }
+      }
+    },
+    "Unable to update" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unable to update"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新失败"
           }
         }
       }
@@ -13720,6 +14298,23 @@
         }
       }
     },
+    "Verifying version %@…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifying version %@…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在验证版本 %@…"
+          }
+        }
+      }
+    },
     "Version" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13750,6 +14345,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "第 %@ 版"
+          }
+        }
+      }
+    },
+    "Version %@ is available" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %@ is available"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发现新版本 %@"
+          }
+        }
+      }
+    },
+    "Version %@ is ready to install" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %@ is ready to install"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "版本 %@ 已就绪"
           }
         }
       }
@@ -14281,6 +14910,23 @@
         }
       }
     },
+    "You’re up to date" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re up to date"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已是最新版本"
+          }
+        }
+      }
+    },
     "Zoom image" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14345,6 +14991,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "「%@」将从本项目的资料库和搜索索引中移除，保留其他版本仍在使用的内容。"
+          }
+        }
+      }
+    },
+    "所选画面中有聊天截图的原图，请重新核对并逐张确认。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your selection includes original chat screenshots. Review and confirm each unmasked original."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所选画面中有聊天截图的原图，请重新核对并逐张确认。"
+          }
+        }
+      }
+    },
+    "无法确认这张录制截图的来源，请重新选择" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn’t identify the original screenshot. Choose it again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法确认这张录制截图的来源，请重新选择"
           }
         }
       }

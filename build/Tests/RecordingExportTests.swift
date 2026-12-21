@@ -16,7 +16,7 @@ struct RecordingExportTests {
         context.setFillColor(CGColor(red: 0.1, green: 0.35, blue: 1, alpha: 1))
         for n in 0...15 { context.fill(CGRect(x: n.isMultiple(of: 2) ? 85 : 260, y: n*125+35, width: 280, height: 68)) }
         let bytes = NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
-        let picture = AIPicture(data: bytes, crop: [0.1,0,1,1], masks: [[0.4,0.4,0.6,0.6]])
+        let picture = AIPicture(data: bytes, origin: project.frames[0].sha256!, crop: [0.1,0,1,1], masks: [[0.4,0.4,0.6,0.6]])
         let version = snapshot.files[0].latest
         let md = """
         ## 我问了什么
@@ -36,6 +36,26 @@ struct RecordingExportTests {
         let saved = try await engine.request(folder, "ai-note", AIDraft(prior: old, statement: statement, pictures: [picture]))
         let note = saved.activity.notes[0]
         precondition(note.revision == 2 && note.images.count == 1)
+        precondition(saved.saved_note == note.id)
+        var pinned = ReportSelection()
+        pinned.selectSafeFrames(project, saved.activity)
+        precondition(pinned.screenshots.isEmpty && project.frames.count == 2)
+        pinned.saved(note.id, prior: old, include: true, snapshot: saved)
+        let revision = try await engine.request(folder, "ai-note", AIDraft(prior: note.id,
+            statement: AIStatement(tool: "Cursor", status: "manual", markdown: "PRIVATE_NEW_REVISION")))
+        pinned.saved(revision.saved_note, prior: note.id, include: false, snapshot: revision)
+        precondition(pinned.notes.map(\.id) == [note.id])
+        let pinnedReport = try await ProcessReport.compose(project, folder: folder, options: pinned)
+        precondition(!pinnedReport.text.contains("PRIVATE_NEW_REVISION") && pinnedReport.pictures.count == 1)
+        pinned.screenshots.insert(project.frames[0].id)
+        do {
+            _ = try await ProcessReport.compose(project, folder: folder, options: pinned)
+            preconditionFailure("unmasked original included without a separate selection")
+        } catch { precondition(!error.localizedDescription.isEmpty) }
+        pinned.approvedOriginals.insert(project.frames[0].id)
+        let explicit = try await ProcessReport.compose(project, folder: folder, options: pinned)
+        precondition(explicit.pictures.count == 2)
+        print("Pinned revisions and duplicate original exclusion passed")
         let location = ProcessInfo.processInfo.environment["ESSAY_PDF_OUTPUT"].map { URL(fileURLWithPath: $0) } ?? root
         try FileManager.default.createDirectory(at: location, withIntermediateDirectories: true)
         for (key, text, pictures) in [("words",true,false),("screens",false,true),("both",true,true)] {
@@ -55,7 +75,7 @@ struct RecordingExportTests {
             let visible = pdf.string ?? ""
             precondition(fromFile == data && pdf.pageCount >= (pictures ? 3 : 1))
             precondition(visible.contains("取舍") == text && visible.contains("你平时怎样去河边") == text && visible.contains("聊天截图") == pictures)
-            for secret in ["DRAFT_PRIVATE","OTHER_PRIVATE","SECRET_LINK","TEST_HIDE","SECRET_ALT","PRIVATE_FILE","初稿.md","未使用自动续写","暂停次数","未分享"] {
+            for secret in ["DRAFT_PRIVATE","OTHER_PRIVATE","PRIVATE_NEW_REVISION","SECRET_LINK","TEST_HIDE","SECRET_ALT","PRIVATE_FILE","初稿.md","未使用自动续写","暂停次数","未分享"] {
                 precondition(!visible.contains(secret) && fromFile.range(of: Data(secret.utf8)) == nil, "unselected material")
             }
         }

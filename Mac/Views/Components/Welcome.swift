@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 nonisolated enum Product {
     static let name = "essay recording"
     static let tagline = L10n.text("Your work. Your process. Your proof.")
-    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.1" }
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.2" }
 
     // Decode only the selected photo, downsample it and discard metadata before saving.
     static func profileImage(_ data: Data) throws -> Data {
@@ -312,6 +312,14 @@ struct WelcomeView: View {
                 }
             }
             if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.red) }
+            Divider()
+            SoftwareUpdateSettings {
+                // Only dismiss a pristine profile. Keep unfinished edits protected by the sheet.
+                if !loading && draft == author && selectedSymbol == symbol && selectedImage == portrait {
+                    dismiss()
+                }
+            }
+            Divider()
             HStack {
                 Text(L10n.text("Your data stays on this device."))
                     .font(.caption).foregroundStyle(.secondary)
@@ -322,7 +330,7 @@ struct WelcomeView: View {
             }
         }
         .padding(26)
-        .frame(width: 490)
+        .frame(width: 548)
     }
 
     private func feature(_ symbol: String, _ title: String, _ detail: String) -> some View {

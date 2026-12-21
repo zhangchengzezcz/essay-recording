@@ -1,10 +1,12 @@
 import SwiftUI
+import CryptoKit
 import UniformTypeIdentifiers
 
 struct AIStatementEditor: View {
     let store: HistoryStore
     let project: WritingProject
     let target: AIEditorTarget
+    let didSave: (Int64, Int64, Bool) -> Void
     @State private var draft: AIDraft
     @State private var work = false
     @State private var preview = false
@@ -25,7 +27,9 @@ struct AIStatementEditor: View {
             (!s.markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && s.markdown != AIStatement.template)
     }
 
-    init(store: HistoryStore, project: WritingProject, target: AIEditorTarget) {
+    init(store: HistoryStore, project: WritingProject, target: AIEditorTarget,
+         didSave: @escaping (Int64, Int64, Bool) -> Void = { _, _, _ in }) {
+        self.didSave = didSave
         self.store = store
         self.project = project
         self.target = target
@@ -130,7 +134,7 @@ struct AIStatementEditor: View {
                     VStack(alignment: .leading, spacing: 8) {
                         if rendered.blocks.isEmpty { Text(L10n.text("No text to preview")).foregroundStyle(.secondary) }
                         ForEach(rendered.blocks.indices, id: \.self) { index in
-                            statementBlock(rendered.blocks[index])
+                            StatementBlock(block: rendered.blocks[index])
                         }
                     }.lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading).padding(12).textSelection(.enabled)
                 }
@@ -145,28 +149,6 @@ struct AIStatementEditor: View {
                         }
                     }.accessibilityLabel(L10n.text("Markdown note"))
             }
-        }
-    }
-    @ViewBuilder
-    private func statementBlock(_ block: ReportDocument.Block) -> some View {
-        let label = Text(verbatim: block.text)
-        switch block.style {
-        case "question":
-            label.font(.title3.bold()).padding(.top, 8).accessibilityAddTraits(.isHeader)
-        case "subheading":
-            label.font(.headline).padding(.top, 6).accessibilityAddTraits(.isHeader)
-        case "code", "quote":
-            label.font(block.style == "code" ? .system(.body, design: .monospaced) : .body)
-                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(StudioSurface.group, in: .rect(cornerRadius: 8))
-        case "bullet", "nested":
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if block.text.hasPrefix("• ") {
-                    Text(verbatim: "•").foregroundStyle(.tint)
-                    Text(verbatim: String(block.text.dropFirst(2)))
-                } else { label }
-            }.padding(.leading, block.style == "nested" ? 28 : 12)
-        default: label
         }
     }
     private var related: some View {
@@ -229,7 +211,9 @@ struct AIStatementEditor: View {
                         showFrames = false
                         operation {
                             let bytes = try ProcessReport.frameBytes(frame, folder: folder)
-                            try await appendPicture(bytes)
+                            var copy = try await HistoryEngine.shared.prepareChatImage(bytes)
+                            copy.origin = frame.sha256.flatMap { $0.isEmpty ? nil : $0 } ?? Self.digest(bytes)
+                            draft.pictures.append(copy)
                         }
                     } label: {
                         HStack(spacing: 12) {
@@ -262,6 +246,7 @@ struct AIStatementEditor: View {
             guard store.folder == folder else { return }
             store.snapshot = reply
             store.message = reply.message
+            didSave(reply.saved_note, value.prior, include)
             dismiss()
         }
     }
@@ -294,8 +279,13 @@ struct AIStatementEditor: View {
         catch { self.error = error.localizedDescription }
     }
     private func appendPicture(_ data: Data) async throws {
-        let picture = try await HistoryEngine.shared.prepareChatImage(data)
+        var picture = try await HistoryEngine.shared.prepareChatImage(data)
+        let hash = Self.digest(data)
+        if project.frames.contains(where: { $0.sha256 == hash }) { picture.origin = hash }
         draft.pictures.append(picture)
+    }
+    private static func digest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
     private func pastePicture() {
         guard let image = NSImage(pasteboard: .general), let data = image.tiffRepresentation else { error = L10n.text("No usable image on the clipboard."); return }
@@ -309,7 +299,10 @@ struct AIStatementEditor: View {
         let urls = panel.urls
         guard urls.count + draft.pictures.count <= 20 else { error = L10n.text("Add up to 20 screenshots per note."); return }
         operation {
-            for url in urls { draft.pictures.append(try await HistoryEngine.shared.prepareChatFile(url)) }
+            let known = Set(project.frames.compactMap(\.sha256))
+            for url in urls {
+                draft.pictures.append(try await HistoryEngine.shared.prepareChatFile(url, matching: known))
+            }
         }
     }
 }
@@ -341,6 +334,32 @@ private struct AIParagraphPicker: View {
                 lines = result.preview.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
                 message = result.more ? L10n.text("Showing the first 200,000 characters. You can paste additional text manually.") : ""
             } catch { message = L10n.text("Text extraction is unavailable for this version. Go back and paste an excerpt.") }
+        }
+    }
+}
+
+/// Uses the same sanitized, non-interactive blocks as the teacher’s PDF.
+struct StatementBlock: View {
+    let block: ReportDocument.Block
+    var body: some View {
+        let label = Text(verbatim: block.text)
+        switch block.style {
+        case "question":
+            label.font(.title3.bold()).padding(.top, 8).accessibilityAddTraits(.isHeader)
+        case "subheading":
+            label.font(.headline).padding(.top, 6).accessibilityAddTraits(.isHeader)
+        case "code", "quote":
+            label.font(block.style == "code" ? .system(.body, design: .monospaced) : .body)
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(StudioSurface.group, in: .rect(cornerRadius: 8))
+        case "bullet", "nested":
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if block.text.hasPrefix("• ") {
+                    Text(verbatim: "•").foregroundStyle(.tint)
+                    Text(verbatim: String(block.text.dropFirst(2)))
+                } else { label }
+            }.padding(.leading, block.style == "nested" ? 28 : 12)
+        default: label
         }
     }
 }

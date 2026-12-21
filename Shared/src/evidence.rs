@@ -17,6 +17,9 @@ const MAX_PIXELS: u64 = 32_000_000;
 pub struct Picture {
     pub id: i64,
     pub data: String,
+    /// Digest of the original project capture, before conversion or masking.
+    /// Never store a file path or unsanitized bytes with the attachment.
+    pub origin: String,
     /// Edges in the displayed image's coordinate system, top left = (0,0).
     pub crop: Option<[f64; 4]>,
     pub masks: Vec<[f64; 4]>,
@@ -131,6 +134,19 @@ pub(crate) fn store(db: &Connection, items: Vec<Picture>) -> Result<Vec<i64>> {
         let id = if item.id > 0 && item.crop.is_none() && item.masks.is_empty() {
             item.id
         } else {
+            let detail = if item.id > 0 {
+                // A revision of an existing attachment must inherit its source,
+                // even when it is re-cropped or the caller sends no metadata.
+                schema::entry(db, item.id)?.detail
+            } else if item.origin.is_empty() {
+                "local".into()
+            } else {
+                ensure!(
+                    item.origin.len() == 64 && item.origin.bytes().all(|b| b.is_ascii_hexdigit()),
+                    "无法确认这张录制截图的来源，请重新选择"
+                );
+                format!("capture:{}", item.origin.to_ascii_lowercase())
+            };
             let pixels = sanitized(&bytes, &item)?;
             let hash = objects::put_with_quota(db, &pixels, "", &mut used, quota)?
                 .context("项目空间不足，未保存本次说明或图片")?;
@@ -138,6 +154,7 @@ pub(crate) fn store(db: &Connection, items: Vec<Picture>) -> Result<Vec<i64>> {
                 db,
                 Entry {
                     kind: "ai.image".into(),
+                    detail,
                     hash,
                     resource: schema::uid(db)?,
                     ..Default::default()

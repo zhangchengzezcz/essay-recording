@@ -5,7 +5,8 @@ impl Studio<'_> {
     pub(super) fn sheet(&mut self, panel: Panel) {
         let (w, h) = match panel {
             Panel::Welcome(_) => (560., 470.),
-            Panel::Profile => (490., 210.),
+            Panel::Profile => (490., 384.),
+            Panel::Update => (504., if self.a.updates.active() { 274. } else { 216. }),
             Panel::New => (460., 188.),
             Panel::Rename(_) => (380., 150.),
             Panel::Interval => (296., 160.),
@@ -44,6 +45,7 @@ impl Studio<'_> {
         match panel {
             Panel::Welcome(step) => self.welcome(r, step),
             Panel::Profile => self.profile_form(r),
+            Panel::Update => self.software_update(r),
             Panel::New | Panel::Rename(_) | Panel::Interval => self.project_form(r, panel),
             Panel::Options => self.options(r),
             Panel::Frame(i) => self.frame(r, i),
@@ -278,8 +280,9 @@ impl Studio<'_> {
         self.field(r.at(116., 65., 348., 28.), Field::Author, "署名（选填）");
         self.presets(r.at(114., 105., 161., 24.), 27.);
         self.photo_buttons(r.at(280., 106., 184., 22.));
+        self.update_settings(r.at(26., 158., 438., 154.));
         self.d.text(
-            r.at(26., 160., 194., 28.),
+            r.at(26., 334., 194., 28.),
             "资料仅存于此设备。",
             font(11),
             self.p.secondary,

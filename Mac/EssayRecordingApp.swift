@@ -3,6 +3,9 @@ import AppKit
 
 @MainActor
 final class Delegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        SoftwareUpdate.shared.start()
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) {
         WritingProcessController.shared.stopRecording()
@@ -21,5 +24,10 @@ struct EssayRecording: App {
                     WelcomeView(firstRun: true) { seenVersion = Product.version }
                 }
         }.windowStyle(.hiddenTitleBar).defaultSize(width: 1220, height: 800)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button(L10n.text("Check for Updates…")) { SoftwareUpdate.shared.checkNow() }
+            }
+        }
     }
 }

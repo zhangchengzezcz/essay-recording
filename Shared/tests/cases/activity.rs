@@ -23,6 +23,10 @@ fn unconfirmed_multi_purpose_foreground_and_correction() {
     assert_eq!(s.activity.totals.len(), 4);
     assert_eq!(s.activity.totals[0].ms, 480_000);
     assert_eq!(s.activity.totals[0].count, 2);
+    assert_eq!(s.activity.review.len(), 5);
+    assert!(s.activity.review[..2]
+        .iter()
+        .all(|r| r.tool == "ChatGPT" && r.total_ms == 480000 && r.note == 0));
     assert!(s.activity.notes.is_empty() && s.activity.visits.iter().all(|v| v.status == "pending"));
     let appendix = s
         .activity
@@ -53,6 +57,8 @@ fn unconfirmed_multi_purpose_foreground_and_correction() {
     assert_eq!(s.activity.totals[0].ms, 360000);
     assert_eq!(s.activity.totals[0].count, 1);
     assert_eq!(s.activity.visits.len(), 5);
+    assert_eq!(s.activity.review.len(), 4);
+    assert!(s.activity.review.iter().all(|r| r.visit != web));
     let bad = s.activity.notes[0].id;
     assert!(run(
         &t.dir,
@@ -208,12 +214,15 @@ fn sanitized_attachment_order_missing_data_and_archive() {
     .unwrap();
     let mut bytes = fs::read(&src).unwrap();
     bytes.extend(b"EXIF-SENSITIVE");
-    let photo = json!({"data":evidence::encode(&bytes),"crop":[0.2,0.0,1.0,1.0],"masks":[[0.5,0.0,0.9,1.0]]});
+    let origin = essay_history::sha256(&bytes);
+    let photo = json!({"origin":origin,"data":evidence::encode(&bytes),"crop":[0.2,0.0,1.0,1.0],"masks":[[0.5,0.0,0.9,1.0]]});
     let draft =
         json!({"statement":{"tool":"Antigravity","status":"manual"},"pictures":[photo,photo]});
     let s = t.call("ai-note", &draft);
     let n = &s.activity.notes[0];
     assert_eq!(s.usage.objects, 1);
+    assert!(s.activity.protected.contains(&origin));
+    assert!(!s.activity.legacy_pictures);
     let (a, b) = (n.images[0], n.images[1]);
     assert_ne!(a, b);
     let clean = contents(&t.dir, a).unwrap();
@@ -232,6 +241,19 @@ fn sanitized_attachment_order_missing_data_and_archive() {
     assert_eq!(bytes_before, &bytes[..bytes_before.len()]);
     let imported = t.import(&t.export(), false);
     assert_eq!(contents(&imported, b).unwrap(), clean);
+    let imported_state = run(&imported, "list", "").unwrap();
+    assert!(imported_state.activity.protected.contains(&origin));
+    let mut selection = json!({
+        "frames": ["2026-12-20T05:11:00Z", "2026-12-20T05:12:00Z"],
+        "frame_hashes": [origin, origin],
+        "originals": [0]
+    });
+    assert!(run(&imported, "report-pair", &selection.to_string()).is_err());
+    selection["originals"] = json!([0, 1]);
+    let explicit = run(&imported, "report-pair", &selection.to_string()).unwrap();
+    assert_eq!(explicit.report.pictures.len(), 2);
+    selection["frame_hashes"] = json!([]);
+    assert!(run(&imported, "report-pair", &selection.to_string()).is_err());
     assert!(run(&imported, "verify", "").is_ok());
     assert!(run(
         &t.dir,

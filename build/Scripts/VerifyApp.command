@@ -10,6 +10,12 @@ for key in CFBundleName CFBundleDisplayName CFBundleExecutable; do
     [[ "$(plutil -extract "$key" raw "$plist")" == "$name" ]] || fail "$key changed"
 done
 [[ "$(plutil -extract CFBundleIdentifier raw "$plist")" == "$identifier" ]] || fail "the bundle identifier changed"
+framework="$app/Contents/Frameworks/Sparkle.framework"
+[[ -x "$framework/Sparkle" && -x "$framework/Versions/Current/Autoupdate" ]] || fail "missing Sparkle updater"
+[[ "$(plutil -extract CFBundleShortVersionString raw "$framework/Resources/Info.plist")" == "2.11.0" ]] || fail "unexpected Sparkle version"
+for key in SURequireSignedFeed SURequireFeedBundleIdentifier SUVerifyUpdateBeforeExtraction; do
+    [[ "$(plutil -extract "$key" raw "$plist")" == true ]] || fail "missing update signature requirement"
+done
 codesign --verify --deep --strict "$app"
 if [[ "${ESSAY_SIGN_IDENTITY:-}" == "-" ]]; then
     codesign -dv "$app" 2>&1 | grep -q '^Signature=adhoc' || fail "expected an explicit ad hoc build"

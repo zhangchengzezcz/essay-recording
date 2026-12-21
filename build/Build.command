@@ -15,7 +15,7 @@ elif [[ -n "${ESSAY_SIGN_IDENTITY:-}" ]]; then
 fi
 xcodebuild -quiet -project EssayRecording.xcodeproj -scheme EssayRecording \
   -configuration Release -destination "platform=macOS,arch=$(uname -m)" \
-  -derivedDataPath "$cache/Xcode" ONLY_ACTIVE_ARCH=YES "${signing[@]}" build
+  -derivedDataPath "$cache/Xcode" -onlyUsePackageVersionsFromResolvedFile ONLY_ACTIVE_ARCH=YES "${signing[@]}" build
 stage=$(mktemp -d "$cache/release.XXXXXXXX")
 trap 'rm -r "$stage"' EXIT
 app="$stage/$name.app"
@@ -31,6 +31,7 @@ if [[ "${ESSAY_SIGN_IDENTITY:-}" != "-" ]]; then
     requirement=$(codesign -d -r- "$sourceApp" 2>&1 | sed -n 's/^designated => //p')
 fi
 install -m 644 LICENSE "$app/Contents/Resources/LICENSE"
+install -m 644 "$cache/Xcode/SourcePackages/artifacts/sparkle/Sparkle/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE"
 # Keep debug symbols in DerivedData. Only strip the staging copy, then sign the final bundle.
 xcrun strip -S -x "$app/Contents/MacOS/$name"
 ./build/Scripts/Browser.command "$app" "$identity"

@@ -35,6 +35,9 @@ pub struct Options {
     pub selected: HashSet<Item>,
     pub appendix: Vec<(i64, i64)>,
     pub previous: bool,
+    pub focus: i64,
+    pub protected: HashSet<usize>,
+    pub approved: HashSet<usize>,
     frames: Vec<(String, String, String)>,
 }
 pub fn intervals(state: &State) -> Vec<(i64, i64)> {
@@ -70,13 +73,22 @@ pub fn materials(note: &Note, state: &State) -> Vec<Material> {
     out.extend(note.images.iter().map(|&id| Material::Chat(id)));
     out
 }
+fn is_original(activity: &ai::Activity, digest: &str) -> bool {
+    !activity.protected.is_empty()
+        && (digest.len() != 64 || activity.protected.contains(&digest.to_ascii_lowercase()))
+}
+
 impl Options {
     pub fn new(project: &Project, state: &State) -> Self {
         let mut o = Self::default();
         for (i, frame) in project.frames.iter().enumerate() {
             o.frames
                 .push((frame.time.clone(), frame.file.clone(), frame.sha256.clone()));
-            o.selected.insert(Item::Picture(i));
+            if is_original(&state.activity, &frame.sha256) {
+                o.protected.insert(i);
+            } else {
+                o.selected.insert(Item::Picture(i));
+            }
         }
         for &id in &state.prepared {
             if let Some(n) = state
@@ -84,6 +96,9 @@ impl Options {
                 .note(id)
                 .filter(|n| state.activity.eligible(n))
             {
+                if o.focus == 0 {
+                    o.focus = id;
+                }
                 o.selected.extend(
                     materials(n, state)
                         .into_iter()
@@ -91,8 +106,56 @@ impl Options {
                 );
             }
         }
+        o.normalize_focus(state);
         o
     }
+    pub fn normalize_focus(&mut self, state: &State) {
+        self.focus = self.focused(&self.review(state)).map_or(0, |row| row.id);
+    }
+    pub fn reconcile(&mut self, state: &State) {
+        for (i, (_, _, hash)) in self.frames.iter().enumerate() {
+            if is_original(&state.activity, hash) {
+                self.protected.insert(i);
+                if !self.approved.contains(&i) {
+                    self.selected.remove(&Item::Picture(i));
+                }
+            }
+        }
+        let active: HashSet<_> = state.activity.review.iter().map(|row| row.note).collect();
+        self.selected
+            .retain(|item| !matches!(item, Item::Note(id, _) if !active.contains(id)));
+        // Reading a refreshed history never selects the latest revision on its own.
+        if let Some(saved) = state.activity.note(state.saved_note) {
+            self.focus = saved.id;
+            if state.prepared.contains(&saved.id) {
+                self.selected
+                    .retain(|item| !matches!(item, Item::Note(id, _) if *id == saved.prior));
+                self.selected.extend(
+                    materials(saved, state)
+                        .into_iter()
+                        .map(|what| Item::Note(saved.id, what)),
+                );
+            }
+        }
+        self.normalize_focus(state);
+    }
+
+    pub fn review<'a>(&self, state: &'a State) -> Vec<&'a ai::ReviewRow> {
+        let notes = self.note_ids();
+        state
+            .activity
+            .review
+            .iter()
+            .filter(|r| r.current || self.previous || notes.contains(&r.note))
+            .collect()
+    }
+    pub fn focused<'a>(&self, rows: &[&'a ai::ReviewRow]) -> Option<&'a ai::ReviewRow> {
+        rows.iter()
+            .find(|r| r.id == self.focus)
+            .or_else(|| rows.first())
+            .copied()
+    }
+
     pub fn can_compare(&self, state: &State) -> bool {
         let mut versions = state
             .entries
@@ -156,6 +219,12 @@ impl Options {
         result.sources.sort_unstable();
         frames.sort_unstable();
         result.frames = frames.iter().map(|&i| p.frames[i].time.clone()).collect();
+        result.frame_hashes = frames.iter().map(|&i| p.frames[i].sha256.clone()).collect();
+        result.originals = frames
+            .iter()
+            .enumerate()
+            .filter_map(|(index, i)| self.approved.contains(i).then_some(index))
+            .collect();
         for n in &state.activity.notes {
             let id = n.id;
             let on = |what| self.selected.contains(&Item::Note(id, what));
@@ -182,6 +251,70 @@ impl Options {
             "说明已变化，请重新预览。"
         );
         Ok((result, frames))
+    }
+}
+
+#[derive(Default)]
+pub struct Thumbnails {
+    pub note: i64,
+    pub images: HashMap<i64, ui::Raster>,
+    job: Option<JoinHandle<HashMap<i64, ui::Raster>>>,
+}
+
+impl App {
+    pub fn report_thumbnails(&mut self) {
+        if self.panel() != Some(Panel::Report) || self.form.report_group != 1 {
+            return;
+        }
+        let current = &mut self.thumbnails;
+        let id = self.form.report.focus;
+        // A visit without a note also has a row id, but no pictures. Ignore
+        // completed work for a row the reader has already left.
+        if let Some(job) = &current.job {
+            if !job.is_finished() {
+                if current.note != id {
+                    current.images.clear();
+                }
+                return;
+            }
+            let result = current.job.take().unwrap().join().unwrap_or_default();
+            if current.note == id {
+                current.images = result;
+                self.redraw = true;
+            }
+        }
+        if id == current.note {
+            return;
+        }
+        current.note = id;
+        current.images.clear();
+        let Some(entry) = self
+            .history
+            .state
+            .activity
+            .note(id)
+            .filter(|note| !note.images.is_empty())
+        else {
+            return;
+        };
+        let Some(project) = self.projects.get(self.selected) else {
+            return;
+        };
+        let dir = project.dir();
+        let ids = entry.images.clone();
+        current.job = Some(std::thread::spawn(move || {
+            ids.into_iter()
+                .filter_map(|id| {
+                    let item = essay_history::evidence::Picture {
+                        id,
+                        ..Default::default()
+                    };
+                    chat_picture::Attachment::load(&dir, item)
+                        .ok()
+                        .map(|a| (id, a.thumbnail))
+                })
+                .collect()
+        }));
     }
 }
 
@@ -228,11 +361,11 @@ impl Pair {
         Ok(())
     }
 }
-pub fn frame_bytes(project: &Project, frame: &Frame) -> anyhow::Result<Vec<u8>> {
+pub fn frame_bytes(dir: &Path, frame: &Frame) -> anyhow::Result<Vec<u8>> {
     use std::os::windows::fs::MetadataExt;
     ensure!(frame.valid_paths(), "截图名称无效。");
     let read = |name: &str| -> anyhow::Result<Vec<u8>> {
-        let file = project.dir().join(name);
+        let file = dir.join(name);
         let attr = file.symlink_metadata()?;
         ensure!(
             attr.is_file() && attr.file_attributes() & 0x400 == 0 && attr.len() <= 64 * 1024 * 1024,
@@ -272,7 +405,10 @@ fn pair(p: &Project, state: &State, o: &Options) -> anyhow::Result<Pair> {
         let data = if chat {
             essay_history::contents(&p.dir(), x.id)?
         } else {
-            frame_bytes(p, &p.frames[frames.next().context("缺少所选截图。")?])?
+            frame_bytes(
+                &p.dir(),
+                &p.frames[frames.next().context("缺少所选截图。")?],
+            )?
         };
         let image = essay_history::evidence::decode(&data)?;
         a.image(&image, &x.caption, chat)?;

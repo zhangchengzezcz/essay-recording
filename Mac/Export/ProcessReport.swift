@@ -22,8 +22,37 @@ nonisolated struct ReportSelection: Encodable, Sendable {
     var deleted = [String]()
     var retained: Int?
     var screenshots = Set<UUID>()
+    var approvedOriginals = Set<UUID>()
+    var frame_hashes = [String]()
+    var originals = [Int]()
     enum CodingKeys: CodingKey {
-        case alias, author, redactions, notes, appendix, versions, sources, names, diffs, sessions, events, frames, retained, deleted
+        case alias, author, redactions, notes, appendix, versions, sources, names, diffs, sessions, events, frames, frame_hashes, originals, retained, deleted
+    }
+
+    mutating func selectSafeFrames(_ project: WritingProject, _ activity: AIActivity) {
+        approvedOriginals.removeAll()
+        screenshots = Set(project.frames.filter { !activity.protects($0) }.map(\.id))
+    }
+
+    mutating func reviewSources(_ project: WritingProject, _ activity: AIActivity) {
+        for frame in project.frames where activity.protects(frame) && !approvedOriginals.contains(frame.id) {
+            screenshots.remove(frame.id)
+        }
+    }
+
+    /// Only an explicit "Save and Add" can replace a previously selected revision.
+    /// Reloading activity, switching tabs and saving a private draft never do so.
+    mutating func saved(_ id: Int64, prior: Int64, include: Bool, snapshot: HistorySnapshot) {
+        let activity = snapshot.activity
+        notes.removeAll { item in
+            guard let note = activity.note(item.id), activity.eligible(note) else { return true }
+            return include && (item.id == prior || item.id == id)
+        }
+        guard include, let note = activity.note(id), activity.eligible(note) else { return }
+        let s = note.statement
+        notes.append(ReportChoice(id: id, text: s.hasText, time: s.visit > 0, version: s.version > 0,
+                                  source: snapshot.sources.contains { $0.id == s.source },
+                                  excerpt: !s.excerpt.isEmpty, images: Set(note.images)))
     }
 
     func selectedFrames(_ project: WritingProject) throws -> [WritingFrame] {
@@ -35,7 +64,10 @@ nonisolated struct ReportSelection: Encodable, Sendable {
         var copy = self
         copy.retained = project.frames.count
         copy.deleted = project.deletedTimestamps.map { $0.ISO8601Format() }
-        copy.frames = try selectedFrames(project).map { $0.capturedAt.ISO8601Format() }
+        let selected = try selectedFrames(project)
+        copy.frames = selected.map { $0.capturedAt.ISO8601Format() }
+        copy.frame_hashes = selected.map { $0.sha256 ?? "" }
+        copy.originals = selected.indices.filter { approvedOriginals.contains(selected[$0].id) }
         copy.events = sessions ? project.events.filter { $0.kind.hasPrefix("session.") }.map { [$0.time.ISO8601Format(), $0.kind] } : []
         copy.notes = notes.filter(\.selected)
         return copy

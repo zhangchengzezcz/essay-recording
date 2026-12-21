@@ -20,6 +20,7 @@ impl Page {
 pub enum Panel {
     Welcome(u8),
     Profile,
+    Update,
     New,
     Rename(usize),
     Interval,
@@ -157,6 +158,7 @@ pub enum Action {
     MaskDrag,
     ChatDrag,
     Ai(activity_editor::Command),
+    Update(updates::Command),
     SelectFrames(Selection),
     SaveNote,
     FrameStep(usize),
@@ -191,6 +193,7 @@ pub enum Action {
     UseAuthor,
     ReportItem(report::Item),
     ReportGroup(usize),
+    ReportFocus(i64),
     ReportLanguage(usize),
     ReportAll(bool),
     Exported(bool),
@@ -250,6 +253,7 @@ impl App {
         }
         match action {
             Action::None | Action::Menu(_) | Action::MaskDrag | Action::ChatDrag => {}
+            Action::Update(command) => self.update_command(hwnd, command)?,
             Action::Ai(command) => self.ai_action(hwnd, command)?,
             Action::ShowChanges(view) => {
                 self.form.change_view = view;
@@ -512,18 +516,36 @@ impl App {
                         .report
                         .selected
                         .retain(|item| !matches!(item, Item::Picture(_)));
+                    self.form.report.approved.clear();
                     if add {
-                        self.form
-                            .report
-                            .selected
-                            .extend((0..count).map(Item::Picture));
+                        let report = &mut self.form.report;
+                        report.selected.extend(
+                            (0..count)
+                                .filter(|i| !report.protected.contains(i))
+                                .map(Item::Picture),
+                        );
                     }
                 }
             }
             Action::UseAuthor => self.set(Field::Byline, self.author.name.clone()),
+            Action::ReportFocus(id) => {
+                self.form.report.focus = id;
+                self.scroll_to(Zone::Report, 0.);
+            }
             Action::ReportItem(item) => {
+                if let report::Item::Picture(i) = item {
+                    let options = &mut self.form.report;
+                    if options.selected.contains(&item) {
+                        options.approved.remove(&i);
+                    } else if options.protected.contains(&i) {
+                        options.approved.insert(i);
+                    }
+                }
                 if !self.form.report.selected.insert(item) {
                     self.form.report.selected.remove(&item);
+                }
+                if matches!(item, report::Item::Note(_, _)) {
+                    self.form.report.normalize_focus(&self.history.state);
                 }
                 if !self.form.report.can_compare(&self.history.state) {
                     self.form.report.diffs = false;
@@ -617,7 +639,10 @@ impl App {
                     vec![]
                 };
             }
-            Toggle::PreviousNotes => o.report.previous = !o.report.previous,
+            Toggle::PreviousNotes => {
+                o.report.previous = !o.report.previous;
+                o.report.normalize_focus(&self.history.state);
+            }
             Toggle::Names => o.report.names = !o.report.names,
             Toggle::Diffs => o.report.diffs = !o.report.diffs,
         }

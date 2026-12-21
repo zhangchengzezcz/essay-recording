@@ -35,6 +35,7 @@ mod report_pdf;
 mod shell;
 mod timeline;
 mod ui;
+mod updates;
 mod window;
 use actions::*;
 use native::*;
@@ -56,6 +57,7 @@ struct App {
     selected: usize,
     page: Page,
     author: appearance::Author,
+    updates: updates::Manager,
     hub: HashMap<String, navigation::Summary>,
     history: history::History,
     background: Option<essay_history::monitor::Background>,
@@ -78,6 +80,7 @@ struct App {
     editor: activity_editor::Editor,
     ai: activity::Observer,
     export: Option<JoinHandle<Result<PathBuf, String>>>,
+    thumbnails: report::Thumbnails,
     report_job: Option<JoinHandle<Result<report::Pair, String>>>,
     report_preview: report::Pair,
     report_language: usize,

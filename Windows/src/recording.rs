@@ -255,6 +255,7 @@ impl App {
         self.history_tick();
         self.read_tick();
         self.export_tick();
+        self.report_thumbnails();
         self.sample_ai();
         if self.running && !self.paused {
             let old = self.projects[self.selected].seconds;

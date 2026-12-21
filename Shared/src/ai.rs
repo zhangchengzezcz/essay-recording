@@ -8,7 +8,7 @@ use crate::{
 use anyhow::{ensure, Context, Result};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 #[derive(Debug, Default, Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -87,11 +87,30 @@ pub struct Total {
     pub count: usize,
 }
 
+/// A report row identifies either one exact revision or a visit with no
+/// statement yet. An observed interval is never itself a student declaration.
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+pub struct ReviewRow {
+    pub id: i64,
+    pub visit: i64,
+    pub note: i64,
+    pub tool: String,
+    pub current: bool,
+    pub total_ms: u64,
+}
+
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Activity {
+    #[serde(default)]
+    pub review: Vec<ReviewRow>,
     pub visits: Vec<Visit>,
     pub notes: Vec<Note>,
     pub totals: Vec<Total>,
+    /// Derived from all historical attachments, even if a note is not shared.
+    #[serde(default)]
+    pub protected: BTreeSet<String>,
+    #[serde(default)]
+    pub legacy_pictures: bool,
 }
 pub fn label(status: &str) -> &'static str {
     match status {
@@ -221,7 +240,7 @@ pub(crate) fn record(db: &Connection, input: SessionVisit) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn save(db: &Connection, draft: Draft) -> Result<()> {
+pub(crate) fn save(db: &Connection, draft: Draft) -> Result<i64> {
     let Draft {
         prior,
         mut statement,
@@ -288,7 +307,7 @@ pub(crate) fn save(db: &Connection, draft: Draft) -> Result<()> {
     if include {
         select_note(db, id, prior, true)?;
     }
-    Ok(())
+    Ok(id)
 }
 
 pub(crate) fn prepared(db: &Connection) -> Result<Vec<i64>> {
@@ -372,6 +391,15 @@ impl Activity {
                 }
                 "ai.image" => {
                     ensure!(!e.hash.is_empty(), "说明截图缺失");
+                    if let Some(origin) = e.detail.strip_prefix("capture:") {
+                        ensure!(
+                            origin.len() == 64 && origin.bytes().all(|b| b.is_ascii_hexdigit()),
+                            "无法确认这张录制截图的来源，请重新选择"
+                        );
+                        a.protected.insert(origin.to_ascii_lowercase());
+                    } else if e.detail.is_empty() {
+                        a.legacy_pictures = true;
+                    }
                     images.insert(e.id);
                 }
                 "ai.note" | "ai.declared" => {
@@ -455,8 +483,58 @@ impl Activity {
             .sort_by(|a, b| b.ms.cmp(&a.ms).then_with(|| a.tool.cmp(&b.tool)));
         a.visits.reverse();
         a.notes.reverse();
+        a.review = a.review_rows();
         Ok(a)
     }
+    fn review_rows(&self) -> Vec<ReviewRow> {
+        let mut by_visit: HashMap<i64, Vec<&Note>> = HashMap::new();
+        for n in &self.notes {
+            if n.statement.status != "mistake" {
+                by_visit.entry(n.statement.visit).or_default().push(n);
+            }
+        }
+        let mut by_tool: HashMap<&str, Vec<&Visit>> = HashMap::new();
+        for v in self.visits.iter().filter(|v| v.status != "mistake") {
+            by_tool.entry(&v.observation.tool).or_default().push(v);
+        }
+        let mut rows = Vec::new();
+        for group in &self.totals {
+            for visit in by_tool.remove(group.tool.as_str()).unwrap_or_default() {
+                if let Some(revisions) = by_visit.remove(&visit.id) {
+                    for n in revisions {
+                        rows.push(ReviewRow {
+                            id: n.id,
+                            note: n.id,
+                            visit: visit.id,
+                            current: n.current,
+                            tool: group.tool.clone(),
+                            total_ms: group.ms,
+                        });
+                    }
+                } else {
+                    rows.push(ReviewRow {
+                        id: visit.id,
+                        visit: visit.id,
+                        current: true,
+                        tool: group.tool.clone(),
+                        total_ms: group.ms,
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+        for n in by_visit.remove(&0).unwrap_or_default() {
+            rows.push(ReviewRow {
+                id: n.id,
+                note: n.id,
+                current: n.current,
+                tool: n.statement.tool.clone(),
+                ..Default::default()
+            });
+        }
+        rows
+    }
+
     pub fn eligible(&self, n: &Note) -> bool {
         n.statement.status != "mistake"
             && (n.statement.visit == 0

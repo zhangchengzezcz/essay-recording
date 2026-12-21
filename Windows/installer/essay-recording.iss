@@ -1,8 +1,8 @@
 ; Inno Setup 6 installer script for essay recording (Windows x64)
-; Build via: ISCC.exe /DAppVersion=1.3.1 installer\essay-recording.iss
+; Build via: ISCC.exe /DAppVersion=1.3.2 installer\essay-recording.iss
 
 #ifndef AppVersion
-  #define AppVersion "1.3.1"
+  #define AppVersion "1.3.2"
 #endif
 
 #define AppName "essay recording"

@@ -77,6 +77,7 @@ pub enum Zone {
     Modal,
     Menu,
     Report,
+    ReportVisits,
     Reader,
 }
 
@@ -89,6 +90,7 @@ mod menus;
 mod projects;
 mod sharing;
 mod sheets;
+mod software_update;
 mod workspace;
 use controls::*;
 
@@ -200,6 +202,9 @@ pub fn render(a: &App, d: &Canvas, mode: Mode, all: Rect, pointer: &Pointer) -> 
     } else if let Some((popup, anchor)) = pointer.menu {
         u.layer(true);
         u.menu(popup, anchor);
+    }
+    if a.updates.banner && a.error.is_empty() && pointer.menu.is_none() {
+        u.update_banner();
     }
     if !a.error.is_empty() {
         u.layer(true);

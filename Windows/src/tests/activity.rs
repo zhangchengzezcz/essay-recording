@@ -92,6 +92,17 @@ fn activity_studio() {
     a.history.state = essay_history::run(&dir, "ai-visit", &sample.to_string()).unwrap();
     let visit = a.history.state.activity.visits[0].id;
     screen(&a, "capture", Action::Open(Panel::Activity));
+    a.open_panel(Panel::Profile);
+    screen(&a, "updates", Action::Update(updates::Command::Show));
+    a.close_panel();
+    a.updates.ready_preview();
+    a.open_panel(Panel::Update);
+    screen(&a, "ready", Action::Update(updates::Command::Install));
+    a.close_panel();
+    a.updates = Default::default();
+    a.open_panel(Panel::Report);
+    screen(&a, "unconfirmed", Action::Ai(C::Visit(visit)));
+    a.close_panel();
     a.open_panel(Panel::Activity);
     act(&mut a, C::Apps);
     assert!(activity::Consent::load(a.project().unwrap()).apps);
@@ -111,10 +122,14 @@ fn activity_studio() {
     image::RgbImage::from_pixel(320, 140, image::Rgb([250, 240, 230]))
         .write_to(&mut bytes, image::ImageFormat::Png)
         .unwrap();
-    a.editor
-        .pictures
-        .push(chat_picture::Attachment::from_file(bytes.get_ref()).unwrap());
+    for _ in 0..2 {
+        a.projects[0]
+            .store_frame(bytes.get_ref(), [320, 140], None, now(), None)
+            .unwrap();
+    }
     act(&mut a, C::Tab(1));
+    act(&mut a, C::Frames);
+    act(&mut a, C::Frame(0));
     act(&mut a, C::EditPicture(0));
     let edit = a.editor.picture.as_mut().unwrap();
     edit.drag((0.15, 0.15), (0.62, 0.45), true);
@@ -136,7 +151,32 @@ fn activity_studio() {
     screen(&a, "notes", Action::Ai(C::Edit(note.id)));
     a.close_panel();
     a.open_panel(Panel::Report);
+    assert!(
+        a.form.report.protected.len() == 2
+            && a.form
+                .report
+                .selected
+                .iter()
+                .all(|item| !matches!(item, report::Item::Picture(_)))
+    );
+    for _ in 0..50 {
+        a.report_thumbnails();
+        if !a.thumbnails.images.is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(a.thumbnails.images.len(), 1);
     screen(&a, "share", Action::Save);
+    a.perform(null_mut(), Action::ReportGroup(3)).unwrap();
+    screen(
+        &a,
+        "originals",
+        Action::ReportItem(report::Item::Picture(0)),
+    );
+    a.perform(null_mut(), Action::ReportAll(true)).unwrap();
+    assert!(!a.form.report.selected.contains(&report::Item::Picture(0)));
+    a.perform(null_mut(), Action::ReportGroup(1)).unwrap();
     let pdf = report::render(a.project().unwrap(), &a.history.state, &a.form.report).unwrap();
     for data in pdf.documents {
         let document = lopdf::Document::load_mem(&data).unwrap();
@@ -164,8 +204,17 @@ fn activity_studio() {
         assert!(page.image.is_some());
         assert_eq!(page.total as usize, pages.len());
     }
-    a.close_panel();
     act(&mut a, C::Edit(note.id));
+    a.set_field(Field::AiMarkdown, "NEW_DRAFT_PRIVATE".into());
+    act(&mut a, C::Save(false));
+    assert!(
+        a.panel() == Some(Panel::Report)
+            && a.form.report.note_ids() == [note.id].into_iter().collect()
+    );
+    assert_ne!(a.form.report.focus, note.id);
+    a.close_panel();
+    let newest = a.history.state.saved_note;
+    act(&mut a, C::Edit(newest));
     a.ai_choose(Pick::AiStatus, 3);
     act(&mut a, C::Save(false));
     assert!(a.history.state.activity.totals.is_empty() && a.history.state.prepared.is_empty());

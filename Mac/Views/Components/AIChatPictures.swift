@@ -1,4 +1,5 @@
 import SwiftUI
+import CryptoKit
 import ImageIO
 import UniformTypeIdentifiers
 
@@ -39,12 +40,18 @@ extension HistoryEngine {
         }
         return AIPicture(data: bytes as Data)
     }
-    func prepareChatFile(_ url: URL) throws -> AIPicture {
+    func prepareChatFile(_ url: URL, matching captures: Set<String> = []) throws -> AIPicture {
         let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey,.isRegularFileKey,.fileSizeKey])
         guard values.isRegularFile == true, values.isSymbolicLink != true, (values.fileSize ?? 0) <= 64 * 1024 * 1024 else {
             throw ReportError(L10n.text("Choose a local image up to 64 MB."))
         }
-        return try prepareChatImage(Data(contentsOf: url))
+        let data = try Data(contentsOf: url)
+        var picture = try prepareChatImage(data)
+        if !captures.isEmpty {
+            let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            if captures.contains(hash) { picture.origin = hash }
+        }
+        return picture
     }
 }
 

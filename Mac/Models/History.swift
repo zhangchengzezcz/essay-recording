@@ -207,6 +207,7 @@ nonisolated struct HistorySnapshot: Decodable, Sendable {
     var report = ReportDocument()
     var english = ReportDocument()
     var prepared = [Int64]()
+    var saved_note: Int64 = 0
     var root = ""
     var policy = WorkspacePolicy()
     var files = [WorkspaceFile]()

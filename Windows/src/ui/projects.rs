@@ -42,6 +42,10 @@ impl Studio<'_> {
     }
     pub(super) fn profile(&mut self, r: Rect) {
         self.avatar(r, &self.a.author, false);
+        if self.a.updates.active() {
+            self.d.circle(r.end() - 3., r.y + 3., 5., self.p.canvas);
+            self.d.circle(r.end() - 3., r.y + 3., 4., self.p.accent);
+        }
         self.hit(
             r,
             if self.a.author.name.is_empty() {

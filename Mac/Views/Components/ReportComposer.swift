@@ -26,6 +26,8 @@ struct ReportComposer: View {
     @State private var error = ""
     @State private var chooser = 1
     @State private var includeHistory = false
+    @State private var focused: Int64?
+    @State private var feedback = ""
     @State private var editor: AIEditorTarget?
     @AppStorage("local.author") private var author = ""
     @Environment(\.dismiss) private var close
@@ -46,84 +48,106 @@ struct ReportComposer: View {
         return selected.count == 2 && !selected[0].resource.isEmpty && selected[0].resource == selected[1].resource
     }
 
+    private var selectedIDs: Set<Int64> { Set(chosen.map(\.id)) }
+    private var reviewRows: [AIReviewRow] {
+        let ids = selectedIDs
+        return activity.review.filter { $0.current || includeHistory || ids.contains($0.note) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(data == nil ? L10n.text("Project Report") : L10n.text("Teacher’s PDF Preview")).font(.title2.bold())
-                if data != nil {
-                    Picker(L10n.text("Language"), selection: $language) {
-                        Text("中文").tag(0)
-                        Text("English").tag(1)
-                    }.labelsHidden().pickerStyle(.segmented).frame(width: 172)
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(data == nil ? project.title : L10n.text("Teacher’s PDF Preview"))
+                        .font(.title2.bold()).lineLimit(1)
+                    if data == nil {
+                        Text(L10n.text("Screenshots %@/%@   ·   Deleted %@   ·   AI notes %@", options.screenshots.count, project.frames.count, project.deletedTimestamps.count, chosen.count))
+                            .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                    }
                 }
                 Spacer()
                 if working { ProgressView().controlSize(.small) }
-                Button(L10n.text("Cancel")) { close() }.keyboardShortcut(.cancelAction).disabled(working)
                 if data == nil {
-                    Button(L10n.text("Preview Both Languages"), action: preview).modifier(PrimaryRecordingButton()).disabled(working || !ready)
+                    Button(L10n.text("Cancel")) { close() }.keyboardShortcut(.cancelAction).disabled(working)
+                    Button(L10n.text("Preview Both Languages"), action: preview)
+                        .modifier(PrimaryRecordingButton()).disabled(working || !ready)
                 } else {
-                    Button(L10n.text("Edit Selection")) { data = nil }
+                    Picker(L10n.text("Language"), selection: $language) {
+                        Text(verbatim: "中文").tag(0)
+                        Text(verbatim: "English").tag(1)
+                    }.labelsHidden().pickerStyle(.segmented).frame(width: 158)
+                    Button(L10n.text("Edit Selection")) { data = nil }.keyboardShortcut(.cancelAction)
                     Button(L10n.text("Save Both PDFs…"), action: save).modifier(PrimaryRecordingButton())
                 }
             }
             if let data {
                 ReportPreview(data: language == 0 ? data.chinese : data.english).id(language).clipShape(.rect(cornerRadius: 12))
-                Text(L10n.text("Both reports share the same material. Notes, excerpts and pictures stay in their original language.")).font(.caption).foregroundStyle(.secondary)
+                Text(L10n.text("Both reports share the same material. Notes, excerpts and pictures stay in their original language."))
+                    .font(.caption).foregroundStyle(.secondary)
             } else {
                 HStack {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(project.title).font(.headline).lineLimit(1)
-                        Text(L10n.text("Screenshots %@/%@   ·   Deleted %@   ·   AI notes %@", options.screenshots.count, project.frames.count, project.deletedTimestamps.count, chosen.count))
-                            .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                    }
+                    Picker(L10n.text("Student selection"), selection: $chooser) {
+                        Text(L10n.text("AI Use")).tag(0)
+                        Text(L10n.text("File Edits")).tag(1)
+                        Text(L10n.text("Project Screenshots")).tag(3)
+                        Text(L10n.text("References")).tag(2)
+                    }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 530)
                     Spacer()
-                    Button(details ? L10n.text("Back to File Edits") : L10n.text("Other Materials and Privacy…")) { details.toggle(); chooser = details ? 0 : 1 }
-                }.padding(14).background(StudioSurface.group, in: .rect(cornerRadius: 12))
-                if details {
-                    HStack(alignment: .top, spacing: 16) {
-                        settings.frame(width: 235)
-                        Divider()
-                        VStack(alignment: .leading, spacing: 10) {
-                            Picker(L10n.text("Optional Materials"), selection: $chooser) {
-                                Text(L10n.text("AI notes in report")).tag(0)
-                                Text(L10n.text("References")).tag(2)
-                                Text(L10n.text("Project Screenshots")).tag(3)
-                            }.labelsHidden().pickerStyle(.segmented)
-                            if chooser == 0 { notes }
-                            else { writing }
-                        }.frame(maxWidth: .infinity)
-                    }.disabled(working)
-                } else {
-                    HStack {
-                        Text(L10n.text("Choose File Changes")).font(.headline)
-                        Spacer()
-                        if !options.versions.isEmpty { Button(L10n.text("Clear Selection")) { options.versions.removeAll() }.buttonStyle(.borderless) }
+                    Button {
+                        details.toggle()
+                    } label: {
+                        Label(L10n.text("Report Details"), systemImage: "slider.horizontal.3")
+                    }.popover(isPresented: $details, arrowEdge: .bottom) {
+                        settings.padding(18).frame(width: 332, height: 425)
                     }
-                    writing.disabled(working)
-                }
+                }.disabled(working)
+                Group {
+                    if chooser == 0 { review }
+                    else {
+                        if chooser == 1 && !options.versions.isEmpty {
+                            HStack {
+                                Text(L10n.text("Choose File Changes")).font(.headline)
+                                Spacer()
+                                Button(L10n.text("Clear Selection")) { options.versions.removeAll() }.buttonStyle(.borderless)
+                            }
+                        }
+                        writing
+                    }
+                }.disabled(working)
                 Divider()
-                Text(ready ? L10n.text("All remaining screenshots are selected by default. The report lists deletions, original capture times and overlaps with AI tool activity.") : L10n.text("Choose a note, screenshot, version or source. You can also share just the writing process."))
-                    .foregroundStyle(.secondary).font(.callout)
+                Text(footnote).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if !error.isEmpty { Text(error).font(.callout).foregroundStyle(.red) }
         }
-        .padding(22).frame(minWidth: 740, idealWidth: 855, maxWidth: 1160, minHeight: 490, idealHeight: 616, maxHeight: 960)
+        .padding(22).frame(minWidth: 760, idealWidth: 870, maxWidth: 1160, minHeight: 500, idealHeight: 620, maxHeight: 960)
         .presentationBackground(StudioSurface.canvas)
-        .sheet(item: $editor) { AIStatementEditor(store: store, project: project, target: $0) }
-        .onAppear {
-            if !loaded {
-                options.screenshots = Set(project.frames.map(\.id))
-                appendPrepared(store.snapshot.prepared)
-                loaded = true
+        .sheet(item: $editor) { target in
+            AIStatementEditor(store: store, project: project, target: target) { id, prior, include in
+                options.saved(id, prior: prior, include: include, snapshot: store.snapshot)
+                options.reviewSources(project, activity)
+                focused = id
+                if !include && prior > 0 && selectedIDs.contains(prior) {
+                    feedback = L10n.text("The new revision is private. The earlier selection hasn’t changed.")
+                } else { feedback = "" }
             }
         }
-        .onChange(of: store.snapshot.prepared) { old, new in
-            let removed = Set(old).subtracting(new)
-            options.notes.removeAll { removed.contains($0.id) }
-            appendPrepared(new.filter { !old.contains($0) })
+        .onAppear {
+            guard !loaded else { return }
+            options.selectSafeFrames(project, activity)
+            for id in store.snapshot.prepared {
+                options.saved(id, prior: 0, include: true, snapshot: store.snapshot)
+            }
+            chooser = activity.review.isEmpty ? 1 : 0
+            focused = chosen.first?.id
+            loaded = true
         }
         .onChange(of: options.versions) { if !pair { options.diffs = false } }
+        .onChange(of: activity.protected) { options.reviewSources(project, activity) }
         .onChange(of: activity.appendix) {
+            options.notes.removeAll { item in
+                guard let note = activity.note(item.id) else { return true }
+                return !activity.eligible(note)
+            }
             if !options.appendix.isEmpty && options.appendix != activity.appendix {
                 options.appendix = []
                 error = L10n.text("Activity changed. Review the intervals again to include the appendix.")
@@ -131,13 +155,19 @@ struct ReportComposer: View {
         }
     }
 
-    private func appendPrepared(_ ids: [Int64]) {
-        for id in ids where !options.notes.contains(where: { $0.id == id }) {
-            guard let note = activity.note(id), activity.eligible(note) else { continue }
-            let s = note.statement
-            options.notes.append(ReportChoice(id: id, text: s.hasText, time: s.visit > 0, version: s.version > 0,
-                source: store.snapshot.sources.contains { $0.id == s.source }, excerpt: !s.excerpt.isEmpty, images: Set(note.images)))
+    private var footnote: String {
+        if !feedback.isEmpty && chooser == 0 { return feedback }
+        if !project.frames.isEmpty && activity.legacy_pictures {
+            return L10n.text("Older notes don’t identify their original screenshots. Review project screenshots before sharing.")
         }
+        if project.frames.contains(where: { activity.protects($0) }) {
+            return L10n.text("Originals of chat pictures and their duplicates are off by default. Check each unmasked original separately.")
+        }
+        if !ready { return L10n.text("Choose a note, screenshot, version or source. You can also share just the writing process.") }
+        if project.frames.isEmpty && project.deletedTimestamps.isEmpty {
+            return L10n.text("Only selected material is shared. Foreground time alone does not establish AI use.")
+        }
+        return L10n.text("All remaining screenshots are selected by default. The report lists deletions, original capture times and overlaps with AI tool activity.")
     }
 
     private var settings: some View {
@@ -166,32 +196,115 @@ struct ReportComposer: View {
             }.padding(2).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
-    private var notes: some View {
-        let displayed = activity.notes.filter { n in
-            activity.eligible(n) && (n.current || includeHistory || chosen.contains { $0.id == n.id })
-        }
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Toggle(L10n.text("Show previous revisions"), isOn: $includeHistory).controlSize(.small)
-                Spacer()
-                Button(L10n.text("Add Note…")) { editor = AIEditorTarget() }
-            }
-            if displayed.isEmpty {
-                ContentUnavailableView(L10n.text("No notes to choose from"), systemImage: "text.bubble",
-                    description: Text(L10n.text("Write a Markdown note or just add chat screenshots.")))
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
-                        ForEach(displayed) { note in
-                            ReportNoteRow(store: store, note: note, choice: choice(note.id), edit: {
-                                editor = AIEditorTarget(visit: activity.visit(note.statement.visit), note: note)
-                            })
-                            Divider()
+    private var review: some View {
+        let rows = reviewRows
+        let current = rows.first { $0.id == focused } ?? rows.first { selectedIDs.contains($0.id) } ?? rows.first
+        return HStack(alignment: .top, spacing: 18) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(L10n.text("Student selection")).font(.headline)
+                    Spacer()
+                    Button { editor = AIEditorTarget() } label: { Image(systemName: "plus") }
+                        .help(L10n.text("Add a Note Manually…")).accessibilityLabel(L10n.text("Add a Note Manually…"))
+                }
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 5) {
+                            ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
+                                let previous = i > 0 ? rows[i - 1] : nil
+                                if previous == nil || (row.visit == 0) != (previous?.visit == 0) ||
+                                    (row.visit != 0 && previous?.tool != row.tool) {
+                                    HStack {
+                                        Text(row.visit == 0 ? L10n.text("Manual notes") : row.tool).font(.headline).lineLimit(1)
+                                        Spacer()
+                                        if row.visit != 0 {
+                                            Text(AIVisit.duration(row.total_ms)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                        }
+                                    }.padding(.top, 8).padding(.horizontal, 8)
+                                }
+                                visitButton(row, selected: row.id == current?.id).id(row.id)
+                            }
+                        }.padding(.trailing, 5)
+                    }
+                    .onAppear { if let id = current?.id { proxy.scrollTo(id) } }
+                    .onChange(of: current?.id) { if let id = current?.id { proxy.scrollTo(id) } }
+                }
+                if activity.review.contains(where: { !$0.current }) {
+                    Toggle(L10n.text("Show previous revisions"), isOn: $includeHistory).controlSize(.small)
+                }
+            }.frame(width: 228)
+            Divider()
+            if let row = current {
+                let visit = activity.visit(row.visit)
+                let note = activity.note(row.note)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(row.name).font(.title3.bold()).lineLimit(1)
+                            if let visit {
+                                Text(visit.observation.interval + " · " + visit.observation.channel)
+                                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        Button(note == nil ? L10n.text("Add Note…") : L10n.text("Revise…")) {
+                            editor = AIEditorTarget(visit: visit, note: note)
                         }
                     }
+                    if let note {
+                        ScrollView {
+                            ReportNoteRow(store: store, note: note, choice: choice(note.id))
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 8)
+                        }.id(row.id)
+                    } else {
+                        ContentUnavailableView(L10n.text("Unconfirmed"), systemImage: "text.bubble",
+                            description: Text(L10n.text("Confirm this visit or add a note. It won’t be shared automatically.")))
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ContentUnavailableView {
+                    Label(L10n.text("No notes to choose from"), systemImage: "text.bubble")
+                } description: {
+                    Text(L10n.text("Write a Markdown note or just add chat screenshots."))
+                } actions: {
+                    Button(L10n.text("Add a Note Manually…")) { editor = AIEditorTarget() }
                 }
             }
         }
+    }
+
+    private func visitButton(_ row: AIReviewRow, selected: Bool) -> some View {
+        let visit = activity.visit(row.visit)
+        let note = activity.note(row.note)
+        let marked = selectedIDs.contains(row.note)
+        return Button {
+            focused = row.id
+            feedback = ""
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 4) {
+                    Text(visit?.observation.startLabel ?? row.name).font(.callout.weight(.medium)).lineLimit(1)
+                    Spacer(minLength: 2)
+                    if marked {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                            .accessibilityLabel(L10n.text("Selected"))
+                    }
+                }
+                HStack(spacing: 6) {
+                    if let visit {
+                        Text(visit.observation.channel)
+                        Text(AIVisit.duration(visit.observation.ms)).lineLimit(1)
+                        Spacer(minLength: 2)
+                        Text(row.current ? AIVisit.state(note?.statement.status ?? "pending") : L10n.text("Earlier revision"))
+                            .lineLimit(1).layoutPriority(1)
+                    } else if let note {
+                        Text(note.stamp).lineLimit(2)
+                    }
+                }.font(.caption).foregroundStyle(.secondary)
+            }.padding(9).frame(maxWidth: .infinity, alignment: .leading)
+                .background(selected ? Color.accentColor.opacity(0.13) : .clear, in: .rect(cornerRadius: 9))
+                .contentShape(.rect)
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func choice(_ id: Int64) -> Binding<ReportChoice> {
@@ -208,8 +321,8 @@ struct ReportComposer: View {
         }
         if chooser == 3 {
             HStack {
-                Button(L10n.text("Select All")) { options.screenshots = Set(project.frames.map(\.id)) }
-                Button(L10n.text("Deselect")) { options.screenshots.removeAll() }
+                Button(L10n.text("Select All")) { options.selectSafeFrames(project, activity) }
+                Button(L10n.text("Deselect")) { options.screenshots.removeAll(); options.approvedOriginals.removeAll() }
                 Spacer()
                 Text(L10n.text("Independent of video and storyboard selections")).font(.caption).foregroundStyle(.secondary)
             }
@@ -225,7 +338,21 @@ struct ReportComposer: View {
             } else {
                 ForEach(project.sortedFrames) { f in
                     HStack {
-                        Toggle(f.capturedAt.formatted(date: .numeric, time: .standard), isOn: member(f.id, in: $options.screenshots))
+                        let original = activity.protects(f)
+                        Toggle(isOn: Binding(get: { options.screenshots.contains(f.id) }, set: { include in
+                            if include {
+                                options.screenshots.insert(f.id)
+                                if original { options.approvedOriginals.insert(f.id) }
+                            } else {
+                                options.screenshots.remove(f.id)
+                                options.approvedOriginals.remove(f.id)
+                            }
+                        })) {
+                            VStack(alignment: .leading) {
+                                Text(f.capturedAt.formatted(date: .numeric, time: .standard))
+                                if original { Text(L10n.text("Share original without chat masks")).font(.caption).foregroundStyle(.orange) }
+                            }
+                        }
                         Spacer()
                         if let folder = store.folder {
                             AIThumbnail(folder: folder, frame: f)
@@ -272,20 +399,40 @@ private struct ReportNoteRow: View {
     let store: HistoryStore
     let note: AINote
     @Binding var choice: ReportChoice
-    let edit: () -> Void
+    @State private var preview: ReportDocument?
+    @State private var previewError = ""
+
     var body: some View {
         let s = note.statement
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text(note.name).font(.headline)
+                Text(AIVisit.state(s.status)).font(.headline)
                 Text(note.current ? note.stamp : L10n.text("Previous revision · ") + note.stamp).font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button(L10n.text("Revise…"), action: edit).buttonStyle(.borderless)
             }
             if s.hasText {
                 Toggle(L10n.text("Student note") + (s.purpose.isEmpty ? "" : " · " + AIStatement.purposeName(s.purpose)), isOn: $choice.text)
-                Text(s.markdown.isEmpty ? AIVisit.state(s.status) : s.markdown).lineLimit(3)
-                    .font(.callout).foregroundStyle(.secondary).padding(.leading, 21)
+                if !s.markdown.isEmpty {
+                    LazyVStack(alignment: .leading, spacing: 6) {
+                        if let preview {
+                            if preview.blocks.isEmpty { Text(L10n.text("No text to preview")).foregroundStyle(.secondary) }
+                            ForEach(preview.blocks.indices, id: \.self) { index in
+                                StatementBlock(block: preview.blocks[index])
+                            }
+                        } else if !previewError.isEmpty {
+                            Text(previewError).foregroundStyle(.secondary)
+                        } else {
+                            ProgressView().controlSize(.small)
+                        }
+                    }.font(.callout).lineSpacing(3).padding(.leading, 21).textSelection(.enabled)
+                        .task(id: note.id) {
+                            guard let folder = store.folder else { previewError = L10n.text("No text to preview"); return }
+                            do {
+                                let report = try await HistoryEngine.shared.run(folder, "ai-preview", s.markdown).report
+                                if !Task.isCancelled { preview = report }
+                            } catch { previewError = error.localizedDescription }
+                        }
+                }
             }
             if let visit = store.snapshot.activity.visit(s.visit) {
                 Toggle(L10n.text("Foreground interval · ") + visit.observation.interval, isOn: $choice.time)
@@ -295,7 +442,7 @@ private struct ReportNoteRow: View {
             }
             if !s.excerpt.isEmpty {
                 Toggle(L10n.text("Selected excerpt"), isOn: $choice.excerpt)
-                Text(s.excerpt).font(.callout).lineLimit(3).foregroundStyle(.secondary).padding(.leading, 21)
+                Text(verbatim: s.excerpt).font(.callout).fixedSize(horizontal: false, vertical: true).foregroundStyle(.secondary).padding(.leading, 21)
             }
             if let source = store.snapshot.sources.first(where: { $0.id == s.source }) {
                 Toggle(L10n.text("Linked source · ") + source.formatted, isOn: $choice.source)
