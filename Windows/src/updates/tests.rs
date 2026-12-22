@@ -2,12 +2,15 @@ use super::*;
 
 impl Manager {
     pub(crate) fn ready_preview(&mut self) {
-        self.manifest = Some(serde_json::from_value(serde_json::json!({
-            "schema": 1, "version": "1.3.3", "platform": "windows-x64",
-            "product": "com.zhangchengze.essayrecording", "size": 4096,
-            "sha256": "", "installer_signature": "",
-            "notes": "可以按使用时段选择要分享的说明、截图和作品片段。预览中文和英文报告后，再保存两份 PDF。"
-        })).unwrap());
+        self.manifest = Some(
+            serde_json::from_value(serde_json::json!({
+                "schema": 1, "version": "1.3.4", "platform": "windows-x64",
+                "product": "com.zhangchengze.essayrecording", "size": 4096,
+                "sha256": "", "installer_signature": "",
+                "notes": "双语报告默认包含全部可分享记录，预览时可核对记录缺口和省略理由。"
+            }))
+            .unwrap(),
+        );
         self.phase = Phase::Ready;
     }
 }

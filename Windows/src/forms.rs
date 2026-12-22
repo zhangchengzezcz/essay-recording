@@ -19,7 +19,7 @@ impl App {
                 }
             }
             Panel::Interval => {
-                self.set(Field::Seconds, self.interval().to_string());
+                self.set(Field::Seconds, self.form.seconds.to_string());
                 self.focus = Some(Field::Seconds);
             }
             Panel::Profile => self.prepare_author(),
@@ -30,9 +30,13 @@ impl App {
                 self.set(Field::Note, frame.note.clone());
             }
             Panel::Options => {
-                if self.files_only || self.running && !self.paused {
+                if self.running && !self.paused {
                     return;
                 }
+                self.form.seconds = self.project().map_or(60, Project::interval_seconds);
+                self.form.options_tab = 0;
+                self.form.options_tools = self.ai.consent.clone();
+                self.set(Field::AiQuery, "");
                 self.form.options = self.privacy.clone();
                 self.form.target = self.targets.clone();
                 self.refresh_targets();
@@ -54,8 +58,17 @@ impl App {
             }
             Panel::Activity => {
                 self.ai.page = 0;
-                self.ai.focus = 0;
-                self.set(Field::AiQuery, "");
+                let activity = &self.history.state.activity;
+                if let Some(visit) = activity
+                    .visits
+                    .iter()
+                    .find(|v| essay_history::disclosure::needs_reason(v))
+                {
+                    self.ai.focus = visit.id;
+                    self.ai.expanded.insert(visit.observation.tool.clone());
+                } else {
+                    self.ai.focus = 0;
+                }
             }
             Panel::Note(_) => {
                 self.set(Field::Body, "");
@@ -101,8 +114,9 @@ impl App {
                     return;
                 };
                 self.form.report = report::Options::new(project, &self.history.state);
-                self.form.report_group =
-                    usize::from(!self.history.state.activity.review.is_empty());
+                self.form.report_group = 5;
+                self.fields
+                    .retain(|key, _| !matches!(key, Field::Omission(_)));
                 self.scroll_to(Zone::ReportVisits, 0.);
                 for id in [Field::Alias, Field::Byline, Field::Redactions] {
                     self.set(id, "")
@@ -127,8 +141,7 @@ impl App {
                 self.reset_images = true;
             }
             Some(Panel::Paragraphs) => self.editor.paragraphs.clear(),
-            Some(Panel::Activity) => self.set(Field::AiQuery, ""),
-            Some(Panel::Options) => self.clear_preview(),
+            Some(Panel::Options) => self.set(Field::AiQuery, ""),
             Some(Panel::Reader) => {
                 self.report_preview = Default::default();
                 self.reader = Default::default();
@@ -145,6 +158,8 @@ impl App {
                 }
             }
             Some(Panel::Report) => {
+                self.fields
+                    .retain(|key, _| !matches!(key, Field::Omission(_)));
                 self.form.report = Default::default();
                 self.thumbnails = Default::default();
             }
@@ -189,11 +204,27 @@ impl App {
                     .ok()
                     .filter(|n| (5..=3600).contains(n))
                     .ok_or("请输入 5 至 3600 秒。")?;
-                self.set_interval(value)?;
+                self.form.seconds = value;
             }
             Panel::Options => {
+                if (self.running && !self.paused) || self.capture_worker.pending() {
+                    return Err("请先暂停录制，等待截图完成后再更改设置。".into());
+                }
                 self.check_mask()?;
                 self.form.target.selected()?;
+                if self.form.options_tools != self.ai.consent {
+                    self.update_ai_consent(self.form.options_tools.clone())?;
+                }
+                let p = self
+                    .projects
+                    .get_mut(self.selected)
+                    .ok_or("请先选择项目。")?;
+                if self.form.seconds != p.interval_seconds() {
+                    let mut copy = p.clone();
+                    copy.set_interval(self.form.seconds)?;
+                    copy.save().map_err(|e| e.to_string())?;
+                    *p = copy;
+                }
                 self.cancel_capture();
                 self.privacy = self.form.options.clone();
                 self.targets = self.form.target.clone();

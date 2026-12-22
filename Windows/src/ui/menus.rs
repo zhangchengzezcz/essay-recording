@@ -31,17 +31,17 @@ impl App {
             }
             Pick::Interval => {
                 for (i, v) in CAPTURE_INTERVALS_SECONDS.into_iter().enumerate() {
-                    add(&interval(v), i, self.interval() == v)
+                    add(&interval(v), i, f.seconds == v)
                 }
                 add(
                     "自定义…",
                     4,
-                    !CAPTURE_INTERVALS_SECONDS.contains(&self.interval()),
+                    !CAPTURE_INTERVALS_SECONDS.contains(&f.seconds),
                 )
             }
             Pick::Display => {
-                for (i, (key, label)) in self.targets.screens.iter().enumerate() {
-                    add(label, i, key == &self.targets.screen)
+                for (i, (key, label)) in f.target.screens.iter().enumerate() {
+                    add(label, i, key == &f.target.screen)
                 }
             }
             Pick::Window => {
@@ -154,19 +154,25 @@ impl App {
                     Open(Panel::Confirm(Confirm::DeleteProject(i))).when(idle),
                 );
             }
+            Popup::Screenshots => {
+                if let Some(p) = self.project() {
+                    let count = p.selected_count();
+                    let excluded = p.frames.len() - count;
+                    add("全选", SelectFrames(Selection::All).when(excluded > 0));
+                    add("全不选", SelectFrames(Selection::None).when(count > 0));
+                    add("反选", SelectFrames(Selection::Invert));
+                    if excluded > 0 {
+                        add(
+                            &format!("删除未选 ({excluded})…"),
+                            Open(Panel::Confirm(Confirm::DeleteExcluded)),
+                        );
+                    }
+                }
+            }
             Popup::More => {
-                add("AI 活动与说明…", Open(Panel::Activity));
                 add("管理存储空间…", Open(Panel::Storage).when(ready));
                 add("重命名…", Open(Panel::Rename(self.selected)).when(idle));
                 add("校验版本完整性", Run("verify", String::new()).when(ready));
-                add(
-                    if self.privacy.apps {
-                        "停止统计应用时长"
-                    } else {
-                        "统计应用时长"
-                    },
-                    Toggle(crate::Toggle::Apps).when(!self.running),
-                );
                 add("打开项目文件夹", Folder);
             }
             Popup::Folder => {

@@ -37,6 +37,7 @@ impl Choice {
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Selection {
+    pub audit: Option<crate::disclosure::Audit>,
     pub alias: String,
     pub author: String,
     pub redactions: String,
@@ -250,7 +251,7 @@ fn timestamp(raw: &str) -> Result<String> {
 pub fn interval(v: &Visit) -> String {
     interval_for(v, false)
 }
-fn interval_for(v: &Visit, en: bool) -> String {
+pub(crate) fn interval_for(v: &Visit, en: bool) -> String {
     let o = &v.observation;
     let start = DateTime::parse_from_rfc3339(&o.started);
     let end = DateTime::parse_from_rfc3339(&o.ended);
@@ -275,12 +276,12 @@ fn interval_for(v: &Visit, en: bool) -> String {
             format!("{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
         };
         return format!(
-            "{} · {range} · {elapsed}",
+            "{}    {range}    {elapsed}",
             if o.source == "web" { "Web" } else { "Desktop" }
         );
     }
     format!(
-        "{} · {range} · {}",
+        "{}    {range}    {}",
         if o.source == "web" {
             "网页"
         } else {
@@ -292,7 +293,7 @@ fn interval_for(v: &Visit, en: bool) -> String {
 fn version_label(e: &Entry, names: bool, en: bool) -> Result<String> {
     let name = if names {
         format!(
-            "{} · ",
+            "{}    ",
             e.name.rsplit(['/', '\\']).next().unwrap_or_default()
         )
     } else {
@@ -306,44 +307,19 @@ fn version_label(e: &Entry, names: bool, en: bool) -> Result<String> {
         .unwrap_or(t);
     if en {
         return Ok(format!(
-            "{name}Version {} · {}",
+            "{name}Version {}    {}",
             e.ordinal.context("版本不可用")?,
             local.format("%Y-%m-%d %H:%M:%S %:z")
         ));
     }
     Ok(format!(
-        "{name}第 {} 版 · {}",
+        "{name}第 {} 版    {}",
         e.ordinal.context("版本不可用")?,
         local.format("%Y-%m-%d %H:%M:%S %:z")
     ))
 }
 fn session_label(kind: &str, en: bool) -> Option<&'static str> {
-    if en {
-        return Some(match kind {
-            "session.started" => "Recording started",
-            "session.ended" => "Recording ended",
-            "session.resumed" => "Recording resumed",
-            "session.paused" => "Recording paused",
-            "session.interrupted" => "Recording interrupted",
-            "coverage.gap" => "File monitoring gap",
-            "coverage.resumed" => "File monitoring resumed",
-            "ai.gap" => "Website monitoring gap",
-            "ai.resumed" => "Website monitoring resumed",
-            _ => return None,
-        });
-    }
-    Some(match kind {
-        "session.started" => "开始记录",
-        "session.ended" => "停止记录",
-        "session.resumed" => "继续记录",
-        "session.paused" => "暂停记录",
-        "session.interrupted" => "记录中断",
-        "coverage.gap" => "文件检查中断",
-        "coverage.resumed" => "文件检查恢复",
-        "ai.gap" => "网站识别中断",
-        "ai.resumed" => "网站识别恢复",
-        _ => return None,
-    })
+    crate::coverage::label(kind, en)
 }
 
 fn purpose(raw: &str, en: bool) -> &str {
@@ -427,14 +403,14 @@ pub(crate) fn compose(db: &Connection, options: &Selection, en: bool) -> Result<
     };
     let name = options.alias.trim();
     result.line("title", if name.is_empty() { title } else { name });
-    let mut header = vec![tr("学生节选", "Student selection")];
+    let mut header = Vec::new();
     if !name.is_empty() {
         header.insert(0, title);
     }
     if !options.author.trim().is_empty() {
         header.push(options.author.trim());
     }
-    result.line("bullet", header.join("    ·    "));
+    result.line("meta", header.join("     "));
     crate::coverage::add(&mut result, options, &activity, en)?;
     let header_size = result.blocks.len();
     let mut number = 0;
@@ -448,14 +424,17 @@ pub(crate) fn compose(db: &Connection, options: &Selection, en: bool) -> Result<
         let s = &n.statement;
         let visit = activity.visit(s.visit);
         number += 1;
-        let tool = if s.tool.is_empty() {
+        let hidden_interval = options.audit.is_some()
+            && s.visit != 0
+            && !options.appendix.iter().any(|(id, _)| *id == s.visit);
+        let tool = if s.tool.is_empty() || hidden_interval {
             tr("学生说明", "Student note")
         } else {
             s.tool.as_str()
         };
         let mut heading = format!("{} {number:03}    {tool}", tr("记录", "Entry"));
         if choice.text && !s.purpose.is_empty() {
-            heading.push_str(&format!(" · {}", purpose(&s.purpose, en)));
+            heading.push_str(&format!("    {}", purpose(&s.purpose, en)));
         }
         result.line("heading", heading);
         if choice.text {
@@ -467,18 +446,18 @@ pub(crate) fn compose(db: &Connection, options: &Selection, en: bool) -> Result<
                 "说明没有可分享的正文，请选截图或填写文字"
             );
             result.line(
-                "bullet",
+                "body",
                 match s.status.as_str() {
                     "none" => tr(
-                        "学生自述 · 我在这份作品中未使用 AI。",
-                        "Student statement · I did not use AI for this work.",
+                        "学生自述    我在这份作品中未使用 AI。",
+                        "Student statement    I did not use AI for this work.",
                     ),
                     "manual" | "pending" => tr("学生自述", "Student statement"),
                     _ => {
                         if s.status == "browsed" {
-                            tr("学生自述 · 只是浏览", "Student statement · Browsing only")
+                            tr("学生自述    只是浏览", "Student statement    Browsing only")
                         } else {
-                            tr("学生自述 · 使用了 AI", "Student statement · AI used")
+                            tr("学生自述    使用了 AI", "Student statement    AI used")
                         }
                     }
                 },
@@ -487,38 +466,40 @@ pub(crate) fn compose(db: &Connection, options: &Selection, en: bool) -> Result<
                 result.line(style, text);
             }
         }
-        if choice.version {
+        if choice.version && (options.audit.is_none() || options.versions.contains(&s.version)) {
             result.line(
-                "bullet",
+                "body",
                 format!(
-                    "{} · {}",
+                    "{}    {}",
                     tr("关联作品", "Linked work"),
                     version_label(version(s.version)?, options.names, en)?
                 ),
             );
         }
-        if choice.excerpt {
+        if choice.excerpt
+            && (s.version == 0 || options.audit.is_none() || options.versions.contains(&s.version))
+        {
             ensure!(!s.excerpt.trim().is_empty(), "作品节选已不可用");
             result.line("label", tr("学生选录的作品片段", "Selected excerpt"));
             result.line("quote", s.excerpt.trim());
         }
-        if choice.source {
+        if choice.source && (options.audit.is_none() || options.sources.contains(&s.source)) {
             result.line(
-                "bullet",
+                "body",
                 format!(
-                    "{} · {}",
+                    "{}    {}",
                     tr("关联资料", "Linked source"),
                     citation(s.source)?
                 ),
             );
         }
-        if choice.time {
+        if choice.time && options.audit.is_none() {
             let v = visit.context("此说明没有设备时段")?;
             result.line(
                 "meta",
                 format!(
-                    "{} · {}",
-                    tr("设备记录 · 前台停留", "Device record · Foreground time"),
+                    "{}    {}",
+                    tr("设备记录    前台停留", "Device record    Foreground time"),
                     interval_for(v, en)
                 ),
             );
@@ -544,7 +525,7 @@ pub(crate) fn compose(db: &Connection, options: &Selection, en: bool) -> Result<
             result.pictures.push(Picture {
                 id: *id,
                 caption: format!(
-                    "{} {number:03} · {tool} · {} {index}",
+                    "{} {number:03}    {tool}    {} {index}",
                     tr("记录", "Entry"),
                     tr("聊天截图", "Chat screenshot")
                 ),
@@ -555,9 +536,9 @@ pub(crate) fn compose(db: &Connection, options: &Selection, en: bool) -> Result<
             result.line(
                 "meta",
                 if en {
-                    format!("Figure {number:03} · Selected chat screenshots · {index}")
+                    format!("Figure {number:03}    Selected chat screenshots    {index}")
                 } else {
-                    format!("附图 {number:03} · 学生选取的聊天截图，共 {index} 张")
+                    format!("附图 {number:03}    学生选取的聊天截图，共 {index} 张")
                 },
             );
         }
@@ -579,83 +560,115 @@ pub(crate) fn compose(db: &Connection, options: &Selection, en: bool) -> Result<
             let prefix = if options.names {
                 String::new()
             } else {
-                format!("{} {file} · ", tr("作品", "Document"))
+                format!("{} {file}    ", tr("作品", "Document"))
             };
-            result.line(
-                "bullet",
-                format!("{prefix}{}", version_label(v, options.names, en)?),
-            );
+            result.line("body", {
+                let discovery = if v.detail.contains(crate::workspace::REOPENED) {
+                    tr(
+                        "    重开后发现，时间为发现时间",
+                        "    Discovered on reopen, time of discovery",
+                    )
+                } else {
+                    ""
+                };
+                format!(
+                    "{prefix}{}{discovery}",
+                    version_label(v, options.names, en)?
+                )
+            });
         }
     }
     if options.diffs {
-        ensure!(
-            versions.len() == 2
-                && !versions[0].resource.is_empty()
-                && versions[0].resource == versions[1].resource,
-            "展示正文改动需明确选择同一文件的两个版本"
-        );
-        let (a, b) = (versions[0], versions[1]);
-        result.line(
+        if options.audit.is_none() {
+            ensure!(
+                versions.len() == 2
+                    && !versions[0].resource.is_empty()
+                    && versions[0].resource == versions[1].resource,
+                "展示正文改动需明确选择同一文件的两个版本"
+            );
+        }
+        let mut prior = HashMap::new();
+        let mut docs = HashMap::new();
+        for b in versions.iter().copied() {
+            let next = docs.len() + 1;
+            let file_number = *docs.entry(&b.resource).or_insert(next);
+            if b.resource.is_empty() {
+                continue;
+            }
+            let Some(a) = prior.insert(&b.resource, b) else {
+                continue;
+            };
+            let doc = if options.names {
+                b.name
+                    .rsplit(['/', '\\'])
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned()
+            } else {
+                format!("{} {}", tr("作品", "Document"), file_number)
+            };
+            result.line(
             "label",
             if en {
                 format!(
-                    "Version {} → {} · Underline marks new wording. Strikethrough marks deletions.",
+                    "{doc}    Version {} → {}    Underline marks new wording. Strikethrough marks deletions.",
                     a.ordinal.unwrap(),
                     b.ordinal.unwrap()
                 )
             } else {
                 format!(
-                    "第 {} 版 → 第 {} 版  ·  下划线为新增或替换，删除线为删去",
+                    "{doc}    第 {} 版 → 第 {} 版   下划线为新增或替换，删除线为删去",
                     a.ordinal.unwrap(),
                     b.ordinal.unwrap()
                 )
             },
         );
-        let (summary, changes) =
-            document::diff(db, &b.name, &a.hash, &b.hash, &options.redactions)?;
-        if changes.is_empty() {
-            result.line(
-                "body",
-                if summary.contains("SHA-256") {
-                    tr(
-                        "该格式无法可靠比较正文。",
-                        "Text comparison is unavailable for this format.",
-                    )
-                } else if en {
-                    "No comparable text changes were found."
-                } else {
-                    &summary
-                },
-            );
-        }
-        for change in changes {
-            let marks: Vec<_> = change
-                .runs
-                .into_iter()
-                .map(|r| Fragment {
-                    kind: r.kind,
-                    text: if en && r.text == "••• 已隐藏段落" {
-                        "••• Redacted paragraph".into()
+            let (summary, changes) =
+                document::diff(db, &b.name, &a.hash, &b.hash, &options.redactions)?;
+            if changes.is_empty() {
+                result.line(
+                    "body",
+                    if summary.contains("SHA-256") {
+                        tr(
+                            "该格式无法可靠比较正文。",
+                            "Text comparison is unavailable for this format.",
+                        )
+                    } else if en {
+                        "No comparable text changes were found."
                     } else {
-                        r.compact.unwrap_or(r.text)
+                        &summary
                     },
-                })
-                .collect();
-            let text = marks.iter().map(|m| m.text.as_str()).collect::<String>();
-            result.blocks.push(Block {
-                style: "diff".into(),
-                text,
-                marks,
-            });
-        }
-        if summary.contains("预览已截断") {
-            result.line(
-                "meta",
-                tr(
-                    "较长的比较仅展示部分改动。",
-                    "Only part of this long comparison is shown.",
-                ),
-            );
+                );
+            }
+            for change in changes {
+                let marks: Vec<_> = change
+                    .runs
+                    .into_iter()
+                    .map(|r| Fragment {
+                        kind: r.kind,
+                        text: if en && r.text == "••• 已隐藏段落" {
+                            "••• Redacted paragraph".into()
+                        } else {
+                            r.compact.unwrap_or(r.text)
+                        },
+                    })
+                    .collect();
+                let text = marks.iter().map(|m| m.text.as_str()).collect::<String>();
+                result.blocks.push(Block {
+                    style: "diff".into(),
+                    text,
+                    marks,
+                });
+            }
+            if summary.contains("预览已截断") {
+                result.line(
+                    "meta",
+                    tr(
+                        "较长的比较仅展示部分改动。",
+                        "Only part of this long comparison is shown.",
+                    ),
+                );
+            }
         }
     }
     if !options.sources.is_empty() {
@@ -666,24 +679,24 @@ pub(crate) fn compose(db: &Connection, options: &Selection, en: bool) -> Result<
     }
     for (i, frame) in options.frames.iter().enumerate() {
         let caption = format!(
-            "{} {} · {}",
+            "{} {}    {}",
             tr("写作画面", "Writing screenshot"),
             i + 1,
             timestamp(frame)?
         );
         result.pictures.push(Picture { id: 0, caption });
     }
-    if !options.frames.is_empty() {
+    if !options.frames.is_empty() && options.audit.is_none() {
         result.line(
             "heading",
             if en {
-                format!("Writing screenshots · {}", options.frames.len())
+                format!("Writing screenshots    {}", options.frames.len())
             } else {
-                format!("附图 · 写作画面，共 {} 张", options.frames.len())
+                format!("附图    写作画面，共 {} 张", options.frames.len())
             },
         );
     }
-    if options.sessions {
+    if options.sessions && options.audit.is_none() {
         let mut events = options
             .events
             .iter()
@@ -713,38 +726,104 @@ pub(crate) fn compose(db: &Connection, options: &Selection, en: bool) -> Result<
             .iter()
             .filter(|v| v.status != "mistake")
             .collect::<Vec<_>>();
+        let expected = visits.iter().map(|v| (v.id, v.note)).collect::<Vec<_>>();
+        let selected: HashSet<_> = options.appendix.iter().copied().collect();
         ensure!(
-            options
-                .appendix
-                .iter()
-                .copied()
-                .eq(visits.iter().map(|v| (v.id, v.note))),
+            (options.audit.is_some()
+                && selected.len() == options.appendix.len()
+                && expected.iter().filter(|id| selected.contains(id)).count() == selected.len())
+                || expected == options.appendix,
             "时段或确认状态已变化，请重新核对附录"
         );
         result.line(
             "heading",
-            tr(
-                "设备记录 · 全部已识别的前台时段",
-                "Device record · All identified foreground intervals",
-            ),
+            if selected.len() == expected.len() {
+                tr(
+                    "设备记录    全部已识别的前台时段",
+                    "Device record    All identified foreground intervals",
+                )
+            } else {
+                tr(
+                    "设备记录    已分享的前台时段",
+                    "Device record    Shared foreground intervals",
+                )
+            },
         );
         for v in visits.into_iter().rev() {
+            if !selected.contains(&(v.id, v.note)) {
+                continue;
+            }
+            if options.audit.is_some() {
+                crate::disclosure::status(&mut result, v, &activity, options);
+                continue;
+            }
             result.line(
                 "label",
-                format!("{}  ·  {}", v.observation.tool, description(&v.status, en)),
+                format!("{}      {}", v.observation.tool, description(&v.status, en)),
             );
             result.line("body", interval_for(v, en));
         }
         has_times = true;
     }
+    let has_signals = options.audit.as_ref().is_some_and(|a| {
+        a.signals
+            .iter()
+            .any(|(_, k, _)| crate::coverage::label(k, en).is_some())
+            || entries
+                .iter()
+                .any(|e| crate::coverage::label(&e.kind, en).is_some())
+    });
     ensure!(
-        result.blocks.len() > header_size || !options.deleted.is_empty(),
+        result.blocks.len() > header_size
+            || !options.deleted.is_empty()
+            || has_signals
+            || options.audit.is_some()
+                && (options.retained.is_some_and(|n| n > 0)
+                    || !activity.visits.is_empty()
+                    || entries.iter().any(ai::is_version)
+                    || !sources.is_empty()
+                    || !ai::prepared(db)?.is_empty()),
         "请至少选一条说明、一张图片、一个版本、资料或会话记录"
     );
-    if has_times {
+    if options.audit.is_some() {
+        crate::disclosure::describe(
+            &mut result,
+            options,
+            &entries,
+            &activity,
+            &sources,
+            &ai::prepared(db)?,
+        )?;
+        if !result.pictures.is_empty() {
+            let count = result.pictures.len();
+            result.line(
+                "heading",
+                if en {
+                    format!("Figures    {count}")
+                } else {
+                    format!("证据附图    共 {count} 张")
+                },
+            );
+        }
+    } else if has_times {
         result.line("meta",tr("前台停留仅表示工具当时可见，不能据此判断是否发生对话。暂停、未授权与失联时段可能没有记录。","Foreground time cannot establish that a conversation took place. Paused, disconnected or unauthorized intervals may be missing."));
     }
     for block in &mut result.blocks {
+        if options.audit.is_some()
+            && matches!(
+                block.style.as_str(),
+                "question" | "subheading" | "bullet" | "nested"
+            )
+        {
+            block.text = block
+                .text
+                .strip_prefix("• ")
+                .unwrap_or(&block.text)
+                .to_string();
+            if matches!(block.style.as_str(), "bullet" | "nested") {
+                block.style = "body".into();
+            }
+        }
         let safe = redacted(&block.text, &options.redactions);
         if safe != block.text {
             block.marks.clear();

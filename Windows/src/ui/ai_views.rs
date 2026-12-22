@@ -23,17 +23,20 @@ impl Studio<'_> {
             Action::Ai(C::Manual),
         );
         self.primary(c.at(c.w - 74., 17., 74., 29.), "完成", Action::Dismiss);
+        let legacy = a
+            .project()
+            .is_some_and(|p| !p.apps.is_empty() || p.counts.iter().any(|&v| v > 0));
+        let tabs = ["AI 使用", "学生声明", "其他活动"];
         self.segments(
             c.row(61., 30.),
-            &["AI 使用", "学生说明", "识别设置", "其他活动"],
-            a.ai.page,
-            |i| Action::Ai(C::Page(i)),
+            &tabs[..if legacy { 3 } else { 2 }],
+            if a.ai.page == 3 { 2 } else { a.ai.page },
+            |i| Action::Ai(C::Page(if i == 2 { 3 } else { i })),
         );
         let view = c.row(107., c.h - 157.);
         match a.ai.page {
             0 => self.foreground_list(view),
             1 => self.student_notes(view),
-            2 => self.tool_settings(view),
             _ => self.other_activity(view),
         }
         self.d.text(
@@ -49,52 +52,14 @@ impl Studio<'_> {
     }
     fn foreground_list(&mut self, area: Rect) {
         let a = self.a;
-        let consent = &a.ai.consent;
         let active = &a.history.state.activity;
-        let head = area.row(0., 110.);
-        self.d.fill(head, 13., self.p.group);
-        let c = head.inset(15., 0.);
-        self.d.text(
-            c.row(9., 23.),
-            "仅在记录此项目时识别",
-            font(14).bold(),
-            self.p.text,
-        );
-        self.link(
-            c.at(c.w - 100., 8., 100., 26.),
-            "识别设置…",
-            Action::Ai(C::Page(2)),
-        );
-        self.d.text(c.row(35.,33.),"只记录工具、来源和前台时段。网站需要扩展授权。识别不读取输入或对话，屏幕截图另有隐私设置。",font(12).wrap(),self.p.secondary);
-        self.check(
-            c.at(0., 72., 120., 27.),
-            "桌面应用",
-            consent.apps,
-            Action::Ai(C::Apps),
-        );
-        self.check(
-            c.at(141., 72., 177., 27.),
-            "已授权的网站",
-            consent.web,
-            Action::Ai(C::Web),
-        );
-        if !a.running
-            && !a.history.state.root.is_empty()
-            && a.project().is_some_and(|p| !p.archived)
-        {
-            self.button(
-                c.at(c.w - 164., 71., 164., 28.),
-                "记录文件与 AI 活动",
-                Action::Ai(C::Start).when(consent.enabled()),
-            );
-        }
-        let view = area.row(120., area.h - 120.);
+        let view = area;
         if active.visits.is_empty() {
             self.empty(
                 view,
                 Icon::Clock,
                 "尚无前台活动",
-                "可手动添加说明。「仅记录文件」不会启用识别。",
+                "你可以在这里解释一次访问，也可以手动添加说明。",
             );
             return;
         }
@@ -200,11 +165,17 @@ impl Studio<'_> {
                             font(13),
                             u.p.text,
                         );
+                        let missing = essay_history::disclosure::needs_reason(v);
+                        let meta = if missing {
+                            format!("{meta}    未说明理由")
+                        } else {
+                            meta
+                        };
                         u.d.text(
                             cell.at(37., 29., cell.w - 236., 21.),
                             &meta,
                             font(12),
-                            u.p.secondary,
+                            if missing { u.p.remove } else { u.p.secondary },
                         );
                         if v.note > 0 {
                             u.link(
@@ -331,7 +302,7 @@ impl Studio<'_> {
             },
         );
     }
-    fn tool_settings(&mut self, r: Rect) {
+    pub(super) fn tool_settings(&mut self, r: Rect) {
         let a = self.a;
         self.field(r.at(0., 1., r.w - 146., 29.), Field::AiQuery, "搜索工具");
         self.button(
@@ -340,9 +311,9 @@ impl Studio<'_> {
             Action::Ai(C::Folder),
         );
         self.d.text(
-            r.row(39., 24.),
-            "取消勾选以停止统计该工具。空闲 5 分钟后暂停计时。截图排除需另行设置。",
-            font(12),
+            r.row(36., 36.),
+            "网站需单独授权。仅识别获准的前台标签页。关闭工具计时后，屏幕仍会按录制范围截图。",
+            font(12).wrap(),
             self.p.secondary,
         );
         let query = a.field(Field::AiQuery).trim().to_lowercase();
@@ -354,7 +325,7 @@ impl Studio<'_> {
                 t.name.to_lowercase().contains(&query) || t.web.iter().any(|v| v.contains(&query))
             })
             .collect();
-        let list = r.row(71., r.h - 71.);
+        let list = r.row(78., r.h - 78.);
         if tools.is_empty() {
             self.empty(list, Icon::Search, "没有匹配的工具", "仍可手动添加说明。");
             return;
@@ -382,7 +353,7 @@ impl Studio<'_> {
                     u.check(
                         row.at(0., 0., row.w - 235., 39.),
                         &t.name,
-                        !a.ai.consent.excluded.contains(&t.name),
+                        !a.form.options_tools.excluded.contains(&t.name),
                         Action::Ai(C::Tool(*idx)),
                     );
                 }
@@ -409,8 +380,12 @@ impl Studio<'_> {
             return;
         };
         let [keys, clicks, scroll, distance] = p.counts;
-        self.d
-            .text(r.row(3., 24.), "输入统计", font(14).bold(), self.p.text);
+        self.d.text(
+            r.row(3., 24.),
+            "旧版输入统计 · 已停止采集",
+            font(14).bold(),
+            self.p.text,
+        );
         self.d.text(
             r.row(34., 24.),
             &format!(

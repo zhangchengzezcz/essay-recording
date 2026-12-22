@@ -3,7 +3,6 @@ import SwiftUI
 struct WorkspaceView: View {
     @Bindable var store: HistoryStore
     let research: Bool
-    let startFiles: () -> Void
     let timeline: (Int64) -> Void
     private var query: String {
         get { research ? store.position.sourceQuery : store.position.fileQuery }
@@ -41,6 +40,17 @@ struct WorkspaceView: View {
             } else {
                 header
                 Divider()
+                if !research && !state.workspace_issue.isEmpty {
+                    HStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        Text(L10n.history(state.workspace_issue)).font(.callout)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button(L10n.text("Recheck All Files")) { store.send("rescan", store.activeSession) }
+                            .disabled(store.busy)
+                    }.padding(.horizontal, 18).padding(.vertical, 10)
+                    Divider()
+                }
                 if research { library }
                 else if showHistory || state.root.isEmpty { allVersions }
                 else if files.isEmpty {
@@ -127,8 +137,6 @@ struct WorkspaceView: View {
                     Button(L10n.text("Add Folders or Files…")) { store.chooseResearch() }
                     Button(L10n.text("Add Web Link…")) { store.prompt = "link" }
                 } label: { Label(L10n.text("Add sources"), systemImage: "plus") }.fixedSize().disabled(store.busy)
-            } else if !state.root.isEmpty && !store.recording {
-                Button(L10n.text("Files only"), action: startFiles).modifier(QuietControl()).fixedSize().disabled(store.busy)
             }
         }.padding(.horizontal, 18).padding(.vertical, 13)
         .task(id: query) {

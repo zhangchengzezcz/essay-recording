@@ -7,15 +7,15 @@ impl Studio<'_> {
             Panel::Welcome(_) => (560., 470.),
             Panel::Profile => (490., 384.),
             Panel::Update => (504., if self.a.updates.active() { 274. } else { 216. }),
-            Panel::New => (460., 188.),
+            Panel::New => (460., 150.),
             Panel::Rename(_) => (380., 150.),
             Panel::Interval => (296., 160.),
             Panel::Options => (
-                400.,
-                if self.a.form.options.preset == 4 {
-                    590.
+                530.,
+                if self.a.form.options.preset == 4 && self.a.form.options_tab == 0 {
+                    604.
                 } else {
-                    410.
+                    536.
                 },
             ),
             Panel::Frame(_) => (
@@ -124,7 +124,7 @@ impl Studio<'_> {
                     (
                         Icon::Document,
                         "过程报告",
-                        "自由选择要分享的内容，隐藏敏感文字，先逐页预览再导出 PDF。",
+                        "默认分享全部可用证据。省略时需说明理由，导出前可逐页预览。",
                     ),
                 ]
                 .into_iter()
@@ -189,9 +189,9 @@ impl Studio<'_> {
                     p.secondary,
                 );
                 d.text(
-                    c.row(282., 23.),
-                    "在左侧栏切换录制、时间线、文件与版本、资料库与导出。",
-                    font(13).center(),
+                    c.row(290., 85.),
+                    "录制包括所选画面、前台应用和已授权网站。关闭窗口后托盘继续录制，退出即停止。\n记录保存在本机。分享前请预览报告，缺口与排除项会列出。\n前台活动不能判定是否使用 AI。",
+                    font(13).center().wrap(),
                     p.secondary,
                 )
             }
@@ -327,16 +327,6 @@ impl Studio<'_> {
                 self.p.text,
             );
             self.field(c.row(52., 28.), Field::Title, "项目名称（例如：物理论文）");
-            if new {
-                self.d
-                    .text(c.at(0., 97., 71., 26.), "截图间隔", font(13), self.p.text);
-                self.picker(
-                    c.at(79., 97., 134., 26.),
-                    &interval(self.a.form.seconds),
-                    Pick::Interval,
-                    true,
-                )
-            }
             self.actions(
                 r,
                 if new { "创建" } else { "保存" },
@@ -424,22 +414,48 @@ impl Studio<'_> {
         let f = &self.a.form;
         let o = &f.options;
         self.d
-            .text(c.row(15., 26.), "录制范围", font(16).bold(), self.p.text);
+            .text(c.row(15., 26.), "录制设置", font(18).bold(), self.p.text);
         self.segments(
-            c.row(51., 28.),
+            c.row(52., 28.),
+            &["录制范围", "应用与网站"],
+            f.options_tab,
+            |i| Action::Choose(Pick::OptionsTab, i),
+        );
+        if f.options_tab == 1 {
+            self.tool_settings(c.row(97., c.h - 160.));
+            self.actions(r, "应用", true);
+            return;
+        }
+        let mut y = 98.;
+        self.d
+            .text(c.at(0., y, 82., 26.), "来源", font(13), self.p.text);
+        self.segments(
+            c.at(94., y, c.w - 94., 26.),
             &["所选屏幕", "所有屏幕", "指定窗口"],
             f.target.scope,
             |i| Action::Choose(Pick::Scope, i),
         );
+        y += 37.;
+        if f.target.scope == 0 {
+            self.d
+                .text(c.at(0., y, 82., 26.), "显示器", font(13), self.p.text);
+            self.picker(
+                c.at(94., y, c.w - 94., 26.),
+                f.target.label(),
+                Pick::Display,
+                true,
+            );
+            y += 37.;
+        }
         let window = f.target.scope == 2;
         self.d.text(
-            c.at(0., 90., 74., 26.),
+            c.at(0., y, 82., 26.),
             if window { "窗口" } else { "排除应用" },
             font(13),
             self.p.text,
         );
         self.picker(
-            c.at(78., 90., 236., 26.),
+            c.at(94., y, c.w - 140., 26.),
             if window {
                 f.target.label()
             } else if o.exclude.is_empty() {
@@ -451,20 +467,30 @@ impl Studio<'_> {
             true,
         );
         self.icon_button(
-            c.at(321., 90., 37., 26.),
+            c.at(c.w - 37., y, 37., 26.),
             Icon::Refresh,
-            "刷新窗口与应用",
+            "刷新屏幕、窗口与应用",
             Action::RefreshTargets,
         );
+        y += 37.;
         self.d
-            .text(c.at(0., 127., 74., 26.), "遮挡区域", font(13), self.p.text);
+            .text(c.at(0., y, 82., 26.), "截图间隔", font(13), self.p.text);
         self.picker(
-            c.at(78., 127., c.w - 78., 26.),
+            c.at(94., y, c.w - 94., 26.),
+            &interval(f.seconds),
+            Pick::Interval,
+            true,
+        );
+        y += 37.;
+        self.d
+            .text(c.at(0., y, 82., 26.), "遮挡区域", font(13), self.p.text);
+        self.picker(
+            c.at(94., y, c.w - 94., 26.),
             MASKS[o.preset],
             Pick::Mask,
             true,
         );
-        let mut y = 165.;
+        y += 37.;
         if o.preset == 4 {
             let region = c.row(y, 99.);
             self.d.fill(region, 9., self.p.group);
@@ -476,7 +502,7 @@ impl Studio<'_> {
             self.hit(region, "拖动框选要遮挡的位置", Action::MaskDrag);
             y += 108.;
             for (i, label) in ["左", "上", "宽", "高"].iter().enumerate() {
-                let col = c.at(i as f32 * 90., y, 88., 25.);
+                let col = c.at(i as f32 * 122., y, 116., 25.);
                 self.d.text(col, label, font(12), self.p.secondary);
                 self.field(col.at(19., 0., 49., 25.), Field::Mask(i), label);
                 self.d
@@ -490,63 +516,15 @@ impl Studio<'_> {
             );
             y += 64.;
         }
-        self.button(
-            c.at(0., y, 120., 26.),
-            "预览实际范围",
-            Action::Preview.when(!self.a.running),
-        );
-        self.d.text(
-            c.at(130., y, 170., 26.),
-            "预览不会保存。",
-            font(11),
-            self.p.secondary,
-        );
-        y += 40.;
         self.divider(c.x, c.y + y, c.w);
         self.check(
             c.row(y + 14., 26.),
-            "统计键鼠操作次数",
-            o.input,
-            Action::Toggle(Toggle::Input),
-        );
-        self.check(
-            c.row(y + 47., 26.),
             "智能截图 · 跳过相似画面",
             o.smart,
             Action::Toggle(Toggle::Smart),
         );
-        self.d.text(
-            c.row(y + 80., 32.),
-            "按所选间隔检查画面。立即截图始终保存。",
-            font(12).wrap(),
-            self.p.secondary,
-        );
+        self.d.text(c.row(y+47.,43.), "只在录制中读取画面。已知浏览器和密码管理器出现在范围内时跳过截图。请先遮挡其他敏感内容。",font(12).wrap(),self.p.secondary);
         self.actions(r, "应用", true);
-        if let Some(image) = f.previews.get(f.preview_page) {
-            let space = (self.all.end() - r.end() - 34.).min(360.);
-            let preview = rect(r.end() + 14., r.cy() - 137., space, 274.);
-            self.card(preview, 16.);
-            self.d.raster(preview.inset(10., 0.).row(12., 210.), image);
-            let bottom = preview.row(230., 30.);
-            self.d.text(
-                bottom,
-                &format!("屏幕 {} / {}", f.preview_page + 1, f.previews.len()),
-                font(12).center(),
-                self.p.secondary,
-            );
-            self.icon_button(
-                bottom.at(8., 0., 32., 30.),
-                Icon::Left,
-                "上一个屏幕",
-                Action::PreviewPage(f.preview_page.saturating_sub(1)).when(f.preview_page > 0),
-            );
-            self.icon_button(
-                bottom.at(space - 40., 0., 32., 30.),
-                Icon::Right,
-                "下一个屏幕",
-                Action::PreviewPage(f.preview_page + 1).when(f.preview_page + 1 < f.previews.len()),
-            );
-        }
     }
 }
 

@@ -99,7 +99,7 @@ struct ProjectTimeline: View {
         var raw = project.timeline
         for item in store.snapshot.entries {
             guard let date = item.date, item.kind != "ai.image" else { continue }
-            if item.kind == "ai.visit" && kind != "ai." { continue }
+
             let detail: String
             if item.kind == "ai.visit" { detail = store.snapshot.activity.visit(item.id)?.description ?? "" }
             else if item.kind == "ai.note" { detail = store.snapshot.activity.note(item.id)?.summary ?? "" }
@@ -110,7 +110,7 @@ struct ProjectTimeline: View {
         }
         let filtered = raw.filter { e in
             if !showNoise && kind.isEmpty && e.kind == "file.modified" { return false }
-            let match = kind.isEmpty || e.kind.hasPrefix(kind) || (kind == "file." && e.kind.hasPrefix("version."))
+            let match = kind.isEmpty || (kind == "coverage." && RecordingEvidence.isGap(e.kind)) || e.kind.hasPrefix(kind) || (kind == "file." && e.kind.hasPrefix("version."))
             return match && (session.isEmpty || e.session.lowercased() == session.lowercased())
                 && (query.isEmpty || e.detail.localizedCaseInsensitiveContains(query) || label(e).localizedCaseInsensitiveContains(query))
         }.sorted {
@@ -287,7 +287,7 @@ struct ProjectTimeline: View {
     private func row(_ entry: DisplayRow) -> some View {
         let iconName = entry.kind.hasPrefix("session.") ? "clock"
             : entry.kind.hasPrefix("reference.") ? "books.vertical"
-            : entry.kind == "coverage.gap" ? "exclamationmark.triangle"
+            : RecordingEvidence.isGap(entry.kind) ? "exclamationmark.triangle"
             : entry.kind.hasPrefix("ai.") ? "sparkles"
             : !entry.batchItems.isEmpty ? "folder"
             : "doc.text"
@@ -359,6 +359,7 @@ struct ProjectTimeline: View {
 
     private func label(_ entry: TimelineEntry) -> String {
         if let item = entry.entry { return item.title }
+        if let label = RecordingEvidence.label(entry.kind) { return label }
         return switch entry.kind {
         case "session.interrupted": L10n.text("Last recording ended unexpectedly")
         case "capture.excluded": L10n.text("Skipped for privacy")

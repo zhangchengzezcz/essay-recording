@@ -158,6 +158,8 @@ enum Drag {
 pub struct Window {
     hwnd: HWND,
     app: App,
+    tray: tray::Tray,
+    taskbar_created: u32,
     canvas: Canvas,
     mode: Mode,
     scale: f32,
@@ -590,6 +592,20 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
     // Common dialogs synchronously pump messages. Never drop lock/sleep
     // notifications or resume a stale capture when returning from a picker.
     match msg {
+        tray::EVENT => {
+            let paused = WINDOW.with(|cell| {
+                cell.try_borrow().ok().and_then(|guard| {
+                    guard
+                        .as_ref()
+                        .filter(|win| win.app.running)
+                        .map(|win| win.app.paused)
+                })
+            });
+            if let Some(paused) = paused {
+                tray::event(hwnd, l as u32, paused);
+            }
+            return 0;
+        }
         WM_DISPLAYCHANGE => INTERRUPT.with(|i| i.set(2)),
         WM_WTSSESSION_CHANGE if matches!(w, 1 | 2 | 3 | 4 | 7) => {
             INTERRUPT.with(|i| i.set(i.get().max(1)))
@@ -640,6 +656,53 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
             win.invalidate();
         }
         match msg {
+            _ if win.taskbar_created != 0 && msg == win.taskbar_created => {
+                win.tray.reset();
+                win.tray.sync(hwnd, &win.app);
+                if win.app.running && !win.tray.available() {
+                    tray::show(hwnd);
+                }
+            }
+            WM_ENDSESSION if w != 0 => {
+                win.app.stop();
+                win.tray.remove(hwnd);
+            }
+            tray::COMMAND => {
+                if !win.app.running {
+                    return Some(0);
+                }
+                match w {
+                    tray::OPEN => tray::show(hwnd),
+                    tray::PAUSE if win.app.paused == (l != 0) => {
+                        if win.app.paused {
+                            tray::show(hwnd);
+                            if let Err(e) = win.app.start() {
+                                win.app.fail(e);
+                            }
+                        } else {
+                            win.app.pause("");
+                        }
+                    }
+                    tray::STOP | tray::QUIT => {
+                        win.app.stop();
+                        win.tray.remove(hwnd);
+                        tray::show(hwnd);
+                        if w == tray::QUIT {
+                            PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                        }
+                    }
+                    _ => {}
+                }
+                win.invalidate();
+            }
+            WM_SIZE if w == SIZE_MINIMIZED as usize && win.app.running => {
+                win.tray.sync(hwnd, &win.app);
+                if !win.tray.available() {
+                    win.app.event("capture.hidden", "");
+                    win.app.pause("系统托盘不可用，录制已暂停。");
+                }
+                win.invalidate()
+            }
             WM_SIZE | REFRESH => win.invalidate(),
             WM_DPICHANGED => {
                 let r = &*(l as *const RECT);
@@ -719,6 +782,17 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
             WM_TIMER => {
                 win.read_edit();
                 win.app.tick();
+                win.tray.sync(hwnd, &win.app);
+                if win.app.running
+                    && !win.tray.available()
+                    && (IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0)
+                {
+                    if !win.app.paused {
+                        win.app.event("capture.hidden", "");
+                        win.app.pause("系统托盘不可用，录制已暂停。");
+                    }
+                    tray::show(hwnd);
+                }
                 win.app.poll_updates(
                     hwnd,
                     false,
@@ -755,13 +829,29 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
                 win.invalidate()
             }
             WM_ACTIVATE => {
+                if w & 0xffff != 0 {
+                    win.app.recheck_workspaces = true;
+                }
                 win.app.poll_updates(hwnd, true, false, true);
             }
             WM_POWERBROADCAST if w == 18 || w == 7 => {
+                win.app.recheck_workspaces = true;
                 win.app.poll_updates(hwnd, false, true, true);
                 return Some(1);
             }
             WM_CLOSE => {
+                if win.app.running {
+                    win.tray.sync(hwnd, &win.app);
+                    if win.tray.available() {
+                        win.read_edit();
+                        ShowWindow(hwnd, SW_HIDE);
+                    } else {
+                        win.app
+                            .pause("无法显示系统托盘，录制已暂停。请先停止录制再关闭窗口。");
+                        win.invalidate();
+                    }
+                    return Some(0);
+                }
                 if win.app.busy() {
                     win.app.fail("正在处理项目，请等当前操作完成后再关闭。");
                     win.invalidate();
@@ -780,11 +870,22 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
                     return Some(0);
                 }
                 win.app.stop();
+                win.tray.remove(hwnd);
                 win.edit = None;
                 let _ = fs::remove_file(appearance::draft());
                 DestroyWindow(hwnd);
             }
             _ => return None,
+        }
+        if matches!(
+            msg,
+            WM_LBUTTONUP
+                | tray::COMMAND
+                | WM_WTSSESSION_CHANGE
+                | WM_POWERBROADCAST
+                | WM_DISPLAYCHANGE
+        ) {
+            win.tray.sync(hwnd, &win.app);
         }
         Some(0)
     });
@@ -855,6 +956,8 @@ unsafe fn open() -> Result<(), String> {
     let win = Window {
         hwnd,
         app,
+        tray: Default::default(),
+        taskbar_created: RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
         canvas,
         mode,
         scale,
@@ -886,7 +989,12 @@ unsafe fn open() -> Result<(), String> {
         DispatchMessageW(&msg);
     }
     WINDOW.with(|cell| {
-        cell.borrow_mut().take();
+        if let Some(mut win) = cell.borrow_mut().take() {
+            if win.app.running {
+                win.app.stop();
+            }
+            win.tray.remove(hwnd);
+        }
     });
     Ok(())
 }
@@ -896,10 +1004,7 @@ pub fn run() -> Result<(), String> {
         if !mutex.is_null() && GetLastError() == ERROR_ALREADY_EXISTS {
             let hwnd = FindWindowW(null(), wide("essay recording").as_ptr());
             if !hwnd.is_null() {
-                if IsIconic(hwnd) != 0 {
-                    ShowWindow(hwnd, SW_RESTORE);
-                }
-                SetForegroundWindow(hwnd);
+                tray::show(hwnd);
             }
             CloseHandle(mutex);
             return Ok(());

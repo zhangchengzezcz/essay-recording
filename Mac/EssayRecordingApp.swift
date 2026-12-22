@@ -6,7 +6,14 @@ final class Delegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         SoftwareUpdate.shared.start()
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !WritingProcessController.shared.recordingState.isActive }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag, WritingProcessController.shared.recordingState.isActive {
+            WritingProcessController.shared.windowAccess.reveal()
+            return false
+        }
+        return true
+    }
     func applicationWillTerminate(_ notification: Notification) {
         WritingProcessController.shared.stopRecording()
     }

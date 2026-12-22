@@ -233,6 +233,9 @@ impl App {
         Ok(())
     }
     pub fn compose(&mut self) -> Result<(), String> {
+        self.review_report(false)
+    }
+    pub fn review_report(&mut self, review: bool) -> Result<(), String> {
         if self.report_job.is_some() || self.history.busy() {
             return Err("请先等待当前操作完成。".into());
         }
@@ -242,6 +245,44 @@ impl App {
         options.redactions = self.field(Field::Redactions).to_owned();
         let project = self.project().ok_or("请先打开项目。")?.clone();
         let history = self.history.state.clone();
+        for (i, row) in options.omissions.iter().enumerate() {
+            options.reasons.insert(
+                row.key.clone(),
+                self.field(Field::Omission(i)).trim().to_string(),
+            );
+        }
+        let rows = options
+            .omissions(&project, &history)
+            .map_err(|e| e.to_string())?;
+        let missing = rows.iter().position(|row| {
+            !options
+                .reasons
+                .get(&row.key)
+                .is_some_and(|s| essay_history::disclosure::valid_reason(s))
+        });
+        if review && rows.is_empty() {
+            self.form.report.omissions.clear();
+            self.notice = "所有可分享的记录都已包含。".into();
+            return Ok(());
+        }
+        if let Some(first) = missing.or_else(|| review.then_some(0)) {
+            self.fields
+                .retain(|key, _| !matches!(key, Field::Omission(_)));
+            for (i, row) in rows.iter().enumerate() {
+                self.set(
+                    Field::Omission(i),
+                    options.reasons.get(&row.key).cloned().unwrap_or_default(),
+                );
+            }
+            self.form.report.omissions = rows;
+            self.form.report.reasons = options.reasons;
+            self.form.report_group = 6;
+            self.scroll_to(Zone::Report, first as f32 * 76.);
+            self.focus = Some(Field::Omission(first));
+            self.changed();
+            return Ok(());
+        }
+        self.form.report.reasons = options.reasons.clone();
         self.report_job = Some(std::thread::spawn(move || {
             report::render(&project, &history, &options)
         }));

@@ -38,7 +38,7 @@ final class UpdateIntegration: NSObject, NSApplicationDelegate {
         NSApp.terminate(nil)
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String == "7", scenario == "upgrade" {
+        if Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String == "8", scenario == "upgrade" {
             try! "relaunch".write(to: folder.appendingPathComponent("outcome"), atomically: true, encoding: .utf8)
             NSApp.terminate(nil)
             return

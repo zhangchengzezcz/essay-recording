@@ -7,8 +7,6 @@ pub(super) struct Privacy {
     pub rect: [i32; 4],
     pub exclude: String,
     pub smart: bool,
-    pub input: bool,
-    pub apps: bool,
 }
 impl Default for Privacy {
     fn default() -> Self {
@@ -17,8 +15,6 @@ impl Default for Privacy {
             rect: [0, 0, 25, 20],
             exclude: String::new(),
             smart: false,
-            input: false,
-            apps: false,
         }
     }
 }
@@ -36,16 +32,20 @@ impl Privacy {
             _ => None,
         }
     }
-    fn excluded(&self) -> Result<bool, String> {
-        Ok(!self.exclude.is_empty()
-            && visible_apps()?
-                .iter()
-                .any(|s| s.eq_ignore_ascii_case(&self.exclude)))
+    fn exclusion(&self, target: &str) -> Result<(), String> {
+        let area = Area::resolve(target).ok_or("无法确认录制范围")?;
+        for app in visible_in(Some(area))? {
+            if protected(&app) {
+                return Err("#protected".into());
+            }
+            if app.eq_ignore_ascii_case(&self.exclude) {
+                return Err("#excluded".into());
+            }
+        }
+        Ok(())
     }
     pub fn snapshot(&self, target: &str, automatic: bool) -> Result<Snapshot, String> {
-        if self.excluded()? {
-            return Err("#excluded".into());
-        }
+        self.exclusion(target)?;
         let region = self.region();
         let mut data = null();
         let mut len = 0usize;
@@ -66,8 +66,8 @@ impl Privacy {
         if data.is_null() || len == 0 {
             return Err("没有可用画面。".into());
         }
-        let check = self.excluded();
-        let bytes = if matches!(check, Ok(false)) {
+        let check = self.exclusion(target);
+        let bytes = if check.is_ok() {
             unsafe { std::slice::from_raw_parts(data, len).to_vec() }
         } else {
             Vec::new()
@@ -75,32 +75,105 @@ impl Privacy {
         unsafe {
             release_snap(data, len);
         }
-        if check? {
-            return Err("#excluded".into());
-        }
+        check?;
         Ok(Snapshot { data: bytes, size })
     }
 }
+pub fn protected(exe: &str) -> bool {
+    matches!(
+        exe.to_ascii_lowercase().as_str(),
+        "chrome.exe"
+            | "msedge.exe"
+            | "firefox.exe"
+            | "brave.exe"
+            | "opera.exe"
+            | "vivaldi.exe"
+            | "arc.exe"
+            | "chromium.exe"
+            | "duckduckgo.exe"
+            | "zen.exe"
+            | "1password.exe"
+            | "bitwarden.exe"
+            | "keepass.exe"
+            | "keepassxc.exe"
+            | "credentialuibroker.exe"
+            | "logonui.exe"
+    )
+}
+
+#[derive(Clone, Copy)]
+pub enum Area {
+    Window(usize, u32),
+    Screen(RECT),
+}
+impl Area {
+    fn resolve(s: &str) -> Option<Self> {
+        if let Some(pair) = s.strip_prefix("window:") {
+            let (id, pid) = pair.split_once(':')?;
+            return Some(Self::Window(id.parse().ok()?, pid.parse().ok()?));
+        }
+        let mut rect = RECT {
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: 0,
+        };
+        unsafe { display_bounds(cs(s).as_ptr(), &mut rect) }.then_some(Self::Screen(rect))
+    }
+    fn matches(&self, window: HWND, pid: u32) -> bool {
+        match self {
+            Self::Window(w, p) => window as usize == *w && pid == *p,
+            Self::Screen(r) => {
+                let mut visible = RECT {
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                };
+                unsafe {
+                    GetWindowRect(window, &mut visible) != 0
+                        && visible.left < r.right
+                        && visible.right > r.left
+                        && visible.top < r.bottom
+                        && visible.bottom > r.top
+                }
+            }
+        }
+    }
+}
+struct Visible {
+    area: Option<Area>,
+    pids: std::collections::HashSet<u32>,
+}
 unsafe extern "system" fn collect_visible(window: HWND, param: isize) -> i32 {
+    let visible = &mut *(param as *mut Visible);
     if IsWindowVisible(window) != 0 && IsIconic(window) == 0 {
         let mut pid = 0;
         GetWindowThreadProcessId(window, &mut pid);
-        if pid != 0 && pid != std::process::id() {
-            (*(param as *mut std::collections::HashSet<u32>)).insert(pid);
+        if pid != 0
+            && pid != std::process::id()
+            && visible.area.is_none_or(|a| a.matches(window, pid))
+        {
+            visible.pids.insert(pid);
         }
     }
     1
 }
-// Match executable names so a relaunched or multi-process application stays excluded.
-// A failed enumeration must never silently disable an existing exclusion.
+
 pub fn visible_apps() -> Result<Vec<String>, String> {
-    use std::collections::{BTreeSet, HashSet};
-    let mut pids = HashSet::<u32>::new();
-    let mut names = BTreeSet::new();
+    visible_in(None)
+}
+fn visible_in(area: Option<Area>) -> Result<Vec<String>, String> {
+    let mut visible = Visible {
+        area,
+        pids: Default::default(),
+    };
+    let mut names = std::collections::BTreeSet::new();
     unsafe {
-        if EnumWindows(Some(collect_visible), &mut pids as *mut _ as isize) == 0 {
+        if EnumWindows(Some(collect_visible), &mut visible as *mut _ as isize) == 0 {
             return Err("无法确认排除范围。".into());
         }
+
         let list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if list == INVALID_HANDLE_VALUE {
             return Err("无法确认应用列表。".into());
@@ -109,7 +182,7 @@ pub fn visible_apps() -> Result<Vec<String>, String> {
         entry.dwSize = std::mem::size_of_val(&entry) as u32;
         let mut ok = Process32FirstW(list, &mut entry);
         while ok != 0 {
-            if pids.remove(&entry.th32ProcessID) {
+            if visible.pids.remove(&entry.th32ProcessID) {
                 let n = entry
                     .szExeFile
                     .iter()
@@ -121,7 +194,7 @@ pub fn visible_apps() -> Result<Vec<String>, String> {
         }
         CloseHandle(list);
     }
-    if !pids.is_empty() {
+    if !visible.pids.is_empty() {
         return Err("应用列表已变化，请重新确认范围。".into());
     }
     Ok(names.into_iter().collect())
@@ -167,9 +240,19 @@ impl Targets {
                 if id.is_empty() {
                     break;
                 }
-                self.windows.push((id, read(window_option(i, true))));
+                let name = read(window_option(i, true));
+                if !protected(name.split(" · ").next().unwrap_or("")) {
+                    self.windows.push((id, name));
+                }
             }
         }
+    }
+    pub fn contains(&self, window: HWND, pid: u32) -> bool {
+        self.selected().is_ok_and(|items| {
+            items
+                .iter()
+                .any(|id| Area::resolve(id).is_some_and(|area| area.matches(window, pid)))
+        })
     }
     pub fn selected(&self) -> Result<Vec<String>, String> {
         let list = match self.scope {
@@ -221,12 +304,6 @@ impl App {
             self.form.apps.push(value.clone());
         }
         self.form.apps.insert(0, String::new());
-        self.clear_preview()
-    }
-    pub fn clear_preview(&mut self) {
-        self.form.previews.clear();
-        self.form.preview_page = 0;
-        self.reset_images = true;
     }
     pub fn check_mask(&mut self) -> Result<(), String> {
         if self.form.options.preset != 4 {
@@ -259,40 +336,6 @@ impl App {
             self.set(Field::Mask(i), v.to_string());
         }
         self.form.options.rect = data;
-        self.clear_preview();
         self.changed();
-    }
-    pub fn preview(&mut self) -> Result<(), String> {
-        if self.running || self.capture_worker.pending() {
-            return Err("请先停止录制，再预览范围。".into());
-        }
-        self.check_mask()?;
-        self.clear_preview();
-        let targets = self.form.target.selected()?;
-        for target in targets {
-            let mut data = self
-                .form
-                .options
-                .snapshot(&target, false)
-                .map_err(|e| {
-                    if e == "#excluded" {
-                        "已排除的应用仍有可见窗口，未获取画面。".into()
-                    } else {
-                        e
-                    }
-                })?
-                .data;
-            let result = std::thread::spawn(move || {
-                let result = reader::decode(&data);
-                data.fill(0);
-                result
-            })
-            .join()
-            .map_err(|_| "无法读取预览。")??;
-            if let Some(raster) = result.image {
-                self.form.previews.push(raster)
-            }
-        }
-        Ok(())
     }
 }

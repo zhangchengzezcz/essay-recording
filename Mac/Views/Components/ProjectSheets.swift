@@ -6,11 +6,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct NewWritingProjectSheet: View {
-    let onCreate: (String, Int) -> Void
+    let onCreate: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var title: String = ""
-    @State private var intervalSeconds: Int = 60
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -20,14 +19,12 @@ struct NewWritingProjectSheet: View {
             TextField(L10n.text("Project name (e.g. Physics essay)"), text: $title)
                 .textFieldStyle(.roundedBorder)
 
-            CaptureIntervalPicker(seconds: $intervalSeconds)
-
             HStack {
                 Spacer()
                 Button(L10n.text("Cancel")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button(L10n.text("Create")) {
-                    onCreate(title, intervalSeconds)
+                    onCreate(title)
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)

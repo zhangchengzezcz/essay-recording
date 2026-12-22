@@ -24,6 +24,9 @@ nonisolated struct AIVisit: Identifiable, Decodable, Sendable {
     let observation: AIObservation
     let status, purpose: String
     let note: Int64
+    var isPotential: Bool { !["used", "browsed", "mistake"].contains(status) }
+    let explained: Bool
+    var needsReason: Bool { status != "mistake" && !explained }
     var description: String {
         [observation.channel, Self.duration(observation.ms), Self.state(status), AIStatement.purposeName(purpose)].filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -120,6 +123,7 @@ nonisolated struct AIActivity: Decodable, Sendable {
     var protected = Set<String>()
     var legacy_pictures = false
     func protects(_ frame: WritingFrame) -> Bool {
+        if legacy_pictures { return true }
         guard !protected.isEmpty else { return false }
         guard let digest = frame.sha256?.lowercased(), digest.count == 64 else { return true }
         return protected.contains(digest)

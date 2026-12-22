@@ -64,6 +64,35 @@ import SwiftUI
             return nil
         }
         precondition(findOldTabs(root) == nil, "old 4-tab segmented control should be replaced by sidebar sections")
+        precondition(recorder.currentScope == "display,apps,ai,web")
+        recorder.mask = 1
+        recorder.scope = 2
+        recorder.smart = true
+        recorder.blockedBundle = "org.example.sensitive"
+        precondition(recorder.currentScope == "window,apps,ai,web,masked,filtered,smart")
+        let choice = WindowChoice(id: 23, pid: 17, name: "Fixture")
+        let geometry: [[String:Any]] = [[kCGWindowOwnerPID as String: 17, kCGWindowNumber as String: 23, kCGWindowLayer as String: 0, kCGWindowAlpha as String: 1, kCGWindowBounds as String: CGRect(x:20,y:20,width:100,height:100).dictionaryRepresentation]]
+        precondition(WritingProcessController.acceptsForeground(pid:17, choice:choice, scope:2, bounds:[], windows:geometry) == true)
+        precondition(WritingProcessController.acceptsForeground(pid:17, choice:nil, scope:0, bounds:[CGRect(x:400,y:0,width:200,height:200)], windows:geometry) == false)
+        precondition(WritingProcessController.acceptsForeground(pid:17, choice:nil, scope:0, bounds:[], windows:[]) == nil)
+        precondition(WritingProcessController.protectedApplication("com.apple.Safari"))
+        precondition(WritingProcessController.protectedApplication("com.apple.Passwords"))
+        // Simulate an active UI with no session ID, no observer and no screen access.
+        recorder.recordingState = .recording(projectID: project.id)
+        recorder.showRecordingStatus()
+        precondition(recorder.isRecordingInMenu)
+        recorder.windowAccess.attach(window, to: recorder)
+        window.setFrameOrigin(NSPoint(x:-8000,y:-8000))
+        window.orderFrontRegardless()
+        precondition(window.delegate?.windowShouldClose?(window) == false && !window.isVisible)
+        precondition(recorder.recordingState.isRecording)
+        recorder.suspendForLock()
+        precondition(recorder.recordingState.isPaused && recorder.isRecordingInMenu)
+        precondition(recorder.activeProject!.events.suffix(2).map(\.kind) == ["capture.locked", "session.paused"])
+        recorder.stopRecording()
+        precondition(!recorder.isRecordingInMenu && !recorder.recordingState.isActive)
+        precondition(window.delegate?.windowShouldClose?(window) == true && recorder.activeProject!.events.last?.kind == "session.ended")
+        print("Menu-bar close, session lifecycle, lock, screen bounds and sensitive app filter passed")
         let welcome = NSHostingView(rootView: WelcomeView(firstRun: true))
         welcome.layoutSubtreeIfNeeded()
         let profile = NSHostingView(rootView: WelcomeView(firstRun: false))

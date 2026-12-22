@@ -325,7 +325,7 @@ fn startup_catches_same_size_same_timestamp_edit_and_watches_inactive_projects()
         }
     };
     let s = wait(&mut watch, 2);
-    assert_eq!(s.entries[0].detail, "重新检查时发现 · 时间为发现时间");
+    assert_eq!(s.entries[0].detail, "重开后发现 · 时间为发现时间");
     assert!(s.entries[0].session.is_empty());
     fs::write(&file, "third draft").unwrap();
     let s = wait(&mut watch, 3);
@@ -370,4 +370,125 @@ fn bilingual_deletion_audit_counts_frames_not_visits_and_respects_edges() {
     assert!(
         !result.english.text().contains("Cursor") && result.english.text().contains("No eligible")
     );
+}
+
+#[test]
+fn teacher_scope_both_languages_require_distinct_reasons_and_never_reveal_withheld_items() {
+    let t = Case::new();
+    let cursor = t
+        .call("ai-visit", observation("Cursor", "desktop", 60, 40))
+        .activity
+        .visits[0]
+        .id;
+    let s = t.call("ai-visit", observation("ChatGPT", "web", 180, 70));
+    let web = s.activity.visits[0].id;
+    let note=t.call("ai-note",json!({"statement":{"visit":cursor, "status":"used","purpose":"文档编辑","markdown":"- [保留原意](https://example.invalid/PRIVATE_URL)\n- 已核对"},"include":true}));
+    let id = note.prepared[0];
+    let mut selection = json!({
+        "audit":{"apps":true,"signals":[
+            ["1970-01-01T00:00:01Z","session.started","PRIVATE_TITLE"],
+            ["1970-01-01T00:00:01Z","scope.changed","display,apps,ai,web,PRIVATE_FLAG"],
+            ["1970-01-01T00:00:02Z","activity.app","/Users/PRIVATE_USER/app"],
+            ["1970-01-01T00:01:00Z","activity.app","Cursor"],
+            ["1970-01-01T00:01:48Z","session.paused","PRIVATE_REASON"],
+            ["1970-01-01T00:02:49Z","session.resumed",""],
+            ["1970-01-01T00:03:00Z","activity.app","ChatGPT"],
+            ["1970-01-01T00:04:28Z","ai.gap","https://example.invalid/PRIVATE_TAB"],
+            ["1970-01-01T00:04:56Z","ai.resumed",""],
+            ["1970-01-01T00:05:00Z","session.ended",""]]},
+        "sessions":true,"retained":2,"frames":["1970-01-01T00:01:28Z","1970-01-01T00:01:34Z"],
+        "frame_hashes":["",""],"deleted":["1970-01-01T00:03:37Z"],
+        "appendix":[[web,0],[cursor,id]],"notes":[{"id":id,"text":true}]
+    });
+    assert!(t.call("report-scope", &selection).omissions.is_empty());
+    let full = t.call("teacher-pair", &selection);
+    let en = full.english.text();
+    let zh = full.report.text();
+    for text in [&en, &zh] {
+        assert!(text.contains("ChatGPT") && text.contains("Cursor") && text.contains("保留原意"));
+        assert!(
+            text.contains("00:01:48 +00:00 – 00:02:49")
+                && text.contains("00:04:28 +00:00 – 00:04:56")
+        );
+        assert!(!text.contains("PRIVATE_") && !text.contains("• ") && !text.contains("https://"));
+    }
+    assert!(
+        en.contains("Declared AI use")
+            && en.contains("Potentially relevant")
+            && en.contains("Time overlap")
+    );
+    assert!(zh.contains("未说明理由") && zh.contains("已声明使用 AI"));
+    assert_eq!(
+        full.report
+            .blocks
+            .iter()
+            .filter(|b| b.style == "missing")
+            .count(),
+        1
+    );
+    assert_eq!(full.report.pictures.len(), 2);
+    selection["frames"] = json!([]);
+    selection["frame_hashes"] = json!([]);
+    selection["audit"]["withheld"] = json!([
+        ["id-a", "1970-01-01T00:01:28Z", ""],
+        ["id-b", "1970-01-01T00:01:34Z", ""]
+    ]);
+    selection["appendix"] = json!([[cursor, id]]);
+    let rows = t.call("report-scope", &selection).omissions;
+    assert_eq!(rows.len(), 3);
+    for (n, row) in rows.iter().enumerate() {
+        assert!(run(&t.dir, "teacher-pair", &selection.to_string()).is_err());
+        selection["audit"]["reasons"][&row.key] = json!(format!("保留个人隐私 {n}"));
+    }
+    let filtered = t.call("teacher-pair", &selection);
+    for doc in [filtered.report, filtered.english] {
+        let text = doc.text();
+        assert!(!text.contains("ChatGPT") && !text.contains("PRIVATE_") && doc.pictures.is_empty());
+        assert_eq!(text.matches("保留个人隐私").count(), 3);
+        assert_eq!(
+            doc.blocks.iter().filter(|b| b.style == "missing").count(),
+            0
+        );
+        assert!(doc.blocks.iter().any(|b| b.style == "highlight"));
+    }
+    selection["audit"]["reasons"]["frame:id-a"] = json!("   \n  ");
+    assert!(run(&t.dir, "teacher-pair", &selection.to_string()).is_err());
+    selection["audit"]["reasons"]["frame:id-a"] = json!("题".repeat(501));
+    assert!(run(&t.dir, "teacher-pair", &selection.to_string()).is_err());
+    selection["appendix"] = json!([[cursor, 0]]);
+    assert!(run(&t.dir, "report-scope", &selection.to_string()).is_err());
+}
+
+#[test]
+fn empty_template_and_private_revision_do_not_declare_use_and_gaps_do_not_imply_it() {
+    let t = Case::new();
+    let mut selection = json!({"audit":{"signals":[["1970-01-01T00:02:00Z","capture.permission","PRIVATE"],["1970-01-01T00:02:01Z","session.interrupted",""]]},"retained":0});
+    let empty = t.call("teacher-pair", &selection);
+    assert!(
+        !empty.report.text().contains("未说明理由")
+            && !empty.english.text().contains("Declared AI")
+    );
+    let visit = t
+        .call("ai-visit", observation("Cursor", "desktop", 10, 34))
+        .activity
+        .visits[0]
+        .id;
+    let draft=t.call("ai-note",json!({"statement":{"visit":visit,"status":"used","purpose":"其他","markdown":"## 我问了什么\n\n## 得到了什么回答\n"}}));
+    assert!(essay_history::disclosure::needs_reason(
+        &draft.activity.visits[0]
+    ));
+    let edit=t.call("ai-note",json!({"prior":draft.saved_note,"statement":{"visit":visit,"status":"used","purpose":"表格制作","markdown":"PRIVATE_DETAIL"}}));
+    selection["appendix"] = json!([[visit, edit.saved_note]]);
+    let private = t.call("teacher-pair", &selection);
+    let en = private.english.text();
+    assert!(
+        en.contains("Explanation not shared")
+            && !en.contains("Declared AI use")
+            && !en.contains("PRIVATE_DETAIL")
+    );
+    assert!(private.report.text().contains("可能相关（不是定论）"));
+    selection["appendix"] = json!([]);
+    selection["audit"]["reasons"][format!("visit:{visit}")] = json!("隐私");
+    let omitted = t.call("teacher-pair", selection);
+    assert!(!omitted.report.text().contains("Cursor"));
 }

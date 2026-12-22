@@ -57,7 +57,7 @@ def bundle(app, probe, bundle_id, feed, build, identity):
     run("ditto", PRODUCT / "Contents/Resources", contents / "Resources")
     info = dict(release.PLIST, CFBundleIdentifier=bundle_id, CFBundleExecutable="Probe",
                 CFBundleDisplayName="Update Test", CFBundleName="Update Test", CFBundleVersion=str(build),
-                CFBundleShortVersionString="1.3.1" if build == 6 else "1.3.2", SUFeedURL=feed,
+                CFBundleShortVersionString="1.3.2" if build == 7 else "1.3.3", SUFeedURL=feed,
                 NSAppTransportSecurity={"NSAllowsLocalNetworking": True})
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
     run("codesign", "--force", "--sign", identity, "--timestamp=none", app)
@@ -76,7 +76,7 @@ def test(root, scenario, probe, identity):
     bundle_id = f"com.zhangchengze.essayrecording.integration.{root.name.replace('_', 'x')}.{scenario}"
     app = work / "Update Test.app"
     feed = release.PLIST["SUFeedURL"] if scenario == "live" else base + "appcast.xml"
-    bundle(app, probe, bundle_id, feed, 7 if scenario in ("current", "live") else 6, identity)
+    bundle(app, probe, bundle_id, feed, 8 if scenario in ("current", "live") else 7, identity)
     if scenario == "live":
         # The fixture is never launched. Its defaults and those of the test
         # application have separate, unique domains.
@@ -90,13 +90,13 @@ def test(root, scenario, probe, identity):
     dmg = server / "Update.dmg"
     if scenario in ("manual", "upgrade", "damaged", "cancel"):
         next_app = work / "stage/Update Test.app"
-        bundle(next_app, probe, bundle_id, feed, 7, identity)
+        bundle(next_app, probe, bundle_id, feed, 8, identity)
         run("hdiutil", "create", "-quiet", "-fs", "HFS+", "-srcfolder", next_app.parent, "-format", "UDZO", dmg)
     else:
         dmg.write_bytes(b"Test only. No download expected.")
     xml = server / "appcast.xml"
     release.mac_feed(xml, dmg, base + dmg.name, "com.example.other" if scenario == "identity" else bundle_id,
-                     "1.3.2", "7", "Review your selected material before sharing.", "分享前核对所选材料。")
+                     "1.3.3", "8", "Review your selected material before sharing.", "分享前核对所选材料。")
     if scenario == "broken":
         xml.write_bytes(xml.read_bytes().replace(b"Review", b"Change"))
     elif scenario == "unsigned":
@@ -132,7 +132,7 @@ def test(root, scenario, probe, identity):
             return False
         if scenario == "upgrade":
             run("codesign", "--verify", "--deep", "--strict", app)
-            assert plistlib.loads((app / "Contents/Info.plist").read_bytes())["CFBundleVersion"] == "7"
+            assert plistlib.loads((app / "Contents/Info.plist").read_bytes())["CFBundleVersion"] == "8"
         if scenario in ("offer", "current", "identity", "broken", "unsigned"):
             assert host.requests == ["/appcast.xml"]
         return True

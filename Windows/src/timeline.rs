@@ -33,7 +33,6 @@ impl Timeline {
     pub fn rebuild(&mut self, p: &Project, state: &essay_history::State, query: &str) {
         let query = query.to_lowercase();
         let mut rows = vec![];
-        let visits = self.filter == 4;
         let mut add =
             |key: Key, time: &str, kind: &str, detail: String, session: &str, resource: &str| {
                 if !self.session.is_empty() && !session.eq_ignore_ascii_case(&self.session) {
@@ -44,16 +43,7 @@ impl Timeline {
                     2 => kind.starts_with("capture."),
                     3 => kind.starts_with("reference."),
                     4 => kind.starts_with("ai."),
-                    5 => {
-                        kind.starts_with("coverage.")
-                            || matches!(
-                                kind,
-                                "session.paused"
-                                    | "session.interrupted"
-                                    | "capture.excluded"
-                                    | "capture.failed"
-                            )
-                    }
+                    5 => kind.starts_with("coverage.") || essay_history::coverage::is_gap(kind),
                     6 => kind.starts_with("session."),
                     _ => self.index || kind != "file.modified",
                 };
@@ -62,7 +52,7 @@ impl Timeline {
                 }
                 let title = match kind {
                     "capture.saved" => "已保存截图",
-                    "capture.hidden" => "截图 · 已排除",
+                    "capture.unselected" => "截图 · 已排除",
                     "capture.removed" => "已删除截图 · 原截图时间",
                     _ => history::label(kind),
                 };
@@ -100,7 +90,7 @@ impl Timeline {
                 if f.included {
                     "capture.saved"
                 } else {
-                    "capture.hidden"
+                    "capture.unselected"
                 },
                 f.note.clone(),
                 f.session.as_deref().unwrap_or(""),
@@ -122,13 +112,17 @@ impl Timeline {
                 Key::Event(i),
                 &e.time,
                 &e.kind,
-                e.detail.clone(),
+                if e.kind == "scope.changed" {
+                    essay_history::coverage::scope(&e.detail, false)
+                } else {
+                    e.detail.clone()
+                },
                 e.session.as_deref().unwrap_or(""),
                 "",
             )
         }
         for e in &state.entries {
-            if e.kind == "ai.image" || (e.kind == "ai.visit" && !visits) {
+            if e.kind == "ai.image" {
                 continue;
             }
             let detail = if e.kind == "ai.visit" {

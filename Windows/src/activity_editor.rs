@@ -24,11 +24,8 @@ pub const TEMPLATE: &str =
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     Page(usize),
-    Apps,
-    Web,
     Tool(usize),
     Folder,
-    Start,
     Expand(String),
     Locate(i64),
     Timeline(i64),
@@ -284,21 +281,16 @@ impl App {
                 self.ai.page = i;
                 self.scroll_to(Zone::Modal, 0.);
             }
-            Apps | Web | Tool(_) => {
-                let mut consent = self.ai.consent.clone();
-                match cmd {
-                    Apps => consent.apps = !consent.apps,
-                    Web => consent.web = !consent.web,
-                    Tool(i) => {
-                        let name = &CATALOG.tools.get(i).context("未知工具")?.name;
-                        if !consent.excluded.remove(name) {
-                            consent.excluded.insert(name.clone());
-                        }
-                    }
-                    _ => unreachable!(),
+            Tool(i) => {
+                ensure!(
+                    self.panel() == Some(Panel::Options),
+                    "请在录制设置中更改工具。"
+                );
+                let consent = &mut self.form.options_tools;
+                let name = &CATALOG.tools.get(i).context("未知工具")?.name;
+                if !consent.excluded.remove(name) {
+                    consent.excluded.insert(name.clone());
                 }
-                self.update_ai_consent(consent)
-                    .map_err(anyhow::Error::msg)?;
             }
             Folder => {
                 let path = std::env::current_exe()?
@@ -307,12 +299,6 @@ impl App {
                     .join("Browser");
                 ensure!(path.is_dir(), "此构建未附带浏览器扩展。");
                 shell::folder(&path, false).map_err(anyhow::Error::msg)?;
-            }
-            Start => {
-                self.begin_files_and_ai().map_err(anyhow::Error::msg)?;
-                if self.panel() == Some(Panel::Activity) {
-                    self.close_panel();
-                }
             }
             Expand(name) => {
                 if !self.ai.expanded.remove(&name) {

@@ -12,9 +12,10 @@ impl Studio<'_> {
             (
                 Icon::Report,
                 "项目报告 · PDF",
-                "默认附上现存截图和已加入的说明。自选文件编辑，一次保存中英文双版。",
+                "默认包含全部可分享证据。省略时逐项说明理由，一次保存中英文双版。",
                 "查看项目报告…",
-                Action::Open(Panel::Report).when(ready),
+                Action::Open(Panel::Report)
+                    .when(ready && !a.running && !a.capture_worker.pending()),
             ),
             (
                 Icon::Film,
@@ -223,41 +224,17 @@ impl Studio<'_> {
         let state = &a.history.state;
         let s = &a.form.report;
         let body = r.inset(22., 20.);
-        let notes = s.note_ids();
-        let count = s
-            .selected
-            .iter()
-            .filter(|v| matches!(v, Item::Picture(_)))
-            .count();
         let ready = !a.history.busy()
-            && (!s.selected.is_empty()
-                || !s.appendix.is_empty()
-                || (s.sessions
-                    && (project
-                        .events
-                        .iter()
-                        .any(|e| e.kind.starts_with("session."))
-                        || state.entries.iter().any(|e| {
-                            e.kind.starts_with("coverage.")
-                                || matches!(e.kind.as_str(), "ai.gap" | "ai.resumed")
-                        })))
+            && !a.running
+            && (!project.events.is_empty()
+                || !state.entries.is_empty()
+                || !project.frames.is_empty()
                 || !project.deleted.is_empty());
         self.d.text(
             body.at(0., 0., body.w - 215., 28.),
             &project.title,
             font(18).bold(),
             self.p.text,
-        );
-        self.d.text(
-            body.at(0., 30., body.w - 215., 22.),
-            &format!(
-                "录制截图 {count}/{} 张    ·    已删除 {} 张    ·    AI 说明 {} 条",
-                project.frames.len(),
-                project.deleted.len(),
-                notes.len()
-            ),
-            font(12),
-            self.p.secondary,
         );
         self.button(
             body.at(body.w - 193., 8., 61., 28.),
@@ -269,43 +246,94 @@ impl Studio<'_> {
             "预览中英双版",
             Action::Save.when(ready),
         );
-        let groups = [1, 0, 3, 2];
-        self.segments(
-            body.at(0., 62., 490., 28.),
-            &["AI 使用", "文件编辑", "录制截图", "参考资料"],
-            groups.iter().position(|&g| g == group).unwrap_or(4),
-            |index| Action::ReportGroup(groups[index]),
-        );
-        self.button(
-            body.at(body.w - 124., 62., 124., 28.),
-            if group == 4 {
-                "返回选材"
-            } else {
-                "报告详情…"
-            },
-            Action::ReportGroup(if group == 4 {
-                usize::from(!state.activity.review.is_empty())
-            } else {
-                4
-            }),
-        );
-        let area = body.row(106., body.h - 146.);
+        if group == 5 {
+            self.d.text(
+                body.at(0., 48., 160., 28.),
+                "分享范围",
+                font(14).strong(),
+                self.p.text,
+            );
+            let changed = !s.apps
+                || !s.names
+                || !s.sessions
+                || !s.diffs
+                || s.appendix.len()
+                    != state
+                        .activity
+                        .visits
+                        .iter()
+                        .filter(|v| v.status != "mistake")
+                        .count()
+                || s.selected
+                    .iter()
+                    .filter(|i| matches!(i, Item::Version(_)))
+                    .count()
+                    != state
+                        .entries
+                        .iter()
+                        .filter(|e| essay_history::ai::is_version(e))
+                        .count()
+                || s.selected
+                    .iter()
+                    .filter(|i| matches!(i, Item::Picture(_)))
+                    .count()
+                    + s.protected.len()
+                    != project.frames.len()
+                || s.selected
+                    .iter()
+                    .filter(|i| matches!(i, Item::Source(_)))
+                    .count()
+                    != state.sources.len()
+                || state.prepared.iter().any(|&id| {
+                    state.activity.note(id).is_some_and(|n| {
+                        report::materials(n, state)
+                            .into_iter()
+                            .any(|m| !s.selected.contains(&Item::Note(id, m)))
+                    })
+                });
+            if changed {
+                self.link(
+                    body.at(body.w - 199., 48., 80., 28.),
+                    "恢复全选",
+                    Action::ReportAll(true),
+                );
+            }
+            if !s.omissions.is_empty() && (changed || !a.field(Field::Redactions).is_empty()) {
+                self.link(
+                    body.at(body.w - 321., 48., 114., 28.),
+                    "查看省略理由",
+                    Action::ReportGroup(6),
+                );
+            }
+        } else {
+            self.link(
+                body.at(0., 48., 106., 28.),
+                "‹  返回概览",
+                Action::ReportGroup(5),
+            );
+        }
+        if group != 4 && group != 6 {
+            self.button(
+                body.at(body.w - 108., 48., 108., 28.),
+                "报告信息…",
+                Action::ReportGroup(4),
+            );
+        }
+        let area = body.row(92., body.h - 132.);
         match group {
             1 => self.report_visits(area),
             4 => self.report_privacy(area),
+            5 => self.report_overview(area, project),
+            6 => self.report_reasons(area),
             _ => self.report_items(area, project, group),
         }
         self.divider(body.x, body.bottom() - 33., body.w);
-        let hint = if !project.frames.is_empty() && state.activity.legacy_pictures {
-            "旧版说明没有记录原图来源，分享前请核对录制截图。"
-        } else if !s.protected.is_empty() {
-            "聊天截图的原图和重复副本默认不选。要分享未遮挡的原图，请逐张勾选。"
-        } else if !ready {
-            "请选择一条说明、一张截图、一个版本或一项资料。"
-        } else if project.frames.is_empty() && project.deleted.is_empty() {
-            "只分享你选择的材料。工具在前台停留不代表使用了 AI。"
+        let hint = if group == 6 {
+            "每项单独说明，最多 500 个字符。中英文报告都会显示理由，请勿填写隐私信息。"
+        } else if group == 3 && !s.protected.is_empty() {
+            "隐私保护已自动隐藏聊天原图及其重复副本。仅分享处理过的图片。"
         } else {
-            "现存截图默认全选。报告会显示删除数量、原截图时间范围和与 AI 前台时段的重合。"
+            "默认包含全部可分享证据。省略时需逐项说明理由。记录缺口始终列出。"
         };
         self.d.text(
             body.row(body.h - 26., 26.),
@@ -313,6 +341,163 @@ impl Studio<'_> {
             font(12),
             self.p.secondary,
         );
+    }
+
+    fn report_overview(&mut self, area: Rect, project: &Project) {
+        let state = &self.a.history.state;
+        let s = &self.a.form.report;
+        let p = self.p;
+        let v = s
+            .selected
+            .iter()
+            .filter(|i| matches!(i, Item::Version(_)))
+            .count();
+        let f = s
+            .selected
+            .iter()
+            .filter(|i| matches!(i, Item::Picture(_)))
+            .count();
+        let r = s
+            .selected
+            .iter()
+            .filter(|i| matches!(i, Item::Source(_)))
+            .count();
+        let missing = state
+            .activity
+            .visits
+            .iter()
+            .filter(|v| essay_history::disclosure::needs_reason(v))
+            .count();
+        let rows = [
+            (
+                1,
+                Icon::Report,
+                "AI 活动与声明",
+                format!("{} 个时段，{} 条声明", s.appendix.len(), s.note_ids().len()),
+            ),
+            (
+                0,
+                Icon::Versions,
+                "文件编辑",
+                format!("{v} / {} 个版本", state.usage.versions),
+            ),
+            (
+                3,
+                Icon::Photos,
+                "录制截图",
+                format!(
+                    "已附 {f} 张，已保护 {} 张，已删除 {} 张",
+                    s.protected.len(),
+                    project.deleted.len()
+                ),
+            ),
+            (
+                2,
+                Icon::Books,
+                "参考资料",
+                format!("{r} / {} 项", state.sources.len()),
+            ),
+        ];
+        self.d.fill(area.row(0., 204.), 12., p.group);
+        for (i, (id, icon, title, detail)) in rows.into_iter().enumerate() {
+            let r = area.row(i as f32 * 51., 51.);
+            self.hover(r, false, 10.);
+            self.d.icon(r.at(14., 0., 22., 51.), icon, 16., p.accent);
+            self.d
+                .text(r.at(46., 0., 164., 51.), title, font(13).strong(), p.text);
+            self.d.text(
+                r.at(208., 0., r.w - 248., 51.),
+                &detail,
+                font(13).right(),
+                p.secondary,
+            );
+            self.d
+                .icon(r.at(r.w - 31., 0., 19., 51.), Icon::Right, 12., p.secondary);
+            if i < 3 {
+                self.divider(r.x + 45., r.bottom(), r.w - 51.);
+            }
+            self.hit(r, title, Action::ReportGroup(id));
+        }
+        let gaps = project
+            .events
+            .iter()
+            .filter(|e| essay_history::coverage::is_gap(&e.kind))
+            .count()
+            + state
+                .entries
+                .iter()
+                .filter(|e| essay_history::coverage::is_gap(&e.kind))
+                .count();
+        let sessions = project
+            .events
+            .iter()
+            .filter(|e| e.kind == "session.started")
+            .count();
+        self.d.text(
+            area.row(232., 25.),
+            "记录范围与缺口",
+            font(14).strong(),
+            p.text,
+        );
+        self.d.text(
+            area.row(265., 22.),
+            &format!(
+                "录制会话 {sessions} 次     缺口提示 {gaps} 条{}",
+                if !s.apps || !s.sessions {
+                    "     已省略部分详情"
+                } else {
+                    ""
+                }
+            ),
+            font(13),
+            p.text,
+        );
+        if missing > 0 {
+            let r = area.row(293., 26.);
+            self.d.text(
+                r,
+                &format!("{missing} 次前台停留未说明理由"),
+                font(13).strong(),
+                p.remove,
+            );
+            self.hit(r, "补充说明", Action::ReportGroup(1));
+        }
+        self.d.text(
+            area.row(327., 40.),
+            "仅凭前台停留或记录缺口无法判定是否使用了 AI。私人草稿保留在本机。",
+            font(12).wrap(),
+            p.secondary,
+        );
+    }
+
+    fn report_reasons(&mut self, area: Rect) {
+        let rows = &self.a.form.report.omissions;
+        self.d.text(
+            area.row(0., 26.),
+            "逐项说明省略理由",
+            font(15).bold(),
+            self.p.text,
+        );
+        let list = area.row(38., area.h - 38.);
+        self.scroll(list, Zone::Report, rows.len() as f32 * 76., |u, y| {
+            for (i, row) in rows.iter().enumerate() {
+                let cell = rect(list.x + 3., y + i as f32 * 76., list.w - 23., 75.);
+                if !cell.intersection(list).visible() {
+                    continue;
+                }
+                let field = Field::Omission(i);
+                let valid = essay_history::disclosure::valid_reason(u.a.field(field));
+                u.d.text(
+                    cell.row(2., 23.),
+                    &row.zh,
+                    font(13).strong(),
+                    if valid { u.p.text } else { u.p.remove },
+                );
+                if cell.y + 29. >= list.y && cell.y + 60. <= list.bottom() {
+                    u.field(cell.row(29., 31.), field, "请说明为什么省略这一项");
+                }
+            }
+        });
     }
 
     fn report_privacy(&mut self, area: Rect) {
@@ -340,30 +525,31 @@ impl Studio<'_> {
         );
         self.check(
             left.row(172., 25.),
-            "会话时间与记录缺口",
+            "会话明细（始终保留缺口）",
             s.sessions,
             Action::Toggle(Toggle::Sessions),
         );
+        self.check(
+            left.row(232., 25.),
+            "前台应用切换",
+            s.apps,
+            Action::Toggle(Toggle::Foreground),
+        );
         let ids = report::intervals(state);
-        let extra = ids
-            .iter()
-            .filter(|(visit, _)| {
-                !state.activity.notes.iter().any(|n| {
-                    n.statement.visit == *visit
-                        && s.selected.contains(&Item::Note(n.id, Material::Time))
-                })
-            })
-            .count();
         self.check(
             left.row(202., 25.),
             "附上全部已识别时段",
-            !s.appendix.is_empty(),
+            !ids.is_empty() && s.appendix == ids,
             Action::Toggle(Toggle::Appendix).when(!ids.is_empty() || !s.appendix.is_empty()),
         );
         if !ids.is_empty() {
             self.d.text(
-                left.row(233., 52.),
-                &format!("附录将额外显示 {extra} 个时段，包含工具、时间和确认状态。已排除误判。"),
+                left.row(264., 52.),
+                &format!(
+                    "已选 {} 个时段，共 {} 个。可在“AI 活动与声明”中逐项调整。",
+                    s.appendix.len(),
+                    ids.len()
+                ),
                 font(12).wrap(),
                 self.p.secondary,
             );
@@ -397,6 +583,11 @@ impl Studio<'_> {
                         self.p.text,
                     );
                     self.link(
+                        area.at(area.w - 155., 0., 66., 24.),
+                        "全选",
+                        Action::ReportAll(true),
+                    );
+                    self.link(
                         area.at(area.w - 85., 0., 85., 24.),
                         "清除选择",
                         Action::ReportAll(false),
@@ -417,14 +608,14 @@ impl Studio<'_> {
                     if s.can_compare(state) {
                         self.check(
                             area.row(area.h - 33., 26.),
-                            "展示两版间的正文改动，包括新增、替换和删除的文字",
+                            "按文件和所选版本顺序展示正文改动",
                             s.diffs,
                             Action::Toggle(Toggle::Diffs),
                         );
                     } else {
                         self.d.text(
                             area.row(area.h - 33., 26.),
-                            "只列原版次和保存时间。要展示正文改动，请选同一文件的两个版本。",
+                            "选择同一文件的至少两个版本可以查看正文改动。",
                             font(12),
                             self.p.secondary,
                         );
@@ -455,7 +646,7 @@ impl Studio<'_> {
                     );
                     for (i, frame) in project.frames.iter().enumerate() {
                         let label = if s.protected.contains(&i) {
-                            "   ·   分享未应用聊天遮挡的原图"
+                            "   ·   原图已保护"
                         } else {
                             ""
                         };
@@ -490,11 +681,12 @@ impl Studio<'_> {
                     row,
                     text,
                     s.selected.contains(item),
-                    Action::ReportItem(*item),
+                    Action::ReportItem(*item)
+                        .when(!matches!(item,Item::Picture(index) if s.protected.contains(index))),
                 );
                 if let Item::Picture(index) = item {
                     let frame = &project.frames[*index];
-                    if frame.valid_paths() {
+                    if !s.protected.contains(index) && frame.valid_paths() {
                         u.d.file(
                             row.at(row.w - 108., 5., 102., 66.),
                             &project.dir().join(frame.image_name()),
@@ -517,8 +709,12 @@ impl Studio<'_> {
         let focus = s.focused(&rows);
         let selected = s.note_ids();
         let side = area.at(0., 0., 232., area.h);
-        self.d
-            .text(side.row(0., 28.), "学生选材", font(14).bold(), self.p.text);
+        self.d.text(
+            side.row(0., 28.),
+            "AI 活动与声明",
+            font(14).bold(),
+            self.p.text,
+        );
         self.link(
             side.at(side.w - 106., 0., 102., 28.),
             "添加说明…",
@@ -578,7 +774,8 @@ impl Studio<'_> {
                 if !cell.intersection(list).visible() {
                     continue;
                 }
-                let marked = selected.contains(&row.note);
+                let marked = selected.contains(&row.note)
+                    || s.appendix.iter().any(|(id, _)| *id == row.visit);
                 let current = focus.is_some_and(|f| f.id == row.id);
                 let note = activity.note(row.note);
                 let visit = activity.visit(row.visit);
@@ -589,7 +786,11 @@ impl Studio<'_> {
                 } else {
                     row.tool.clone()
                 };
-                let status = if row.current {
+                let missing =
+                    row.current && visit.is_some_and(essay_history::disclosure::needs_reason);
+                let status = if missing {
+                    "未说明理由"
+                } else if row.current {
                     note.map(|n| essay_history::ai::label(&n.statement.status))
                         .unwrap_or("未确认")
                 } else {
@@ -621,7 +822,13 @@ impl Studio<'_> {
                     cell.at(10., 28., cell.w - 16., 22.),
                     &detail,
                     font(11),
-                    if current { color } else { u.p.secondary },
+                    if missing {
+                        u.p.remove
+                    } else if current {
+                        color
+                    } else {
+                        u.p.secondary
+                    },
                 );
                 if marked {
                     u.d.icon(
@@ -681,6 +888,12 @@ impl Studio<'_> {
             }),
         );
         if let Some(v) = visit {
+            self.check(
+                right.row(59., 26.),
+                "附上此次前台时段",
+                s.appendix.contains(&(v.id, v.note)),
+                Action::ReportVisit(v.id),
+            );
             self.d.text(
                 right.row(32., 24.),
                 &interval(v),
@@ -690,15 +903,21 @@ impl Studio<'_> {
         }
         let Some(note) = note else {
             self.empty(
-                right.row(60., right.h - 60.),
+                right.row(90., right.h - 90.),
                 Icon::Report,
-                "未确认",
-                "可确认这次停留或添加说明。这段记录不会自动分享。",
+                "可能相关（不是定论）",
+                "请通过上方按钮补充用途。前台停留不能判定是否使用了 AI。",
+            );
+            self.d.text(
+                right.row(right.h - 42., 26.),
+                "未说明理由",
+                font(13).strong().center(),
+                self.p.remove,
             );
             return;
         };
         let st = &note.statement;
-        let start = if visit.is_some() { 62. } else { 36. };
+        let start = if visit.is_some() { 92. } else { 36. };
         let revision = if row.current { "修订" } else { "旧修订" };
         let heading = format!(
             "{}    ·    {}    ·    {revision} {}",
@@ -725,7 +944,6 @@ impl Studio<'_> {
                     },
                     essay_history::report::markdown(&st.markdown),
                 ),
-                Material::Time => ("附上此次前台时段".into(), String::new()),
                 Material::Version => (
                     state
                         .entries

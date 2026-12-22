@@ -97,7 +97,7 @@ impl OpenVisit {
 enum Update {
     Closed(Observation),
     Pending(Observation),
-    Coverage(bool),
+    Coverage(&'static str),
     Recover,
 }
 #[derive(Default)]
@@ -184,11 +184,11 @@ fn commit(dir: &Path, session: &str, change: Update) -> Result<bool> {
             ai::record(&tx, visit(v))?;
             schema::set(&tx, KEY, "")?;
         }
-        Update::Coverage(connected) => {
+        Update::Coverage(kind) => {
             schema::append(
                 &tx,
                 Entry {
-                    kind: if connected { "ai.resumed" } else { "ai.gap" }.into(),
+                    kind: kind.into(),
                     session: session.into(),
                     ..Default::default()
                 },
@@ -215,6 +215,8 @@ pub(crate) fn recover(db: &rusqlite::Connection) -> Result<bool> {
 
 #[derive(Default, Serialize)]
 pub struct Feedback {
+    pub gap: bool,
+    pub issue: String,
     pub changed: bool,
     pub error: String,
     pub tool: String,
@@ -227,6 +229,8 @@ pub struct Tracker {
     born: Instant,
     missing: Option<u64>,
     gap: bool,
+    idle: bool,
+    excluded: bool,
     tx: Option<Sender<Update>>,
     rx: Receiver<Result<bool, String>>,
     worker: Option<JoinHandle<()>>,
@@ -251,6 +255,8 @@ impl Tracker {
             link: Link::default(),
             missing: None,
             gap: false,
+            idle: false,
+            excluded: false,
             tx: Some(tx),
             rx,
             worker: Some(worker),
@@ -278,25 +284,46 @@ impl Tracker {
         let mut trusted = now;
         let mut target = None;
         let pulse = self.link.update(browser, at).unwrap_or_default();
-        let available = pulse.as_ref().is_some_and(|p| p.state != "unavailable");
+        let available = pulse
+            .as_ref()
+            .is_some_and(|p| matches!(p.state.as_str(), "match" | "other"));
+        if self
+            .clock
+            .last
+            .is_some_and(|prev| now.saturating_sub(prev) > SAMPLE_LIMIT)
+        {
+            self.enqueue(Update::Coverage("activity.delayed"));
+        }
+        let idle = s.idle >= IDLE && (s.apps || s.web);
+        if idle != self.idle {
+            self.idle = idle;
+            if idle || s.apps || s.web {
+                self.enqueue(Update::Coverage(if idle {
+                    "activity.idle"
+                } else {
+                    "activity.returned"
+                }));
+            }
+        }
         if !browser.is_empty() {
             if !available {
                 let since = self.missing.get_or_insert(now);
-                out.web = if now.saturating_sub(*since) > browser::TTL {
+                let unavailable = pulse.is_some() || now.saturating_sub(*since) > browser::TTL;
+                out.web = if unavailable {
                     "失联或未授权"
                 } else {
                     "连接中"
                 }
                 .into();
-                if !self.gap && now.saturating_sub(*since) > browser::TTL {
+                if !self.gap && unavailable {
                     self.gap = true;
-                    self.enqueue(Update::Coverage(false));
+                    self.enqueue(Update::Coverage("ai.gap"));
                 }
             } else {
                 self.missing = None;
                 if self.gap {
                     self.gap = false;
-                    self.enqueue(Update::Coverage(true));
+                    self.enqueue(Update::Coverage("ai.resumed"));
                 }
                 out.web = "已连接".into();
             }
@@ -309,14 +336,15 @@ impl Tracker {
                 });
             }
         } else {
-            self.missing = None;
+            if self.missing.take().is_some() && !self.gap {
+                self.enqueue(Update::Coverage("ai.unavailable"));
+            }
+            if self.gap {
+                self.enqueue(Update::Coverage("ai.gapEnded"));
+                self.gap = false;
+            }
             if s.web {
-                out.web = if self.gap {
-                    "上次失联"
-                } else {
-                    "等待浏览器"
-                }
-                .into();
+                out.web = "等待浏览器".into();
             }
             if let Some(name) = s.desktop() {
                 target = Some(Identity {
@@ -326,7 +354,22 @@ impl Tracker {
                 });
             }
         }
-        target = target.filter(|id| !s.excluded.contains(&id.name));
+        let excluded = target
+            .as_ref()
+            .is_some_and(|id| s.excluded.contains(&id.name));
+        if excluded != self.excluded {
+            self.excluded = excluded;
+            if excluded || s.apps || s.web {
+                self.enqueue(Update::Coverage(if excluded {
+                    "ai.excluded"
+                } else {
+                    "ai.returned"
+                }));
+            }
+        }
+        if excluded {
+            target = None;
+        }
         let wall = Local::now().fixed_offset();
         if let Some(event) = self.clock.advance(now, wall, target, trusted, s.idle) {
             self.enqueue(event);
@@ -335,6 +378,17 @@ impl Tracker {
             out.tool = active.identity.name.clone();
             out.elapsed = active.trusted.saturating_sub(active.start);
         }
+        out.gap = self.gap || self.excluded || self.idle;
+        out.issue = if self.idle {
+            "activity.idle"
+        } else if self.excluded {
+            "ai.excluded"
+        } else if self.gap {
+            "ai.gap"
+        } else {
+            ""
+        }
+        .into();
         self.drain(out)
     }
     pub fn stop(&mut self) -> Feedback {

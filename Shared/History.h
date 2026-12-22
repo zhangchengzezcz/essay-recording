@@ -17,3 +17,5 @@ void essay_contents_free(unsigned char *buffer, size_t size);
 void *essay_workspaces_start(void);
 char *essay_workspaces_poll(void *handle, const char *projects, bool wake);
 void essay_workspaces_stop(void *handle);
+char *essay_event_label(const char *kind, const char *flags, bool english);
+bool essay_event_gap(const char *kind);

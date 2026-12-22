@@ -35,11 +35,11 @@ for (const [url,answer] of [
 
 (async function() {
   let enabled=false, allowed=true, timer, queries=0, hooks={};
-  let win={id:5,focused:true,type:"normal"}, tab={id:3,active:true,url:"https://chatgpt.com/codex/PRIVATE",title:"SECRET"};
+  let win={id:5,focused:true,type:"normal",incognito:false}, tab={id:3,windowId:5,incognito:false,active:true,url:"https://chatgpt.com/codex/PRIVATE",title:"SECRET"};
   const sent=[];
   function event(key) { return { addListener(f) { hooks[key]=f; } }; }
   const api = {
-    permissions:{getAll:async()=>({origins:allowed?["https://chatgpt.com/*"]:[]}),onAdded:event("add"),onRemoved:event("remove")},
+    permissions:{contains:async value=>allowed && value.origins[0]==="https://chatgpt.com/*",getAll:async()=>({origins:allowed?["https://chatgpt.com/*"]:[]}),onAdded:event("add"),onRemoved:event("remove")},
     windows:{getLastFocused:async()=>win,onFocusChanged:event("focus")},
     tabs:{query:async args=>{ queries++;assert(args.active);return [tab]; },onActivated:event("tab"),onUpdated:event("update")},
     runtime:{onStartup:event("start"),onInstalled:event("install"),sendNativeMessage:async(_host,value)=>{
@@ -55,7 +55,17 @@ for (const [url,answer] of [
   hooks.tab();await drain();assert(sent.at(-1).epoch!==epoch);
   tab.incognito=true;await timer();assert.equal(sent.at(-1).state,"inactive");
   tab.incognito=false;win.focused=false;await timer();assert.equal(sent.at(-1).state,"inactive");
-  win.focused=true;delete tab.url;await timer();assert.equal(sent.at(-1).state,"other");
+  win.focused=true;win.incognito=true;
+  const count=queries;await timer();assert.equal(queries,count);assert.equal(sent.at(-1).state,"inactive");
+  win.incognito=false;tab.windowId=7;await timer();assert.equal(sent.at(-1).state,"inactive");
+  tab.windowId=5;tab.url="https://claude.ai/chat/PRIVATE";await timer();assert.equal(sent.at(-1).state,"unavailable");
+  delete tab.url;await timer();assert.equal(sent.at(-1).state,"unavailable");
+  tab.url="https://chatgpt.com/login";await timer();assert.equal(sent.at(-1).state,"other");
+  tab.url="https://chatgpt.com/codex/PRIVATE";
+  const query=api.tabs.query;
+  api.tabs.query=async a=>{enabled=false;return query(a)};
+  await timer();assert.equal(sent.at(-1).state,"poll");enabled=true;api.tabs.query=query;
+  hooks.update(9,{url:"PRIVATE"},{active:false});await drain();assert.equal(sent.at(-1).state,"poll");
   allowed=false;hooks.remove();await drain();assert.equal(timer,null);
   assert(!/SECRET|PRIVATE|https:|tabId|windowId/.test(JSON.stringify(sent)));
   console.log("Verified browser manifests, origin, "+catalog.routes.length+" routes, exclusions, focus, switching, revoke and privacy");

@@ -67,17 +67,13 @@ final class WritingProcessController {
     var bundleOptions = [String:String]()
     var blockedBundle = ""
     var windowChoice: WindowChoice?
-    var trackInput = false
     var smart = false
     var mask = 0
     var customMask = CGRect(x: 0.68, y: 0.05, width: 0.29, height: 0.25)
-    var previewImages = [CGImage]()
-    private(set) var filesOnly = false
     @ObservationIgnored let observerAI = AIObserver()
     var aiConsent = AIConsent()
     var aiRevision = 0
     var aiFeedback = AIFeedback()
-    var aiMode = false
     private var repeatFiles = [Data: (fileName: String, byteSize: Int64)]()
     private var tickStart = ContinuousClock.now
     private var tickCount = 0
@@ -89,13 +85,8 @@ final class WritingProcessController {
         didSet { if oldValue != selectedDisplayID { captureEpoch = UUID() } }
     }
     var hasScreenPermission: Bool = CGPreflightScreenCaptureAccess()
-    var hasInputPermission: Bool = CGPreflightListenEventAccess()
     var lastCaptureDate: Date?
     var sessionElapsedSeconds: Int = 0
-    var sessionKeyPresses: Int = 0
-    var sessionMouseClicks: Int = 0
-    var sessionMouseScrolls: Int = 0
-    var sessionMouseDistancePx: Int = 0
     var sessionAppUsageSeconds: [String: Int] = [:]
     var currentForegroundAppName: String?
     var secondsUntilNextCapture: Int = 0
@@ -110,11 +101,18 @@ final class WritingProcessController {
     @ObservationIgnored private var distributedObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var appObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var pendingSaveWork: Task<Void, Never>?
-    @ObservationIgnored private var globalInputMonitor: Any?
-    @ObservationIgnored private var localInputMonitor: Any?
-    @ObservationIgnored private var lastMousePoint: NSPoint?
-    @ObservationIgnored private var distanceRemainder: Double = 0
-    @ObservationIgnored private var scrollRemainderPt: Double = 0
+    var foregroundIssue = ""
+    @ObservationIgnored private var statusIndicator: NSStatusItem?
+    @ObservationIgnored private var activityToken: NSObjectProtocol?
+    @ObservationIgnored let windowAccess = RecordingWindow()
+    private(set) var lastCaptureIssue = ""
+    var isRecordingInMenu: Bool { statusIndicator?.button != nil }
+    var hasForegroundGap: Bool { !foregroundIssue.isEmpty || aiFeedback.gap == true }
+    var menuDescription: String {
+        if recordingState.isPaused { return L10n.text("Paused") }
+        if hasForegroundGap || !lastCaptureIssue.isEmpty { return L10n.text("Recording · Check coverage") }
+        return L10n.text("Recording")
+    }
 
     init(storage: WritingProcessStorage = WritingProcessStorage()) {
         self.storage = storage
@@ -132,8 +130,6 @@ final class WritingProcessController {
 
     deinit {
         tickTimer?.invalidate()
-        if let globalInputMonitor { NSEvent.removeMonitor(globalInputMonitor) }
-        if let localInputMonitor { NSEvent.removeMonitor(localInputMonitor) }
         let wsCenter = NSWorkspace.shared.notificationCenter
         for observer in workspaceObservers { wsCenter.removeObserver(observer) }
         let distCenter = DistributedNotificationCenter.default()
@@ -154,7 +150,6 @@ final class WritingProcessController {
 
     func refreshPermission() {
         hasScreenPermission = CGPreflightScreenCaptureAccess()
-        hasInputPermission = CGPreflightListenEventAccess()
     }
 
     @discardableResult
@@ -164,24 +159,8 @@ final class WritingProcessController {
         return hasScreenPermission
     }
 
-    @discardableResult
-    func requestInputPermission() -> Bool {
-        let granted = CGRequestListenEventAccess()
-        hasInputPermission = granted || CGPreflightListenEventAccess()
-        if recordingState.isRecording {
-            startInputMonitoring()
-        }
-        return hasInputPermission
-    }
-
     func openScreenRecordingSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-            NSWorkspace.shared.open(url)
-        }
-    }
-
-    func openInputMonitoringSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
             NSWorkspace.shared.open(url)
         }
     }
@@ -206,13 +185,13 @@ final class WritingProcessController {
             windowChoice = nil
             bundleOptions = blockedBundle.isEmpty ? [:] : [blockedBundle: blockedBundle]
         }
-        if includeWindows && hasScreenPermission && !filesOnly {
+        if includeWindows && hasScreenPermission {
             do {
                 let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
                 windowOptions = content.windows.compactMap { window in
                     guard let app = window.owningApplication, window.windowLayer == 0,
-                          let title = window.title, !title.isEmpty else { return nil }
-                    return WindowChoice(id: window.windowID, pid: app.processID, name: app.applicationName + " · " + title)
+                          !Self.protectedApplication(app.bundleIdentifier) else { return nil }
+                    return WindowChoice(id: window.windowID, pid: app.processID, name: app.applicationName + " · " + String(window.windowID))
                 }
                 if let old = windowChoice {
                     windowChoice = windowOptions.first { $0.id == old.id && $0.pid == old.pid }
@@ -409,19 +388,160 @@ final class WritingProcessController {
         return omitted.count
     }
 
-    func setAppUsageConsent(projectID: UUID, authorized: Bool) {
-        guard let index = projects.firstIndex(where: { $0.id == projectID }) else { return }
-        if projects[index].appUsageTrackingAuthorized != authorized {
-            projects[index].appUsageTrackingAuthorized = authorized
-            projects[index].updatedAt = .now
-            persist(projects[index])
+    static func isBrowser(_ bundle: String) -> Bool {
+        ["com.apple.safari","com.google.chrome","com.microsoft.edgemac","org.mozilla.firefox"].contains(bundle.lowercased())
+    }
+
+    static func protectedApplication(_ bundle: String) -> Bool {
+        let lower = bundle.lowercased()
+        return ["com.apple.safari", "com.apple.passwords", "com.apple.keychainaccess", "com.apple.securityagent",
+                "com.google.chrome", "org.mozilla.firefox", "com.microsoft.edgemac", "com.brave.browser",
+                "com.operasoftware.opera", "com.vivaldi.vivaldi", "company.thebrowser.browser", "com.duckduckgo.macos",
+                "org.chromium.chromium", "app.zen-browser.zen", "com.agilebits", "com.1password", "com.bitwarden"].contains { lower.hasPrefix($0) }
+    }
+
+    var currentScope: String {
+        var flags = [scope == 2 ? "window" : scope == 1 ? "all" : "display", "apps", "ai", "web"]
+        if mask != 0 { flags.append("masked") }
+        if !blockedBundle.isEmpty || !aiConsent.excluded.isEmpty { flags.append("filtered") }
+        if smart { flags.append("smart") }
+        return flags.joined(separator: ",")
+    }
+
+    func recordScope() {
+        guard let id = recordingState.projectID, recordingState.isRecording else { return }
+        recordEvent(id, "scope.changed", detail: currentScope)
+    }
+
+    private func confirmScope(_ value: String, projectID: UUID) -> Bool {
+        let key = "scope.v3." + projectID.uuidString + "." + value
+        guard !UserDefaults.standard.bool(forKey: key) else { return true }
+        let alert = NSAlert()
+        alert.messageText = L10n.text("Before recording")
+        alert.informativeText = (RecordingEvidence.label("scope.flags", flags: value) ?? "") + "\n\n" +
+            L10n.text("Recording notice") + "\n\n" + storage.projectDirectory(for: projectID).path
+        alert.addButton(withTitle: L10n.text("Start recording"))
+        alert.addButton(withTitle: L10n.text("Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return false }
+        UserDefaults.standard.set(true, forKey: key)
+        return true
+    }
+
+    func showRecordingStatus() {
+        if recordingState.isRecording {
+            if activityToken == nil {
+                activityToken = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
+                    reason: "Scheduled screen capture during an active writing session")
+            }
+        } else if let token = activityToken {
+            ProcessInfo.processInfo.endActivity(token)
+            activityToken = nil
         }
+        guard recordingState.isActive else {
+            if let item = statusIndicator { NSStatusBar.system.removeStatusItem(item) }
+            statusIndicator = nil
+            return
+        }
+        if statusIndicator == nil { statusIndicator = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) }
+        let paused = recordingState.isPaused
+        let title = menuDescription
+        let symbol = paused ? "pause.circle" : hasForegroundGap || !lastCaptureIssue.isEmpty ? "exclamationmark.circle" : "record.circle"
+        statusIndicator?.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+        statusIndicator?.button?.title = " " + title
+        statusIndicator?.button?.toolTip = RecordingEvidence.label("scope.flags", flags: currentScope)
+        let menu = NSMenu()
+        func item(_ label: String, _ action: Selector?) {
+            let m = NSMenuItem(title: label, action: action, keyEquivalent: "")
+            m.target = self
+            menu.addItem(m)
+        }
+        item(recordingProject?.title ?? Product.name, nil)
+        item(RecordingEvidence.label("scope.flags", flags: currentScope) ?? "", nil)
+        if let issue = liveWarning { item(issue, nil) }
+        menu.addItem(.separator())
+        item(L10n.text("Open essay recording"), #selector(openFromMenu))
+        item(paused ? L10n.text("Continue") : L10n.text("Pause"), #selector(pauseFromMenu))
+        item(L10n.text("Stop"), #selector(stopFromMenu))
+        menu.addItem(.separator())
+        item(L10n.text("Stop and Quit"), #selector(quitFromMenu))
+        statusIndicator?.menu = menu
+    }
+    var liveWarning: String? {
+        if !foregroundIssue.isEmpty { return RecordingEvidence.label(foregroundIssue) }
+        if aiFeedback.gap == true { return RecordingEvidence.label(aiFeedback.issue ?? "ai.gap") }
+        if !lastCaptureIssue.isEmpty { return RecordingEvidence.label(lastCaptureIssue) }
+        return nil
+    }
+    func updateMenuIfNeeded(previousWarning: String?) {
+        if previousWarning != liveWarning, recordingState.isActive { showRecordingStatus() }
+    }
+    @objc private func openFromMenu() { windowAccess.reveal() }
+    @objc private func pauseFromMenu() {
+        if recordingState.isPaused {
+            resumeRecording()
+            if recordingState.isPaused { openFromMenu() }
+        } else { pauseRecording() }
+    }
+    @objc private func stopFromMenu() { stopRecording(); openFromMenu() }
+    @objc private func quitFromMenu() { stopRecording(); NSApp.terminate(nil) }
+
+    // A public Window Services snapshot provides geometry only. Do not access
+    // titles, accessibility contents, tabs, text fields or keyboard events.
+    static func acceptsForeground(pid: pid_t, choice: WindowChoice?, scope: Int, bounds: [CGRect],
+                                  windows: [[String: Any]]) -> Bool? {
+        guard let first = windows.first(where: {
+            ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid &&
+            ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0 &&
+            ($0[kCGWindowAlpha as String] as? NSNumber)?.doubleValue != 0
+        }) else { return nil }
+        if scope == 2 {
+            return choice?.pid == pid && choice?.id == (first[kCGWindowNumber as String] as? NSNumber)?.uint32Value
+        }
+        guard let raw = first[kCGWindowBounds as String] as? NSDictionary,
+              let rect = CGRect(dictionaryRepresentation: raw) else { return nil }
+        return bounds.contains { $0.intersects(rect) }
+    }
+
+    func permittedForeground(for id: UUID, appTime: Bool) -> NSRunningApplication? {
+        let front = NSWorkspace.shared.frontmostApplication
+        let bundle = front?.bundleIdentifier ?? ""
+        var issue = ""
+        if let front, !bundle.isEmpty {
+            if bundle == blockedBundle || (Self.protectedApplication(bundle) && !Self.isBrowser(bundle)) || aiConsent.excluded.contains(where: { excluded in
+                AIToolCatalog.shared.tools.contains { tool in tool.name == excluded && tool.mac?.contains { $0.first == bundle } == true }
+            }) {
+                issue = "activity.excluded"
+            } else {
+                let screens = scope == 1 ? Array(boundScreens) : [selectedDisplayID].compactMap { $0 }
+                let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements], kCGNullWindowID) as? [[String:Any]]
+                let allowed = Self.acceptsForeground(pid: front.processIdentifier, choice: windowChoice, scope: scope,
+                                                     bounds: screens.map(CGDisplayBounds), windows: windows ?? [])
+                if allowed != true { issue = allowed == nil ? "activity.unavailable" : "activity.excluded" }
+            }
+        } else { issue = "activity.unavailable" }
+        if issue != foregroundIssue {
+            foregroundIssue = issue
+            recordEvent(id, issue.isEmpty ? "activity.resumed" : issue)
+        }
+        // Browser identity is handled separately by an authorized extension.
+        let displayName = appTime && issue.isEmpty && !Self.protectedApplication(bundle) && AIObserver.idleTime() < 300_000 ?
+            front?.localizedName?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        if currentForegroundAppName != displayName {
+            currentForegroundAppName = displayName
+            if let name = displayName, !name.isEmpty { recordEvent(id, "activity.app", detail: String(name.prefix(128))) }
+        }
+        return issue.isEmpty ? front : nil
     }
 
     // MARK: - Recording Controls
 
     func recordEvent(_ id: UUID, _ kind: String, detail: String = "") {
         guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
+        if kind.hasPrefix("capture."), recordingState.isRecording, RecordingEvidence.isGap(kind) {
+            let previous = liveWarning
+            lastCaptureIssue = kind
+            updateMenuIfNeeded(previousWarning: previous)
+        }
         projects[i].events.append(ProjectEvent(kind: kind, detail: detail, session: recordingState.projectID == id ? sessionID : nil))
         projects[i].updatedAt = .now
         persist(projects[i])
@@ -433,95 +553,87 @@ final class WritingProcessController {
         recordEvent(id, projects[i].archived ? "project.archived" : "project.restored")
     }
 
-    func startRecording(projectID: UUID, onlyFiles: Bool = false, withAI: Bool = false) async {
+    func startRecording(projectID: UUID) async {
         guard !recordingState.isActive, activeProjectID == projectID, !isScreenLockedOrAsleep,
               let project = projects.first(where: { $0.id == projectID }), !project.archived else { return }
-        if onlyFiles {
-            do {
-                let summary = try await HistoryEngine.shared.run(storage.projectDirectory(for: projectID), "summary", "")
-                guard !summary.root.isEmpty, FileManager.default.isReadableFile(atPath: summary.root) else {
-                    lastError = L10n.text("Link a readable workspace first.")
-                    return
-                }
-            } catch { lastError = error.localizedDescription; return }
-        } else {
-            refreshPermission()
-            guard hasScreenPermission || requestPermission() else {
-                lastError = L10n.text("Screen Recording permission is required to capture full-screen writing frames.")
-                return
-            }
-            if availableDisplays.isEmpty { await refreshDisplays() }
-            guard scope == 2 ? windowChoice != nil : selectedDisplayID != nil else {
-                lastError = L10n.text("Choose what to capture.")
-                return
-            }
-        }
-        guard !recordingState.isActive, activeProjectID == projectID, !isScreenLockedOrAsleep else { return }
         aiConsent = AIConsent.load(projectID)
-        if onlyFiles && withAI && !aiConsent.enabled {
-            lastError = L10n.text("Turn on app or website detection in AI Use first.")
+        if availableDisplays.isEmpty { await refreshDisplays() }
+        guard scope == 2 ? windowChoice != nil : scope == 1 ? !availableDisplays.isEmpty : selectedDisplayID != nil else {
+            lastError = L10n.text("Choose what to capture.")
             return
         }
-        aiMode = !onlyFiles || withAI
-        filesOnly = onlyFiles
+        guard confirmScope(currentScope, projectID: projectID) else { return }
+        refreshPermission()
+        guard hasScreenPermission || requestPermission() else {
+            recordEvent(projectID, "capture.permission")
+            lastError = L10n.text("Screen Recording permission is required to capture full-screen writing frames.")
+            return
+        }
+        guard !recordingState.isActive, activeProjectID == projectID, !isScreenLockedOrAsleep else { return }
+        lastCaptureIssue = ""
         repeatFiles.removeAll()
         activeProjectID = projectID
         lastError = nil
         sessionElapsedSeconds = 0
-        resetSessionInputCounters()
+        resetActivity()
         secondsUntilNextCapture = project.intervalSeconds
         captureEpoch = UUID()
         samples.removeAll()
         boundScreens = Set(availableDisplays.map(\.id))
         sessionID = UUID()
         recordingState = .recording(projectID: projectID)
-        recordEvent(projectID, "session.started", detail: onlyFiles ? (withAI ? L10n.text("Files and AI activity") : L10n.text("Files only")) : L10n.text("Screen capture"))
-        startInputMonitoring()
+        recordEvent(projectID, "session.started", detail: L10n.text("Screen capture"))
+        recordScope()
+        showRecordingStatus()
         startTickTimer()
         sampleAI()
-        if !onlyFiles { await captureFrame(for: projectID) }
+        await captureFrame(for: projectID)
     }
 
     func pauseRecording(reason: String = "") {
         guard case .recording(let projectID) = recordingState else { return }
+        tickTimer?.invalidate()
+        tickTimer = nil
         endAI()
-        stopInputMonitoring()
         flushSessionElapsed(for: projectID)
         captureEpoch = UUID()
         recordingState = .paused(projectID: projectID)
         recordEvent(projectID, "session.paused", detail: reason)
+        resetActivity()
+        showRecordingStatus()
     }
 
     func resumeRecording() {
         guard case .paused(let projectID) = recordingState else { return }
         refreshPermission()
-        guard (filesOnly || (hasScreenPermission && (scope == 2 ? windowChoice != nil : selectedDisplayID != nil))), !isScreenLockedOrAsleep else {
+        guard hasScreenPermission, (scope == 2 ? windowChoice != nil : scope == 1 ? !availableDisplays.isEmpty : selectedDisplayID != nil), !isScreenLockedOrAsleep else {
+            recordEvent(projectID, !hasScreenPermission ? "capture.permission" : "capture.unavailable")
             lastError = L10n.text("Check your display and permission.")
             return
         }
+        guard confirmScope(currentScope, projectID: projectID) else { return }
         captureEpoch = UUID()
         recordingState = .recording(projectID: projectID)
         samples.removeAll()
         boundScreens = Set(availableDisplays.map(\.id))
+        lastError = nil
+        lastCaptureIssue = ""
         recordEvent(projectID, "session.resumed")
         if secondsUntilNextCapture <= 0 {
             let interval = projects.first(where: { $0.id == projectID })?.intervalSeconds ?? 60
             secondsUntilNextCapture = interval
         }
-        startInputMonitoring()
+        recordScope()
+        showRecordingStatus()
         startTickTimer()
         sampleAI()
-        if !filesOnly {
-            let epoch = captureEpoch
-            Task { if epoch == captureEpoch { await captureNow(projectID: projectID) } }
-        }
+        let epoch = captureEpoch
+        Task { if epoch == captureEpoch { await captureNow(projectID: projectID) } }
     }
 
     func stopRecording() {
         endAI()
-        aiMode = false
         captureEpoch = UUID()
-        stopInputMonitoring()
         if let projectID = recordingState.projectID {
             flushSessionElapsed(for: projectID)
             recordEvent(projectID, "session.ended")
@@ -530,26 +642,16 @@ final class WritingProcessController {
         tickTimer?.invalidate()
         tickTimer = nil
         recordingState = .idle
-        filesOnly = false
+        showRecordingStatus()
+        lastCaptureIssue = ""
         repeatFiles.removeAll()
         sessionElapsedSeconds = 0
-        resetSessionInputCounters()
+        resetActivity()
         secondsUntilNextCapture = 0
     }
 
     func captureNow(projectID: UUID) async {
-        guard !filesOnly else { return }
-        refreshPermission()
-        if !hasScreenPermission {
-            _ = requestPermission()
-            if !hasScreenPermission {
-                lastError = L10n.text("Screen Recording permission is required to capture screenshots.")
-                return
-            }
-        }
-        if availableDisplays.isEmpty {
-            await refreshDisplays()
-        }
+        guard recordingState == .recording(projectID: projectID), sessionID != nil else { return }
         await captureFrame(for: projectID)
         if case .recording(let activeID) = recordingState, activeID == projectID {
             let interval = projects.first(where: { $0.id == projectID })?.intervalSeconds ?? 60
@@ -577,28 +679,31 @@ final class WritingProcessController {
         let elapsed = Int(tickStart.duration(to: .now).components.seconds)
         let delta = max(0, elapsed - tickCount)
         tickCount = elapsed
+        if delta > 3 {
+            recordEvent(projectID, "activity.delayed")
+            if delta >= secondsUntilNextCapture { recordEvent(projectID, "capture.dropped") }
+        }
+        if !CGPreflightScreenCaptureAccess() {
+            hasScreenPermission = false
+            recordEvent(projectID, "capture.permission")
+            pauseRecording(reason: L10n.text("Screen Recording permission is required to capture screenshots."))
+            return
+        }
         sessionElapsedSeconds += delta
         sampleAI()
         guard recordingState.isRecording else { return }
-        if filesOnly {
-            if sessionElapsedSeconds >= 30 { flushSessionElapsed(for: projectID) }
-            return
-        }
+        if sessionElapsedSeconds >= 30 { flushSessionElapsed(for: projectID) }
         secondsUntilNextCapture -= delta
 
-        if let project = projects.first(where: { $0.id == projectID }), project.appUsageTrackingAuthorized {
-            if let appName = Self.activeForegroundAppName() {
-                currentForegroundAppName = appName
-                sessionAppUsageSeconds[appName, default: 0] += delta
-            }
-        } else {
-            currentForegroundAppName = nil
+        if let name = currentForegroundAppName, delta <= 3, AIObserver.idleTime() < 300_000 {
+            sessionAppUsageSeconds[name, default: 0] += delta
         }
-
         if secondsUntilNextCapture <= 0 {
             let interval = projects.first(where: { $0.id == projectID })?.intervalSeconds ?? 60
             secondsUntilNextCapture = interval
-            if !isCapturingFrame {
+            if isCapturingFrame {
+                recordEvent(projectID, "capture.dropped")
+            } else {
                 let epoch = captureEpoch
                 Task { @MainActor [weak self] in
                     guard self?.captureEpoch == epoch else { return }
@@ -608,158 +713,21 @@ final class WritingProcessController {
         }
     }
 
-    private func resetSessionInputCounters() {
-        sessionKeyPresses = 0
-        sessionMouseClicks = 0
-        sessionMouseScrolls = 0
-        sessionMouseDistancePx = 0
+    private func resetActivity() {
         sessionAppUsageSeconds = [:]
         currentForegroundAppName = nil
-        lastMousePoint = nil
-        distanceRemainder = 0
-        scrollRemainderPt = 0
-    }
-
-    private static func activeForegroundAppName() -> String? {
-        guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
-        let raw = app.localizedName?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let raw, !raw.isEmpty { return raw }
-        let bundle = app.bundleURL?.deletingPathExtension().lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let bundle, !bundle.isEmpty { return bundle }
-        return app.bundleIdentifier
-    }
-
-    private func startInputMonitoring() {
-        stopInputMonitoring()
-        guard trackInput && !filesOnly else { return }
-        hasInputPermission = CGPreflightListenEventAccess()
-        if let pid = recordingState.projectID,
-           let idx = projects.firstIndex(where: { $0.id == pid }),
-           hasInputPermission,
-           !projects[idx].keyboardTelemetryAuthorized {
-            projects[idx].keyboardTelemetryAuthorized = true
-        }
-        lastMousePoint = NSEvent.mouseLocation
-        distanceRemainder = 0
-        scrollRemainderPt = 0
-
-        var mask: NSEvent.EventTypeMask = [
-            .leftMouseDown, .rightMouseDown, .otherMouseDown,
-            .scrollWheel, .mouseMoved,
-            .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
-        ]
-        if hasInputPermission {
-            mask.insert(.keyDown)
-        }
-
-        globalInputMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
-            self?.handleInputEvent(event)
-        }
-        localInputMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
-            self?.handleInputEvent(event)
-            return event
-        }
-    }
-
-    private func stopInputMonitoring() {
-        if let monitor = globalInputMonitor {
-            NSEvent.removeMonitor(monitor)
-            globalInputMonitor = nil
-        }
-        if let monitor = localInputMonitor {
-            NSEvent.removeMonitor(monitor)
-            localInputMonitor = nil
-        }
-        lastMousePoint = nil
-        distanceRemainder = 0
-        scrollRemainderPt = 0
-    }
-
-    private func handleInputEvent(_ event: NSEvent) {
-        guard recordingState.isRecording, !isScreenLockedOrAsleep else { return }
-        switch event.type {
-        case .keyDown:
-            if !event.isARepeat {
-                sessionKeyPresses += 1
-            }
-        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
-            sessionMouseClicks += 1
-        case .scrollWheel:
-            guard event.momentumPhase.isEmpty else { return }
-            if event.hasPreciseScrollingDeltas {
-                if event.phase == .began {
-                    sessionMouseScrolls += 1
-                    scrollRemainderPt = 0
-                } else {
-                    scrollRemainderPt += abs(event.scrollingDeltaY) + abs(event.scrollingDeltaX)
-                    while scrollRemainderPt >= 45.0 {
-                        scrollRemainderPt -= 45.0
-                        sessionMouseScrolls += 1
-                    }
-                }
-            } else if abs(event.deltaY) + abs(event.deltaX) > 0 {
-                sessionMouseScrolls += 1
-            }
-        case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
-            let pt = NSEvent.mouseLocation
-            if let prev = lastMousePoint {
-                let dx = pt.x - prev.x
-                let dy = pt.y - prev.y
-                let dist = hypot(dx, dy)
-                if dist > 0 && dist < 2000.0 {
-                    distanceRemainder += dist
-                    let whole = Int(distanceRemainder)
-                    if whole > 0 {
-                        distanceRemainder -= Double(whole)
-                        sessionMouseDistancePx += whole
-                    }
-                }
-            }
-            lastMousePoint = pt
-        default:
-            break
-        }
+        foregroundIssue = ""
     }
 
     private func applySessionMetricsToProject(at index: Int) -> Bool {
-        let hasDelta = sessionElapsedSeconds > 0
-            || sessionKeyPresses > 0
-            || sessionMouseClicks > 0
-            || sessionMouseScrolls > 0
-            || sessionMouseDistancePx > 0
-            || !sessionAppUsageSeconds.isEmpty
-        guard hasDelta else { return false }
-
-        if sessionElapsedSeconds > 0 {
-            projects[index].totalActiveSeconds += sessionElapsedSeconds
-            if trackInput && !filesOnly { projects[index].inputTrackedSeconds += sessionElapsedSeconds }
-            sessionElapsedSeconds = 0
-        }
-        if sessionKeyPresses > 0 {
-            projects[index].inputKeyPresses += sessionKeyPresses
-            projects[index].keyboardTelemetryAuthorized = true
-            sessionKeyPresses = 0
-        }
-        if sessionMouseClicks > 0 {
-            projects[index].inputMouseClicks += sessionMouseClicks
-            sessionMouseClicks = 0
-        }
-        if sessionMouseScrolls > 0 {
-            projects[index].inputMouseScrolls += sessionMouseScrolls
-            sessionMouseScrolls = 0
-        }
-        if sessionMouseDistancePx > 0 {
-            projects[index].inputMouseDistancePx += sessionMouseDistancePx
-            sessionMouseDistancePx = 0
-        }
+        guard sessionElapsedSeconds > 0 || !sessionAppUsageSeconds.isEmpty else { return false }
+        projects[index].totalActiveSeconds += sessionElapsedSeconds
+        sessionElapsedSeconds = 0
         if !sessionAppUsageSeconds.isEmpty {
             for (appName, secs) in sessionAppUsageSeconds where secs > 0 {
                 projects[index].appUsageSeconds[appName, default: 0] += secs
             }
             sessionAppUsageSeconds = [:]
-        }
-        if !filesOnly && trackInput && hasInputPermission {
-            projects[index].keyboardTelemetryAuthorized = true
         }
         return true
     }
@@ -778,16 +746,15 @@ final class WritingProcessController {
         }
     }
 
-    func previewCapture() async {
-        guard let projectID = activeProjectID, !recordingState.isActive else { return }
-        previewImages = []
-        if !CGPreflightScreenCaptureAccess(), !requestPermission() { openScreenRecordingSettings(); return }
-        await captureFrame(for: projectID, preview: true)
-    }
-
-    private func captureFrame(for projectID: UUID, automatic: Bool = false, preview: Bool = false) async {
-        guard !isCapturingFrame, !isScreenLockedOrAsleep else { return }
-        guard activeProjectID == projectID, !recordingState.isActive || recordingState == .recording(projectID: projectID) else { return }
+    private func captureFrame(for projectID: UUID, automatic: Bool = false) async {
+        guard recordingState == .recording(projectID: projectID), sessionID != nil,
+              !isCapturingFrame, !isScreenLockedOrAsleep, activeProjectID == projectID else { return }
+        guard CGPreflightScreenCaptureAccess() else {
+            hasScreenPermission = false
+            recordEvent(projectID, "capture.permission")
+            pauseRecording(reason: L10n.text("Screen Recording permission is required to capture screenshots."))
+            return
+        }
         let epoch = captureEpoch
         isCapturingFrame = true
         defer { isCapturingFrame = false }
@@ -795,11 +762,16 @@ final class WritingProcessController {
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             guard epoch == captureEpoch else { return }
+            let previous = liveWarning
+            lastCaptureIssue = ""
+            defer { updateMenuIfNeeded(previousWarning: previous) }
             var targets: [(SCContentFilter, String, String)] = []
             if scope == 2 {
                 guard let choice = windowChoice, let window = content.windows.first(where: {
-                    $0.windowID == choice.id && $0.owningApplication?.processID == choice.pid
+                    $0.windowID == choice.id && $0.owningApplication?.processID == choice.pid &&
+                    $0.owningApplication.map { !Self.protectedApplication($0.bundleIdentifier) && (blockedBundle.isEmpty || $0.bundleIdentifier != blockedBundle) } == true
                 }) else {
+                    recordEvent(projectID, "capture.unavailable")
                     pauseRecording(reason: L10n.text("Window unavailable"))
                     lastError = L10n.text("Choose an available window.")
                     return
@@ -809,6 +781,7 @@ final class WritingProcessController {
                 let ids = scope == 1 ? (recordingState.isActive ? boundScreens : Set(availableDisplays.map(\.id))) : Set([selectedDisplayID].compactMap { $0 })
                 let displays = content.displays.filter { ids.contains($0.displayID) }
                 guard !ids.isEmpty, displays.count == ids.count else {
+                    recordEvent(projectID, "capture.unavailable")
                     pauseRecording(reason: L10n.text("Display disconnected"))
                     await refreshDisplays()
                     selectedDisplayID = nil
@@ -816,7 +789,20 @@ final class WritingProcessController {
                     lastError = L10n.text("The display was disconnected. Choose a display again.")
                     return
                 }
-                let excluded = content.applications.filter { !blockedBundle.isEmpty && $0.bundleIdentifier == blockedBundle }
+                // Screens have no dependable public "private tab" bit. Keep known
+                // browser windows and credential managers out of screen pixels.
+                let excluded = content.applications.filter {
+                    Self.protectedApplication($0.bundleIdentifier) || (!blockedBundle.isEmpty && $0.bundleIdentifier == blockedBundle)
+                }
+                let protectedPIDs = Set(excluded.filter { Self.protectedApplication($0.bundleIdentifier) }.map(\.processID))
+                if content.windows.contains(where: { w in
+                    w.windowLayer == 0 && protectedPIDs.contains(w.owningApplication?.processID ?? -1)
+                        && displays.contains(where: { $0.frame.intersects(w.frame) })
+                }) { recordEvent(projectID, "capture.protected") }
+                if !blockedBundle.isEmpty, content.windows.contains(where: { w in
+                    w.windowLayer == 0 && w.owningApplication?.bundleIdentifier == blockedBundle &&
+                        displays.contains(where: { $0.frame.intersects(w.frame) })
+                }) { recordEvent(projectID, "capture.excluded") }
                 for display in displays {
                     let filter = SCContentFilter(display: display, excludingApplications: excluded, exceptingWindows: [])
                     let name = availableDisplays.first { $0.id == display.displayID }?.name ?? L10n.text("Display")
@@ -842,7 +828,6 @@ final class WritingProcessController {
                     return (redacted, compare ? CapturePixels.sample(redacted) : [])
                 }.value
                 guard epoch == captureEpoch, !isScreenLockedOrAsleep, activeProjectID == projectID else { return }
-                if preview { previewImages.append(cgImage); continue }
                 if automatic && smart && CapturePixels.similar(samples[key] ?? [], sample) {
                     recordEvent(projectID, "capture.skipped", detail: name)
                     continue
@@ -906,6 +891,7 @@ final class WritingProcessController {
             }
         } catch {
             guard epoch == captureEpoch else { return }
+            recordEvent(projectID, CGPreflightScreenCaptureAccess() ? "capture.failed" : "capture.permission")
             pauseRecording(reason: L10n.text("Capture failed"))
             lastError = error.localizedDescription
         }
@@ -961,9 +947,8 @@ final class WritingProcessController {
     }
 
     func displaySetChanged(_ ids: Set<CGDirectDisplayID>) {
-        guard !filesOnly, ids != Set(availableDisplays.map(\.id)) else { return }
+        guard ids != Set(availableDisplays.map(\.id)) else { return }
         captureEpoch = UUID()
-        previewImages.removeAll()
         if recordingState.isActive {
             let reason = L10n.text("Displays changed. Check the capture target before resuming.")
             pauseRecording(reason: reason)
@@ -972,6 +957,15 @@ final class WritingProcessController {
         if scope == 1 || (selectedDisplayID.map { !ids.contains($0) } ?? false) {
             if scope == 1 { scope = 0 }
             selectedDisplayID = nil
+        }
+    }
+
+    func suspendForLock() {
+        isScreenLockedOrAsleep = true
+        captureEpoch = UUID()
+        if case .recording(let id) = recordingState {
+            recordEvent(id, "capture.locked")
+            pauseRecording(reason: L10n.text("Screen locked or asleep"))
         }
     }
 
@@ -985,20 +979,14 @@ final class WritingProcessController {
         workspaceObservers.append(
             wsCenter.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
-                    self?.captureEpoch = UUID()
-                    self?.pauseRecording(reason: L10n.text("Screen locked or asleep"))
-                    self?.isScreenLockedOrAsleep = true
-                    self?.lastMousePoint = nil
+                    self?.suspendForLock()
                 }
             }
         )
         workspaceObservers.append(
             wsCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
-                    self?.captureEpoch = UUID()
-                    self?.pauseRecording(reason: L10n.text("Screen locked or asleep"))
-                    self?.isScreenLockedOrAsleep = true
-                    self?.lastMousePoint = nil
+                    self?.suspendForLock()
                 }
             }
         )
@@ -1007,7 +995,6 @@ final class WritingProcessController {
                 Task { @MainActor [weak self] in
                     self?.isScreenLockedOrAsleep = false
                     self?.checkWorkspaces = true
-                    self?.lastMousePoint = NSEvent.mouseLocation
                 }
             }
         )
@@ -1016,10 +1003,7 @@ final class WritingProcessController {
         distributedObservers.append(
             distCenter.addObserver(forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
-                    self?.captureEpoch = UUID()
-                    self?.pauseRecording(reason: L10n.text("Screen locked or asleep"))
-                    self?.isScreenLockedOrAsleep = true
-                    self?.lastMousePoint = nil
+                    self?.suspendForLock()
                 }
             }
         )
@@ -1028,12 +1012,13 @@ final class WritingProcessController {
                 Task { @MainActor [weak self] in
                     self?.isScreenLockedOrAsleep = false
                     self?.checkWorkspaces = true
-                    self?.lastMousePoint = NSEvent.mouseLocation
                 }
             }
         )
 
         let appCenter = NotificationCenter.default
+        // Visibility is provided by the status item. A hidden window does not
+        // terminate a session or suspend the native timer and workspace monitor.
         appObservers.append(
             appCenter.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
@@ -1050,10 +1035,11 @@ final class WritingProcessController {
             appCenter.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self else { return }
-                    let hadInput = self.hasInputPermission
+                    self.checkWorkspaces = true
                     self.refreshPermission()
-                    if !hadInput && self.hasInputPermission && self.recordingState.isRecording {
-                        self.startInputMonitoring()
+                    if self.recordingState.isRecording, !self.hasScreenPermission, let id = self.recordingState.projectID {
+                        self.recordEvent(id, "capture.permission")
+                        self.pauseRecording(reason: L10n.text("Check your display and permission."))
                     }
                 }
             }

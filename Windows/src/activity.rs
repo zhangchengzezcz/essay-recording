@@ -18,14 +18,9 @@ use windows_sys::Win32::{
 #[derive(Default, Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct Consent {
-    pub apps: bool,
-    pub web: bool,
     pub excluded: BTreeSet<String>,
 }
 impl Consent {
-    pub fn enabled(&self) -> bool {
-        self.apps || self.web
-    }
     fn path(project: &Project) -> PathBuf {
         root().parent().unwrap().join("Activity").join(format!(
             "{}.json",
@@ -49,7 +44,6 @@ impl Consent {
 #[derive(Default)]
 pub struct Observer {
     pub consent: Consent,
-    pub files_and_ai: bool,
     pub feedback: Feedback,
     pub page: usize,
     pub expanded: BTreeSet<String>,
@@ -140,30 +134,67 @@ fn idle_ms() -> u64 {
     }
 }
 impl Observer {
-    fn sample(&mut self, excluded: &str) -> Sample {
+    fn sample(
+        &mut self,
+        excluded: &str,
+        targets: Option<&privacy::Targets>,
+    ) -> (Sample, &'static str) {
         let mut pid = 0;
+        let window = unsafe { GetForegroundWindow() };
         unsafe {
-            GetWindowThreadProcessId(GetForegroundWindow(), &mut pid);
+            GetWindowThreadProcessId(window, &mut pid);
+        }
+        if pid == 0 || window.is_null() || targets.is_some_and(|area| !area.contains(window, pid)) {
+            self.process = None;
+            return (
+                Sample {
+                    blocked: true,
+                    ..Default::default()
+                },
+                if pid == 0 {
+                    "activity.unavailable"
+                } else {
+                    "activity.excluded"
+                },
+            );
         }
         if self.process.as_ref().is_none_or(|s| s.0 != pid) {
             let (name, product) = if pid == 0 {
                 Default::default()
             } else {
-                process_name(pid, self.consent.apps)
+                process_name(pid, true)
             };
             self.process = Some((pid, name, product));
         }
         let (_, executable, product) = self.process.as_ref().unwrap();
-        Sample {
-            apps: self.consent.apps,
-            web: self.consent.web,
-            executable: executable.clone(),
-            product: product.clone(),
-            blocked: executable.is_empty() || executable.eq_ignore_ascii_case(excluded),
-            idle: idle_ms(),
-            excluded: self.consent.excluded.iter().cloned().collect(),
-            ..Default::default()
-        }
+        let issue = if executable.is_empty() {
+            "activity.unavailable"
+        } else if (privacy::protected(executable)
+            && !matches!(
+                executable.to_ascii_lowercase().as_str(),
+                "chrome.exe" | "msedge.exe" | "firefox.exe"
+            ))
+            || executable.eq_ignore_ascii_case(excluded)
+            || catalog::windows(executable, product)
+                .is_some_and(|name| self.consent.excluded.contains(name))
+        {
+            "activity.excluded"
+        } else {
+            ""
+        };
+        (
+            Sample {
+                apps: true,
+                web: true,
+                executable: executable.clone(),
+                product: product.clone(),
+                blocked: !issue.is_empty(),
+                idle: idle_ms(),
+                excluded: self.consent.excluded.iter().cloned().collect(),
+                ..Default::default()
+            },
+            issue,
+        )
     }
 }
 impl App {
@@ -173,13 +204,16 @@ impl App {
         // A failed preference write must not leave revoked access active.
         if let Err(e) = saved {
             self.finish_ai();
-            self.ai.consent = Consent::default();
+            self.pause("排除设置保存失败，记录已暂停。");
             return Err(format!("无法保存授权，已停止本次识别。{e}"));
         }
         self.ai.consent = value;
         self.ai.process = None;
         self.ai.last = None;
         self.ai.failed = false;
+        if self.running && !self.paused {
+            self.event("scope.changed", &self.scope_flags());
+        }
         self.sample_ai();
         Ok(())
     }
@@ -195,27 +229,8 @@ impl App {
         self.ai.feedback = Default::default();
         self.ai.process = None;
     }
-    pub fn begin_files_and_ai(&mut self) -> Result<(), String> {
-        if !self.ai.consent.enabled() {
-            return Err("请先开启桌面应用或网站识别。".into());
-        }
-        if self.running {
-            return Err("请先停止当前记录。".into());
-        }
-        self.ai.files_and_ai = true;
-        if let Err(e) = self.start(true) {
-            self.ai.files_and_ai = false;
-            return Err(e);
-        }
-        Ok(())
-    }
     pub fn sample_ai(&mut self) {
-        if self.paused
-            || !self.running
-            || self.ai.failed
-            || !self.ai.consent.enabled()
-            || (self.files_only && !self.ai.files_and_ai)
-        {
+        if self.paused || !self.running || self.ai.failed || self.session.is_none() {
             if self.ai.tracker.is_some() {
                 self.finish_ai();
             }
@@ -229,22 +244,55 @@ impl App {
             return;
         }
         self.ai.last = Some(Instant::now());
+        let (current, issue) = self.ai.sample(&self.privacy.exclude, Some(&self.targets));
+        if issue != self.foreground_issue {
+            self.foreground_issue = issue;
+            self.event(
+                if issue.is_empty() {
+                    "activity.resumed"
+                } else {
+                    issue
+                },
+                "",
+            );
+        }
+        let name = if issue.is_empty()
+            && !privacy::protected(&current.executable)
+            && current.idle < essay_history::tracking::IDLE
+        {
+            current
+                .executable
+                .trim_end_matches(".exe")
+                .chars()
+                .take(128)
+                .collect::<String>()
+        } else {
+            String::new()
+        };
+        if name != self.front_app {
+            self.front_app = name.clone();
+            if !name.is_empty() {
+                self.event("activity.app", &name);
+            }
+        }
         if self.ai.tracker.is_none() {
             let (Some(p), Some(session)) = (self.project(), &self.session) else {
                 return;
             };
             self.ai.tracker = Some(Tracker::new(p.dir(), session.clone()));
         }
-        let current = self.ai.sample(&self.privacy.exclude);
         let reply = self.ai.tracker.as_mut().unwrap().update(current);
         self.refresh_workspace |= reply.changed;
         if !reply.error.is_empty() {
             self.ai.failed = true;
+            self.event("ai.failed", "");
             self.finish_ai();
+            self.pause("工具记录中断");
             self.fail(reply.error);
         } else {
             self.redraw |= self.ai.feedback.tool != reply.tool
                 || self.ai.feedback.web != reply.web
+                || self.ai.feedback.issue != reply.issue
                 || self.ai.feedback.elapsed / 1000 != reply.elapsed / 1000;
             self.ai.feedback = reply;
         }

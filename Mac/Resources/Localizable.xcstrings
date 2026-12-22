@@ -103,6 +103,40 @@
         }
       }
     },
+    "%@ included, %@ protected, %@ deleted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ included, %@ protected, %@ deleted"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已选 %@ 张，已保护 %@ 张，已删除 %@ 张"
+          }
+        }
+      }
+    },
+    "%@ intervals, %@ notes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ intervals, %@ notes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 个时段，%@ 条声明"
+          }
+        }
+      }
+    },
     "%@ min" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -133,6 +167,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 分钟"
+          }
+        }
+      }
+    },
+    "%@ of %@ intervals. Review individual visits in AI activity and notes." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ of %@ intervals. Review individual visits in AI activity and notes."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已选 %@ 个时段，共 %@ 个。可在“AI 活动与声明”中逐项调整。"
+          }
+        }
+      }
+    },
+    "%@ of %@ references" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ of %@ references"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已选 %@ 项，共 %@ 项"
+          }
+        }
+      }
+    },
+    "%@ of %@ versions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ of %@ versions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已选 %@ 个，共 %@ 个版本"
+          }
+        }
+      }
+    },
+    "%@ recording sessions, %@ gap notices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ recording sessions, %@ gap notices"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 次录制，%@ 条缺口提示"
           }
         }
       }
@@ -375,6 +477,23 @@
         }
       }
     },
+    "AI activity and notes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI activity and notes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 活动与声明"
+          }
+        }
+      }
+    },
     "AI activity recording was interrupted" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -524,6 +643,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "活动已更新。附录已关闭，请重新核对时段。"
+          }
+        }
+      }
+    },
+    "Activity changed. Review the updated intervals." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activity changed. Review the updated intervals."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "活动已变更，请核对最新时段。"
           }
         }
       }
@@ -1021,6 +1157,23 @@
         }
       }
     },
+    "All shareable evidence starts selected. Explain each omission before preview. Gaps are always listed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All shareable evidence starts selected. Explain each omission before preview. Gaps are always listed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认包含全部可分享记录。若有省略，预览前需逐项说明理由。记录缺口始终列出。"
+          }
+        }
+      }
+    },
     "Allow Input Monitoring for Keystroke Counts…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1078,13 +1231,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "App use · Legacy totals"
+            "value" : "App time"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "应用时长 · 旧版汇总"
+            "value" : "应用时长"
           }
         }
       }
@@ -1102,6 +1255,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "应用"
+          }
+        }
+      }
+    },
+    "Apps and websites" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps and websites"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用与网站"
           }
         }
       }
@@ -1225,6 +1395,23 @@
         }
       }
     },
+    "Back to overview" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to overview"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回概览"
+          }
+        }
+      }
+    },
     "Before" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1238,6 +1425,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "改前"
+          }
+        }
+      }
+    },
+    "Before recording" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before recording"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始记录前"
           }
         }
       }
@@ -2568,6 +2772,23 @@
         }
       }
     },
+    "Coverage and gaps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coverage and gaps"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "记录范围与缺口"
+          }
+        }
+      }
+    },
     "Create" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3316,6 +3537,23 @@
         }
       }
     },
+    "Each file is compared in version order." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each file is compared in version order."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每个文件按版本先后顺序对比。"
+          }
+        }
+      }
+    },
     "Earlier revision" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3452,6 +3690,23 @@
         }
       }
     },
+    "Enable Screen Recording to start. Linked files can still sync." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable Screen Recording to start. Linked files can still sync."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始录制需要录屏权限，已关联的文件仍会对账。"
+          }
+        }
+      }
+    },
     "Encode selected screenshots into a timelapse video with optional timestamp watermark." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3533,6 +3788,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "预计成片时长：%@ 秒"
+          }
+        }
+      }
+    },
+    "Every %@ seconds" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every %@ seconds"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每 %@ 秒"
           }
         }
       }
@@ -4149,6 +4421,40 @@
         }
       }
     },
+    "Foreground app switches" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foreground app switches"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前台应用切换"
+          }
+        }
+      }
+    },
+    "Foreground apps and AI sites" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foreground apps and AI sites"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前台应用和 AI 网站"
+          }
+        }
+      }
+    },
     "Foreground interval · " : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4179,6 +4485,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "前台停留不等于使用了 AI。可说明用途、标记只是浏览或更正误判。"
+          }
+        }
+      }
+    },
+    "Foreground time is context only. An unrecorded interval says nothing about AI use. Private drafts stay local." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foreground time is context only. An unrecorded interval says nothing about AI use. Private drafts stay local."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前台停留时间仅供参考，不能根据记录缺口判断是否使用过 AI。私人草稿只保存在本机。"
           }
         }
       }
@@ -7719,6 +8042,23 @@
         }
       }
     },
+    "History.请逐项填写省略理由，每项最多 500 个字符" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Give a reason for each omission, up to 500 characters each."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请逐项填写省略理由，每项最多 500 个字符。"
+          }
+        }
+      }
+    },
     "History.请重新框选图片区域" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7940,6 +8280,23 @@
         }
       }
     },
+    "History.重复的省略项，请重新预览" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duplicate omissions. Preview again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "省略项目重复，请重新预览。"
+          }
+        }
+      }
+    },
     "History.重复的说明" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7953,6 +8310,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重复的说明"
+          }
+        }
+      }
+    },
+    "History.重开后发现 · 时间为发现时间" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Found on reopen · Time shown is when the change was detected"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重开后发现 · 时间为发现时间"
           }
         }
       }
@@ -8276,6 +8650,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "含索引"
+          }
+        }
+      }
+    },
+    "Include this foreground interval" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include this foreground interval"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "附上此次前台时段"
           }
         }
       }
@@ -9007,6 +9398,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "管理存储空间…"
+          }
+        }
+      }
+    },
+    "Manage screenshots" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage screenshots"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "管理截图"
           }
         }
       }
@@ -9873,7 +10281,24 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "旧数据只有累计时长，无法还原每一次活动。"
+            "value" : "旧记录只有总时长，无法还原每次停留。"
+          }
+        }
+      }
+    },
+    "Omission reasons" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omission reasons"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "省略理由"
           }
         }
       }
@@ -9980,6 +10405,40 @@
         }
       }
     },
+    "Open Safari Settings and choose Extensions." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Safari Settings and choose Extensions."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在 Safari 浏览器设置中打开“扩展”。"
+          }
+        }
+      }
+    },
+    "Open Screen Recording settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Screen Recording settings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开屏幕录制设置"
+          }
+        }
+      }
+    },
     "Open Settings" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10044,6 +10503,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "访问网页"
+          }
+        }
+      }
+    },
+    "Open essay recording" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open essay recording"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 essay recording"
           }
         }
       }
@@ -10422,6 +10898,23 @@
         }
       }
     },
+    "Pause recording to change settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause recording to change settings."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先暂停录制再更改设置。"
+          }
+        }
+      }
+    },
     "Paused" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10524,6 +11017,23 @@
         }
       }
     },
+    "Potentially relevant, not a conclusion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Potentially relevant, not a conclusion"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可能相关（不是定论）"
+          }
+        }
+      }
+    },
     "Preview" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10571,6 +11081,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "预览实际范围"
+          }
+        }
+      }
+    },
+    "Preview all shareable evidence in Chinese and English. Explain any omissions before saving." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview all shareable evidence in Chinese and English. Explain any omissions before saving."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一次预览中英双版。默认包含全部可分享记录，省略时须说明理由。"
+          }
+        }
+      }
+    },
+    "Preview report" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview report"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预览报告"
           }
         }
       }
@@ -10881,6 +11425,40 @@
         }
       }
     },
+    "Protected original" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protected original"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保护原图"
+          }
+        }
+      }
+    },
+    "Protected originals and duplicate frames stay private. Only the masked copies are included." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protected originals and duplicate frames stay private. Only the masked copies are included."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保护的原图和重复截图不会导出。仅分享遮挡后的副本。"
+          }
+        }
+      }
+    },
     "Publication or publisher" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10979,6 +11557,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "读取常用文档和图片，单文件至多 64 MiB。保存副本用于比较和恢复，原件保持不变。"
+          }
+        }
+      }
+    },
+    "Reason for omitting this item" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reason for omitting this item"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "省略这一项的理由"
+          }
+        }
+      }
+    },
+    "Reason not provided" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reason not provided"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未说明理由"
+          }
+        }
+      }
+    },
+    "Reason not provided for %@ visits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reason not provided for %@ visits"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有 %@ 个时段未说明理由"
           }
         }
       }
@@ -11097,7 +11726,58 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "录制中"
+            "value" : "记录中"
+          }
+        }
+      }
+    },
+    "Recording notice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "During recording, periodic screenshots of your selection, foreground app changes and approved AI sites are recorded together. Website identification needs an enabled extension and site permission. Known browsers and password managers are filtered. Mask sensitive content before starting. Recording continues in the menu bar when you close the window. Quit to stop. Linked files sync separately. Review both PDFs and any gaps before sharing. Foreground time cannot establish AI use."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录制时同时保存所选范围的定时截图、前台应用切换和已授权的 AI 网站活动。网站识别需要启用扩展并授权网站。已知浏览器和密码管理器窗口会被过滤。开始前请遮挡敏感内容。关闭窗口后菜单栏会继续录制，退出应用即停止。已关联文件单独对账。分享前可预览双语 PDF 和记录缺口。前台活动无法判定是否使用了 AI。"
+          }
+        }
+      }
+    },
+    "Recording paused. No activity is being sampled." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording paused. No activity is being sampled."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已暂停，屏幕和活动均停止采样。"
+          }
+        }
+      }
+    },
+    "Recording settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording settings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录制设置"
           }
         }
       }
@@ -11115,6 +11795,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "记录中 · %@"
+          }
+        }
+      }
+    },
+    "Recording · Check coverage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording · Check coverage"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录制中 · 覆盖受限"
           }
         }
       }
@@ -11544,6 +12241,23 @@
         }
       }
     },
+    "Restore All" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore All"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复全选"
+          }
+        }
+      }
+    },
     "Restore Copy…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11646,6 +12360,23 @@
         }
       }
     },
+    "Review omission reasons" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review omission reasons"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看省略理由"
+          }
+        }
+      }
+    },
     "Review screenshots, file saves and references together. Repeated events are grouped." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11710,6 +12441,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "右侧 25%"
+          }
+        }
+      }
+    },
+    "Safari Settings…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Safari Settings…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Safari 设置…"
+          }
+        }
+      }
+    },
+    "Safari extension off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Safari extension off"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Safari 扩展未启用"
+          }
+        }
+      }
+    },
+    "Safari extension on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Safari extension on"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Safari 扩展已启用"
+          }
+        }
+      }
+    },
+    "Safari status unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Safari status unavailable"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法确认 Safari 扩展状态"
           }
         }
       }
@@ -12020,6 +12819,57 @@
         }
       }
     },
+    "Screen pixels are read only during recording. Known browsers and password managers are excluded." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen pixels are read only during recording. Known browsers and password managers are excluded."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅在录制时读取画面。已知浏览器和密码管理器窗口会被排除。"
+          }
+        }
+      }
+    },
+    "Screen, foreground apps and permitted sites" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen, foreground apps and permitted sites"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所选画面、前台应用和已授权网站"
+          }
+        }
+      }
+    },
+    "Screen, foreground apps and permitted sites are recorded together." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen, foreground apps and permitted sites are recorded together."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录制时会同时记录所选画面、前台应用和已授权网站。"
+          }
+        }
+      }
+    },
     "Screens are checked at the chosen interval. Capture Now always saves a screenshot." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12275,6 +13125,23 @@
         }
       }
     },
+    "Select at least two versions of a file to compare changes." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select at least two versions of a file to compare changes."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择同一文件的至少两个版本，才能对比改动。"
+          }
+        }
+      }
+    },
     "Selected" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12360,6 +13227,23 @@
         }
       }
     },
+    "Session details" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session details"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录制会话详情"
+          }
+        }
+      }
+    },
     "Session times and gaps" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12424,6 +13308,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "分享未应用聊天遮挡的原图"
+          }
+        }
+      }
+    },
+    "Sharing scope" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sharing scope"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分享范围"
           }
         }
       }
@@ -12564,6 +13465,23 @@
         }
       }
     },
+    "Show text changes between selected versions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show text changes between selected versions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示所选版本之间的文字变化"
+          }
+        }
+      }
+    },
     "Show text changes between these two versions" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12666,6 +13584,23 @@
         }
       }
     },
+    "Site access is required separately. Only the active, permitted tab can report a tool. Turning off a tool stops its timer, not screen capture." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Site access is required separately. Only the active, permitted tab can report a tool. Turning off a tool stops its timer, not screen capture."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网站需单独授权。仅识别获准的前台标签页。关闭工具计时后，屏幕仍会按录制范围截图。"
+          }
+        }
+      }
+    },
     "Skip" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12764,6 +13699,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "软件更新"
+          }
+        }
+      }
+    },
+    "Some details excluded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some details excluded"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已省略部分详情"
           }
         }
       }
@@ -12893,13 +13845,47 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Start Capture"
+            "value" : "Start Recording"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "开始截图"
+            "value" : "开始录制"
+          }
+        }
+      }
+    },
+    "Start recording" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start recording"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始记录"
+          }
+        }
+      }
+    },
+    "Start recording to save screenshots here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start recording to save screenshots here."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始录制后，截图会显示在这里。"
           }
         }
       }
@@ -12985,6 +13971,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "停止统计应用时长"
+          }
+        }
+      }
+    },
+    "Stop and Quit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop and Quit"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止并退出"
           }
         }
       }
@@ -14196,6 +15199,23 @@
         }
       }
     },
+    "Use up to 500 characters." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use up to 500 characters."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最多可填写 500 个字符。"
+          }
+        }
+      }
+    },
     "Used AI" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14791,6 +15811,23 @@
         }
       }
     },
+    "Write a separate reason for each omission. Teachers see these reasons in both PDFs. Leave out confidential details." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write a separate reason for each omission. Teachers see these reasons in both PDFs. Leave out confidential details."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请逐项说明省略理由。中英两份报告都会向老师展示理由，请勿填写敏感信息。"
+          }
+        }
+      }
+    },
     "Writing process and AI use.pdf" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14855,6 +15892,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可以先手动添加说明。工具识别不会在「仅记录文件」时工作。"
+          }
+        }
+      }
+    },
+    "You can explain a visit here or add a note manually." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can explain a visit here or add a note manually."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你可以在这里解释一次访问，也可以手动添加说明。"
           }
         }
       }

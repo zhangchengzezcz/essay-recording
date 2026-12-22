@@ -46,14 +46,31 @@ async function sample() {
     const sequence = epoch;
     const win = await api.windows.getLastFocused();
     let state = "inactive", tool = "";
-    if (win?.focused && win.type === "normal" && !win.incognito) {
+    if (win?.focused && win.type === "normal" && win.incognito === false) {
       const [tab] = await api.tabs.query({active:true, windowId:win.id});
-      if (tab && !tab.incognito && tab.active && !tab.discarded) {
-        if (tab.url) tool = identify(tab.url, rules);
-        state = tool ? "match" : "other";
+      if (tab?.incognito === false && tab.active && !tab.discarded && tab.windowId === win.id) {
+        state = "unavailable";
+        // A tab URL can outlive a permission change. Recheck the exact HTTPS
+        // grant here even if a browser provides more fields than requested.
+        if (tab.url) {
+          let origin;
+          try { origin = new URL(tab.url).origin; } catch { /* no usable origin */ }
+          const permission = origin && origin.startsWith("https:") ? origin + "/*" : "";
+          if (permission && granted.origins.includes(permission) &&
+              await api.permissions.contains({origins:[permission]})) {
+            const current = await api.windows.getLastFocused();
+            if (current?.id === win.id && current.focused && current.incognito === false) {
+              tool = identify(tab.url, rules);
+              state = tool ? "match" : "other";
+            }
+          }
+        }
       }
     }
     if (sequence !== epoch) { changed = true; return; }
+    // Stop, focus changes and permission revocation can race an asynchronous query.
+    const live = await send({state:"poll", browser:browserName});
+    if (sequence !== epoch || !live?.enabled || live.token !== gate.token) return;
     await send({state, browser:browserName, token:gate.token, epoch:sequence, tool});
   } catch {
     retryAt = Date.now() + 4500;
@@ -65,7 +82,8 @@ async function sample() {
 function switched() { epoch++; void sample(); }
 api.tabs.onActivated.addListener(switched);
 api.tabs.onUpdated.addListener((_id, info, tab) => {
-  if (tab.active && (info.url || info.status === "complete")) void sample();
+  if (tab.active && (Object.hasOwn(info,"url") || info.status === "loading")) switched();
+  else if (tab.active && info.status === "complete") void sample();
 });
 api.windows.onFocusChanged.addListener(switched);
 api.permissions.onAdded.addListener(switched);

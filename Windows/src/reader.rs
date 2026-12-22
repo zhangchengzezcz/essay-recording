@@ -118,6 +118,7 @@ fn load_image(data: &[u8], total: u32, ocr: bool) -> anyhow::Result<PageData> {
         text: String::new(),
     })
 }
+#[cfg(test)]
 pub fn decode(data: &[u8]) -> Result<PageData, String> {
     read_result(load_image(data, 1, false), false)
 }

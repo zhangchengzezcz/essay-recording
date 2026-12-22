@@ -187,7 +187,7 @@ final class HistoryStore {
     var archiveConfirmation = false
     var noteID: Int64?
 
-    func load(_ folder: URL) async {
+    func load(_ folder: URL, archived: Bool = false) async {
         self.folder = folder
         snapshot = HistorySnapshot()
         position = ReadingPosition()
@@ -200,7 +200,7 @@ final class HistoryStore {
         reportProject = nil; reader = nil; pendingFolder = nil; prompt = nil; draft = ""
         busy = false; archiving = false
         if FileManager.default.fileExists(atPath: folder.appendingPathComponent("history.sqlite").path) {
-            await perform("list", "")
+            await perform(archived ? "list" : "open", "")
         }
     }
 

@@ -42,7 +42,8 @@ nonisolated struct HistoryItem: Decodable, Identifiable, Sendable {
         (try? Date(time, strategy: .iso8601)) ?? (try? Date(time, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
     }
     var title: String {
-        switch kind {
+        if let label = RecordingEvidence.label(kind) { return label }
+        return switch kind {
         case "file.added": L10n.text("File added")
         case "version.saved": L10n.text("Save versions")
         case "file.deleted": L10n.text("File removed")
@@ -204,11 +205,13 @@ nonisolated struct VersionPreview: Sendable {
 
 nonisolated struct HistorySnapshot: Decodable, Sendable {
     var activity = AIActivity()
+    var omissions = [ReportOmission]()
     var report = ReportDocument()
     var english = ReportDocument()
     var prepared = [Int64]()
     var saved_note: Int64 = 0
     var root = ""
+    var workspace_issue = ""
     var policy = WorkspacePolicy()
     var files = [WorkspaceFile]()
     var sources = [SourceInfo]()

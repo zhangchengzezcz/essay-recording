@@ -139,7 +139,6 @@ impl App {
             .project()
             .map(activity::Consent::load)
             .unwrap_or_default();
-        self.privacy.apps = self.project().is_some_and(|p| p.apps_enabled);
         self.scroll.clear();
         self.positions.clear();
         self.library = Default::default();
@@ -152,7 +151,8 @@ impl App {
             .project()
             .is_some_and(|p| p.dir().join("history.sqlite").is_file())
         {
-            self.submit("list", "")
+            let archived = self.project().is_some_and(|p| p.archived);
+            self.submit(if archived { "list" } else { "open" }, "")
         }
     }
     pub fn navigate(&mut self, page: Page) {

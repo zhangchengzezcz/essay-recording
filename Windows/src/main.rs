@@ -34,6 +34,7 @@ mod report;
 mod report_pdf;
 mod shell;
 mod timeline;
+mod tray;
 mod ui;
 mod updates;
 mod window;
@@ -63,6 +64,7 @@ struct App {
     background: Option<essay_history::monitor::Background>,
     background_at: Option<Instant>,
     refresh_workspace: bool,
+    recheck_workspaces: bool,
     timeline: timeline::Timeline,
     library: library::Browser,
     positions: HashMap<Page, navigation::PagePosition>,
@@ -72,8 +74,10 @@ struct App {
     session: Option<String>,
     running: bool,
     paused: bool,
-    files_only: bool,
-    track_input: bool,
+    capture_issue: &'static str,
+    foreground_issue: &'static str,
+    front_app: String,
+    confirmed_scope: String,
     last: Option<Instant>,
     next: Option<Instant>,
     filter: usize,

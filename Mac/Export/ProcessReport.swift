@@ -10,7 +10,40 @@ nonisolated struct ReportChoice: Encodable, Sendable {
     var selected: Bool { text || time || version || source || excerpt || !images.isEmpty }
 }
 
+nonisolated struct ReportOmission: Decodable, Identifiable, Sendable {
+    let key, zh, en: String
+    var id: String { key }
+    var title: String { WritingProcessController.isChinese ? zh : en }
+}
+
+nonisolated struct ReportAudit: Encodable, Sendable {
+    var signals = [[String]]()
+    var withheld = [[String]]()
+    var reasons = [String:String]()
+    var apps = true
+}
+
 nonisolated struct ReportSelection: Encodable, Sendable {
+    var audit: ReportAudit?
+    var includeApps = true
+    var reasons = [String:String]()
+    static func all(_ project: WritingProject, snapshot: HistorySnapshot) -> Self {
+        var plan = Self()
+        plan.audit = ReportAudit()
+        plan.sessions = true
+        plan.names = true
+        plan.diffs = true
+        plan.appendix = snapshot.activity.appendix
+        plan.versions = Set(snapshot.entries.filter(\.version).map(\.id))
+        plan.sources = Set(snapshot.sources.map(\.id))
+        plan.selectSafeFrames(project, snapshot.activity)
+        // The permission boundary is the student's explicitly shareable revision.
+        // A private edit cannot replace a pinned note or unmask an original.
+        for id in snapshot.prepared {
+            plan.saved(id, prior: 0, include: true, snapshot: snapshot)
+        }
+        return plan
+    }
     var alias = "", author = "", redactions = ""
     var notes = [ReportChoice]()
     var appendix = [[Int64]]()
@@ -26,7 +59,7 @@ nonisolated struct ReportSelection: Encodable, Sendable {
     var frame_hashes = [String]()
     var originals = [Int]()
     enum CodingKeys: CodingKey {
-        case alias, author, redactions, notes, appendix, versions, sources, names, diffs, sessions, events, frames, frame_hashes, originals, retained, deleted
+        case audit, alias, author, redactions, notes, appendix, versions, sources, names, diffs, sessions, events, frames, frame_hashes, originals, retained, deleted
     }
 
     mutating func selectSafeFrames(_ project: WritingProject, _ activity: AIActivity) {
@@ -50,7 +83,7 @@ nonisolated struct ReportSelection: Encodable, Sendable {
         }
         guard include, let note = activity.note(id), activity.eligible(note) else { return }
         let s = note.statement
-        notes.append(ReportChoice(id: id, text: s.hasText, time: s.visit > 0, version: s.version > 0,
+        notes.append(ReportChoice(id: id, text: s.hasText, time: audit == nil && s.visit > 0, version: s.version > 0,
                                   source: snapshot.sources.contains { $0.id == s.source },
                                   excerpt: !s.excerpt.isEmpty, images: Set(note.images)))
     }
@@ -68,7 +101,21 @@ nonisolated struct ReportSelection: Encodable, Sendable {
         copy.frames = selected.map { $0.capturedAt.ISO8601Format() }
         copy.frame_hashes = selected.map { $0.sha256 ?? "" }
         copy.originals = selected.indices.filter { approvedOriginals.contains(selected[$0].id) }
-        copy.events = sessions ? project.events.filter { $0.kind.hasPrefix("session.") }.map { [$0.time.ISO8601Format(), $0.kind] } : []
+        if audit != nil {
+            var plan = ReportAudit()
+            plan.apps = includeApps
+            plan.reasons = reasons
+            plan.signals = project.events.compactMap { event in
+                guard RecordingEvidence.label(event.kind) != nil else { return nil }
+                let share = event.kind == "scope.changed" || (includeApps && event.kind == "activity.app")
+                return [event.time.ISO8601Format(), event.kind, share ? event.detail : ""]
+            }
+            plan.withheld = project.sortedFrames.filter { !screenshots.contains($0.id) }.map {
+                [$0.id.uuidString, $0.capturedAt.ISO8601Format(), $0.sha256 ?? ""]
+            }
+            copy.audit = plan
+        }
+        copy.events = audit == nil && sessions ? project.events.filter { $0.kind.hasPrefix("session.") }.map { [$0.time.ISO8601Format(), $0.kind] } : []
         copy.notes = notes.filter(\.selected)
         return copy
     }
@@ -122,7 +169,7 @@ nonisolated enum ProcessReport {
         }
     }
     static func pair(_ project: WritingProject, folder: URL, options: ReportSelection) async throws -> Pair {
-        let state = try await HistoryEngine.shared.request(folder, "report-pair", options.material(project))
+        let state = try await HistoryEngine.shared.request(folder, options.audit == nil ? "report-pair" : "teacher-pair", options.material(project))
         let zh = state.report, en = state.english
         guard zh.pictures.map(\.id) == en.pictures.map(\.id) else { throw ReportError(L10n.text("The two reports contain different pictures. Preview them again.")) }
         return try await Task.detached(priority: .userInitiated) {
@@ -190,11 +237,11 @@ private nonisolated final class ReportWriter {
         page += 1
         context.beginPDFPage(nil)
         context.textMatrix = .identity
-        context.setFillColor(CGColor(gray: 0.86, alpha: 1))
-        context.fill(CGRect(x: left, y: 46, width: width, height: 0.6))
-        let footer = NSAttributedString(string: (english ? "Student selection" : "学生节选") + "     /     \(page)", attributes: [.font: NSFont.systemFont(ofSize: 9), .foregroundColor: secondary])
-        context.textPosition = CGPoint(x: left, y: 27)
-        CTLineDraw(CTLineCreateWithAttributedString(footer), context)
+        let footer = CTLineCreateWithAttributedString(NSAttributedString(string: String(page),
+            attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular), .foregroundColor: NSColor.black]))
+        let w = CGFloat(CTLineGetTypographicBounds(footer, nil, nil, nil))
+        context.textPosition = CGPoint(x: left + (width - w) / 2, y: 27)
+        CTLineDraw(footer, context)
         baseline = 797
     }
     func write(_ blocks: [ReportDocument.Block]) throws {
@@ -208,6 +255,8 @@ private nonisolated final class ReportWriter {
     private func paragraph(_ block: ReportDocument.Block) throws {
         let style = block.style
         let (size, weight, color, gap, step): (CGFloat, NSFont.Weight, NSColor, CGFloat, CGFloat) = switch style {
+        case "missing": (12, .semibold, NSColor(srgbRed: 0.73, green: 0.09, blue: 0.09, alpha: 1), 4, 19)
+        case "gap": (10.5, .medium, NSColor(srgbRed: 0.53, green: 0.27, blue: 0.03, alpha: 1), 4, 17)
         case "highlight": (12.5, .bold, NSColor(srgbRed: 0.61, green: 0.30, blue: 0.02, alpha: 1), 8, 20)
         case "title": (24, .bold, ink, 0, 35)
         case "heading": (17, .bold, ink, 16, 27)

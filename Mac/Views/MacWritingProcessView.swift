@@ -34,6 +34,7 @@ struct MacWritingProcessView: View {
     @State private var section = 0
     @State private var filter: WritingFrameFilter = .all
     @State private var isShowingNewProject = false
+    @State private var showingSettings = false
     @State private var renamingProject: WritingProject?
     @State private var projectToDelete: WritingProject?
     @State private var previewFrameID: UUID?
@@ -81,6 +82,7 @@ struct MacWritingProcessView: View {
             }
         }
         .background(StudioSurface.canvas)
+        .background(MainWindowAccess(controller: controller))
         .modifier(HistoryPanels(store: history, timeline: goToEvent))
         .sheet(isPresented: $history.showActivity) {
             if let project = controller.activeProject {
@@ -102,13 +104,18 @@ struct MacWritingProcessView: View {
         }
         .task(id: controller.activeProject?.id) {
             guard let id = controller.activeProject?.id else { return }
-            await history.load(controller.storage.projectDirectory(for: id))
+            await history.load(controller.storage.projectDirectory(for: id),
+                               archived: controller.activeProject?.archived == true)
+        }
+        .onChange(of: hub) { _, next in
+            if next == nil { controller.checkWorkspaces = true }
         }
         .task {
             let observer = WorkspaceMonitor()
             while !Task.isCancelled {
-                await observer.poll(controller: controller, store: history, wake: controller.checkWorkspaces)
+                let wake = controller.checkWorkspaces
                 controller.checkWorkspaces = false
+                await observer.poll(controller: controller, store: history, wake: wake)
                 do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
             }
         }
@@ -116,15 +123,18 @@ struct MacWritingProcessView: View {
             await controller.refreshDisplays()
         }
         .sheet(isPresented: $isShowingNewProject) {
-            NewWritingProjectSheet { title, interval in
+            NewWritingProjectSheet { title in
                 guard !controller.recordingState.isActive else { return }
                 hub = nil
                 filter = .all
                 section = 0
-                _ = controller.createProject(
-                    title: title,
-                    intervalSeconds: interval
-                )
+                _ = controller.createProject(title: title)
+            }
+        }
+        .sheet(isPresented: $showingSettings) {
+            if let project = controller.activeProject {
+                CaptureSettings(controller: controller, project: project)
+                    .onChange(of: controller.recordingState.isRecording) { if controller.recordingState.isRecording { showingSettings = false } }
             }
         }
         .sheet(item: $renamingProject) { project in
@@ -384,19 +394,23 @@ struct MacWritingProcessView: View {
                             }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 4)
-                    if project.archived {
-                        Button(L10n.text("Restore")) { controller.toggleArchive(project.id) }
-                    }
-                    Menu {
-                        Button(L10n.text("AI Activity and Notes…")) { history.openActivity() }
-                        Button(L10n.text("Add a Note Manually…")) { history.editor = AIEditorTarget() }
-                        Button(L10n.text("Manage Storage… [alternate]")) { history.showStorage = true }
-                        Button(L10n.text("Rename…")) { renamingProject = project }
-                        Button(L10n.text("Verify Version Integrity")) { history.send("verify") }
-                        Button(project.appUsageTrackingAuthorized ? L10n.text("Stop Tracking App Time") : L10n.text("Track App Time")) {
-                            controller.setAppUsageConsent(projectID: project.id, authorized: !project.appUsageTrackingAuthorized)
-                        }.disabled(controller.recordingState.isActive)
-                    } label: { Image(systemName: "ellipsis.circle") }.fixedSize().disabled(history.busy)
+                        if project.archived {
+                            Button(L10n.text("Restore")) { controller.toggleArchive(project.id) }
+                        }
+                        Button { history.openActivity() } label: {
+                            Label(L10n.text("AI activity and notes"), systemImage: "text.bubble")
+                        }.buttonStyle(.borderless).fixedSize()
+                        if section != 4, !controller.recordingState.isActive,
+                           !project.events.isEmpty || !project.deletedTimestamps.isEmpty || !history.snapshot.entries.isEmpty || !project.frames.isEmpty {
+                            Button { history.reportProject = project } label: {
+                                Label(L10n.text("Preview report"), systemImage: "doc.text.magnifyingglass")
+                            }.buttonStyle(.borderless).disabled(history.busy || controller.isCapturingFrame).fixedSize()
+                        }
+                        Menu {
+                            Button(L10n.text("Rename…")) { renamingProject = project }
+                            Button(L10n.text("Manage Storage… [alternate]")) { history.showStorage = true }
+                            Button(L10n.text("Verify Version Integrity")) { history.send("verify") }
+                        } label: { Image(systemName: "ellipsis.circle") }.fixedSize().disabled(history.busy)
                         ProfileButton().padding(.leading, 4)
                     }
                     recordingControlHeader(for: project)
@@ -430,9 +444,7 @@ struct MacWritingProcessView: View {
                 } else if section == 1 {
                     ProjectTimeline(project: project, storage: controller.storage, store: history) { previewFrameID = $0 }.id(project.id)
                 } else if section == 2 || section == 3 {
-                    WorkspaceView(store: history, research: section == 3, startFiles: {
-                        Task { await controller.startRecording(projectID: project.id, onlyFiles: true) }
-                    }, timeline: goToEvent).id("\(project.id)-\(section)")
+                    WorkspaceView(store: history, research: section == 3, timeline: goToEvent).id("\(project.id)-\(section)")
                 } else if visibleFrames.isEmpty {
                     emptyFramesView(project: project)
                 } else {
@@ -493,35 +505,28 @@ struct MacWritingProcessView: View {
                     }.modifier(QuietControl()).controlSize(.large).fixedSize()
                         .disabled(project.archived || controller.isCapturingFrame)
                 }
-                if !controller.filesOnly {
-                    CaptureOptions(controller: controller)
-                    if !active || paused {
-                        if controller.scope == 0 {
-                            Picker(L10n.text("Display"), selection: Binding(
-                                get: { controller.selectedDisplayID ?? 0 }, set: { controller.selectedDisplayID = $0 }
-                            )) {
-                                if controller.selectedDisplayID == nil { Text(L10n.text("Choose Display")).tag(CGDirectDisplayID(0)) }
-                                ForEach(controller.availableDisplays) { d in Text(d.name).tag(d.id) }
-                            }.labelsHidden().frame(maxWidth: 155).disabled(controller.isCapturingFrame)
-                        } else {
-                            Text(controller.scope == 1 ? L10n.text("All displays") : controller.windowChoice?.name ?? L10n.text("Choose Window")).lineLimit(1).frame(maxWidth: 150)
-                        }
-                        CaptureIntervalPicker(seconds: Binding(
-                            get: { project.intervalSeconds },
-                            set: { controller.updateInterval(projectID: project.id, intervalSeconds: $0) }
-                        )).labelsHidden().frame(maxWidth: 110)
-                    } else {
-                        Text(targetName).lineLimit(1).foregroundStyle(.secondary)
+                if !active || paused {
+                    Button { showingSettings = true } label: {
+                        Label(L10n.text("Recording settings"), systemImage: "slider.horizontal.3")
+                    }.help(L10n.text("Capture area, smart capture and privacy"))
+                        .disabled(controller.isCapturingFrame || project.archived).fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(targetName + "   " + L10n.text("Every %@ seconds", project.intervalSeconds))
+                        .lineLimit(1).truncationMode(.middle).help(targetName)
+                    if !active {
+                        Text(L10n.text("Screen, foreground apps and permitted sites"))
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 2)
                 if active {
                     HStack(spacing: 6) {
                         Circle().fill(paused ? Color.orange : Color.red).frame(width: 7, height: 7)
-                        Text(paused ? L10n.text("Paused") : controller.filesOnly ? (controller.aiMode ? L10n.text("Files and AI activity") : L10n.text("Files only")) : L10n.text("Next capture in %@ sec", controller.secondsUntilNextCapture))
+                        Text(paused ? L10n.text("Paused") : L10n.text("Next capture in %@ sec", controller.secondsUntilNextCapture))
                     }.font(.caption.monospacedDigit()).fixedSize()
                 }
-                if !controller.filesOnly && !paused {
+                if active && !paused {
                     Button { Task { await controller.captureNow(projectID: project.id) } } label: {
                         Label(L10n.text("Capture Now"), systemImage: "camera")
                     }.modifier(QuietControl()).disabled(controller.isCapturingFrame || project.archived)
@@ -534,37 +539,27 @@ struct MacWritingProcessView: View {
                     Button(L10n.text("Close")) { controller.lastError = nil }.buttonStyle(.borderless)
                 }.font(.caption)
             }
-            if !controller.hasScreenPermission && section == 0 && !controller.filesOnly {
+            if !controller.hasScreenPermission && section == 0 {
                 HStack {
-                    Label(L10n.text("Screenshots need Screen Recording permission. Files Only is available now."), systemImage: "lock")
+                    Label(L10n.text("Enable Screen Recording to start. Linked files can still sync."), systemImage: "lock")
                     Spacer()
                     Button(L10n.text("Open Settings")) { controller.openScreenRecordingSettings() }
                     Button(L10n.text("Refresh")) { Task { await controller.refreshDisplays() } }
                 }.buttonStyle(.borderless).font(.caption).foregroundStyle(.secondary)
             }
-            if controller.trackInput && !controller.hasInputPermission && !controller.filesOnly {
-                Button(L10n.text("Allow Input Monitoring for Keystroke Counts…")) {
-                    if !controller.requestInputPermission() { controller.openInputMonitoringSettings() }
-                }.buttonStyle(.borderless).font(.caption)
-            }
-            if section == 0 || (active && controller.aiMode && controller.aiConsent.enabled) {
-                HStack(spacing: 12) {
-                    Button { history.openActivity() } label: { Label(L10n.text("Activity"), systemImage: "chart.bar") }.buttonStyle(.borderless)
-                    if active && controller.aiMode && controller.aiConsent.enabled {
-                        Text(paused ? L10n.text("AI detection paused") : controller.aiFeedback.tool.isEmpty ? L10n.text("AI detection on") : controller.aiFeedback.tool + " · " + AIVisit.duration(controller.aiFeedback.elapsed))
-                        if controller.aiConsent.web && !controller.aiFeedback.web.isEmpty { Text(L10n.text("Website · ") + controller.aiFeedback.web) }
-                    } else if !active {
-                        Text(L10n.text("AI Use and Student Notes")).foregroundStyle(.secondary)
-                        Spacer()
-                        if !history.snapshot.root.isEmpty {
-                            Button(L10n.text("Files and AI activity")) {
-                                if AIConsent.load(project.id).enabled {
-                                    Task { await controller.startRecording(projectID: project.id, onlyFiles: true, withAI: true) }
-                                } else { history.openActivity() }
-                            }.buttonStyle(.borderless).disabled(project.archived)
-                        }
-                    }
-                }.font(.callout).lineLimit(1)
+            if active {
+                if paused {
+                    Text(L10n.text("Recording paused. No activity is being sampled.")).foregroundStyle(.secondary).font(.callout)
+                } else if let warning = controller.liveWarning {
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange).font(.callout).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    let feedback = controller.aiFeedback
+                    HStack {
+                        Text(feedback.tool.isEmpty ? L10n.text("Foreground apps and AI sites") : feedback.tool + "  " + AIVisit.duration(feedback.elapsed))
+                        if !feedback.web.isEmpty { Text(feedback.web).foregroundStyle(.secondary) }
+                    }.font(.callout)
+                }
             }
         }
     }
@@ -591,27 +586,20 @@ struct MacWritingProcessView: View {
                 .font(.caption.monospacedDigit().weight(.medium))
                 .foregroundStyle(.secondary)
 
-            Button(L10n.text("Select All")) { controller.selectAllFrames(projectID: project.id) }
-                .buttonStyle(.borderless)
-                .disabled(selectedCount == totalCount)
-
-            Button(L10n.text("Deselect")) { controller.deselectAllFrames(projectID: project.id) }
-                .buttonStyle(.borderless)
-                .disabled(selectedCount == 0)
-
-            Button(L10n.text("Invert")) { controller.invertFrameSelection(projectID: project.id) }
-                .buttonStyle(.borderless)
-                .disabled(totalCount == 0)
-
-            if excludedCount > 0 {
-                Button(L10n.text("Delete Excluded (%@)", excludedCount)) {
-                    isConfirmingDeleteExcluded = true
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.red)
-            }
-
             Spacer()
+            Menu(L10n.text("Manage screenshots")) {
+                Button(L10n.text("Select All")) { controller.selectAllFrames(projectID: project.id) }
+                    .disabled(selectedCount == totalCount)
+                Button(L10n.text("Deselect")) { controller.deselectAllFrames(projectID: project.id) }
+                    .disabled(selectedCount == 0)
+                Button(L10n.text("Invert")) { controller.invertFrameSelection(projectID: project.id) }
+                if excludedCount > 0 {
+                    Divider()
+                    Button(L10n.text("Delete Excluded (%@)", excludedCount), role: .destructive) {
+                        isConfirmingDeleteExcluded = true
+                    }
+                }
+            }.fixedSize()
 
         }
         .padding(.horizontal, 18)
@@ -631,8 +619,8 @@ struct MacWritingProcessView: View {
             )
             .font(.headline)
             .foregroundStyle(.secondary)
-            if project.frames.isEmpty {
-                Text(L10n.text("Click “Start Capture” to check the selected area every %@ seconds.", project.intervalSeconds))
+            if project.frames.isEmpty && !controller.recordingState.isActive {
+                Text(L10n.text("Start recording to save screenshots here."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }

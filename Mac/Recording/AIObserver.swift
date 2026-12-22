@@ -5,10 +5,7 @@ import Security
 /// Device-only preferences. Restored archives receive a new project UUID
 /// and therefore never inherit an authorization from the original project.
 nonisolated struct AIConsent: Codable, Equatable, Sendable {
-    var apps = false
-    var web = false
     var excluded = Set<String>()
-    var enabled: Bool { apps || web }
     static func load(_ id: UUID) -> Self {
         guard let data = UserDefaults.standard.data(forKey: "activity." + id.uuidString) else { return Self() }
         return (try? JSONDecoder().decode(Self.self, from: data)) ?? Self()
@@ -38,6 +35,8 @@ nonisolated struct AIToolCatalog: Decodable, Sendable {
 
 nonisolated struct AIFeedback: Decodable, Sendable {
     var changed = false
+    var gap: Bool?
+    var issue: String?
     var error = "", tool = "", web = ""
     var elapsed = 0
 }
@@ -61,12 +60,12 @@ final class AIObserver {
         let idle: UInt64
         let excluded: Set<String>
     }
-    private static func idleTime() -> UInt64 {
+    static func idleTime() -> UInt64 {
         // System aggregate time only. No keyboard event taps or keystrokes.
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOHIDSystem"))
-        guard service != 0 else { return 0 }
+        guard service != 0 else { return 300_000 }
         defer { IOObjectRelease(service) }
-        guard let idle = IORegistryEntryCreateCFProperty(service, "HIDIdleTime" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber else { return 0 }
+        guard let idle = IORegistryEntryCreateCFProperty(service, "HIDIdleTime" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber else { return 300_000 }
         return idle.uint64Value / 1_000_000
     }
     static func signingTeam(_ pid: pid_t) -> String {
@@ -88,17 +87,15 @@ final class AIObserver {
         feedback.error = L10n.history(feedback.error)
         return feedback
     }
-    func sample(folder: URL, session: UUID, consent: AIConsent, blockedBundle: String) -> AIFeedback {
-        guard consent.enabled else { return stop() }
+    func sample(folder: URL, session: UUID, consent: AIConsent, foreground app: NSRunningApplication?) -> AIFeedback {
         if handle == nil { handle = essay_activity_start(folder.path, session.uuidString) }
         guard let handle else { return AIFeedback(error: L10n.text("Tool detection couldn’t start.")) }
-        let app = NSWorkspace.shared.frontmostApplication
         let bundle = app?.bundleIdentifier ?? ""
-        let excluded = bundle.isEmpty || (!blockedBundle.isEmpty && bundle == blockedBundle)
-        if consent.web, !excluded, bundle == "com.apple.Safari", let directory = Self.safariGroup {
+        let excluded = bundle.isEmpty
+        if !excluded, bundle == "com.apple.Safari", let directory = Self.safariGroup {
             essay_safari_group(directory.path)
         }
-        let name = consent.apps && !excluded ? app?.executableURL?.lastPathComponent ?? "" : ""
+        let name = !excluded ? app?.executableURL?.lastPathComponent ?? "" : ""
         if app?.processIdentifier != lastPID || identity != bundle + name {
             identity = bundle + name
             lastPID = app?.processIdentifier
@@ -109,7 +106,7 @@ final class AIObserver {
                 team = Self.signingTeam(pid)
             }
         }
-        let sample = Sample(apps: consent.apps, web: consent.web, blocked: excluded,
+        let sample = Sample(apps: true, web: true, blocked: excluded,
                             bundle: bundle, executable: name, team: team, idle: Self.idleTime(), excluded: consent.excluded)
         guard let data = try? JSONEncoder().encode(sample) else { return stop() }
         return result(essay_activity_tick(handle, String(decoding: data, as: UTF8.self)))
@@ -132,15 +129,24 @@ extension WritingProcessController {
         aiRevision &+= 1
         guard recordingState.projectID == id else { return }
         aiConsent = consent
-        if recordingState.isRecording { sampleAI() }
+        if recordingState.isRecording { recordScope(); sampleAI() }
     }
 
     func sampleAI() {
-        guard aiMode, case .recording(let id) = recordingState, let sessionID, !isScreenLockedOrAsleep else { return }
-        let result = observerAI.sample(folder: storage.projectDirectory(for: id), session: sessionID, consent: aiConsent, blockedBundle: blockedBundle)
+        guard case .recording(let id) = recordingState, let sessionID, !isScreenLockedOrAsleep else { return }
+        guard CGPreflightScreenCaptureAccess() else {
+            recordEvent(id, "capture.permission")
+            pauseRecording(reason: L10n.text("Check your display and permission."))
+            return
+        }
+        let previous = liveWarning
+        let app = permittedForeground(for: id, appTime: true)
+        let result = observerAI.sample(folder: storage.projectDirectory(for: id), session: sessionID, consent: aiConsent, foreground: app)
         aiFeedback = result
+        updateMenuIfNeeded(previousWarning: previous)
         if result.changed { aiRevision &+= 1 }
         if !result.error.isEmpty {
+            recordEvent(id, "ai.failed")
             lastError = result.error
             pauseRecording(reason: L10n.text("AI activity recording was interrupted"))
         }

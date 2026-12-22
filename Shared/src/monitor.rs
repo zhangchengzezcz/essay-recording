@@ -37,6 +37,7 @@ struct ProjectWatch {
     discovered: bool,
     warning: String,
     failed: bool,
+    needs_content_pass: bool,
 }
 impl ProjectWatch {
     fn poll(&mut self, project: &Project, wake: bool) -> Result<Option<Notice>> {
@@ -49,8 +50,19 @@ impl ProjectWatch {
             t.elapsed() >= Duration::from_secs(if self.monitor.is_none() { 8 } else { 60 })
         });
         let due = self.monitor.as_mut().is_some_and(Monitor::due);
-        let force = start || wake || self.failed || (updated && self.root.is_empty());
-        if !updated && !wake && !fallback && !due && !self.more {
+        let signaled = due && self.monitor.as_ref().is_some_and(|m| m.notified);
+        // A notification may refer to an item from an earlier batch. Finish
+        // this pass first, then recheck once without starving the tail.
+        self.needs_content_pass |= signaled;
+        let signaled = !self.more && std::mem::take(&mut self.needs_content_pass);
+        let opened = updated
+            && !project.refresh.is_empty()
+            && self
+                .previous
+                .as_ref()
+                .is_none_or(|p| p.refresh != project.refresh);
+        let mut force = start || wake || self.failed || opened || (updated && self.root.is_empty());
+        if !updated && !wake && !fallback && !due && !self.more && !signaled {
             return Ok(None);
         }
         self.previous = Some(project.clone());
@@ -60,10 +72,14 @@ impl ProjectWatch {
         let enabled = Policy::load(&db)?.automatic || !project.session.is_empty();
         let active = if enabled { root.clone() } else { String::new() };
         if self.root != active {
+            force = true;
             self.root = active;
             self.monitor = None;
         }
-        if !self.root.is_empty() && self.monitor.is_none() {
+        if !self.root.is_empty()
+            && self.monitor.is_none()
+            && workspace::guard_root(&db, Path::new(&self.root)).is_ok()
+        {
             self.monitor = Monitor::start(Path::new(&self.root)).ok();
         }
         if !start && !self.failed && self.root.is_empty() {
@@ -86,28 +102,24 @@ impl ProjectWatch {
             let discovery = if !project.session.is_empty() {
                 ""
             } else if self.discovered {
-                "重新检查时发现 · 时间为发现时间"
+                workspace::REOPENED
             } else {
-                "后台检查时发现"
+                workspace::BACKGROUND
             };
             schema::set(&tx, "active", &project.session)?;
-            schema::set(&tx, "discovery", discovery)?;
-            tx.execute_batch("SAVEPOINT background_scan")?;
-            match workspace::scan(&tx, Path::new(&root), force) {
-                Ok(info) => {
-                    message = info;
-                    tx.execute_batch("RELEASE background_scan")?;
-                }
-                Err(e) => {
-                    tx.execute_batch("ROLLBACK TO background_scan; RELEASE background_scan;")?;
-                    message = e.to_string();
-                    workspace::gap(&tx, &message)?;
-                    schema::set(&tx, "pending", "0")?;
-                    self.monitor = None;
-                }
+            let recovering = !schema::get(&tx, "gap")?.is_empty() && !self.more;
+            // Writers can preserve both byte count and mtime. A real watcher
+            // event warrants a content pass, a quiet timer only a metadata pass.
+            message = workspace::reconcile(
+                &tx,
+                Path::new(&root),
+                force || recovering || signaled,
+                discovery,
+            )?;
+            if workspace::guard_root(&tx, Path::new(&root)).is_err() {
+                self.monitor = None;
             }
             schema::set(&tx, "active", "")?;
-            schema::set(&tx, "discovery", "")?;
         }
         let changed = head != schema::get(&tx, "head")?;
         self.more =

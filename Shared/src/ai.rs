@@ -36,6 +36,8 @@ pub struct Visit {
     pub status: String,
     pub purpose: String,
     pub note: i64,
+    #[serde(default)]
+    pub explained: bool,
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -448,6 +450,7 @@ impl Activity {
                         visit.status = s.status.clone();
                         visit.note = e.id;
                         visit.purpose = s.purpose.clone();
+                        visit.explained = crate::disclosure::explanation(&s);
                     }
                     notes.insert(e.id, a.notes.len());
                     a.notes.push(Note {

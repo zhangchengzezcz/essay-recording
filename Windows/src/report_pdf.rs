@@ -159,6 +159,9 @@ impl Style {
             "code" => (11., false, INK, 5., 18.),
             "meta" => (10.5, false, GRAY, 4., 17.),
             "highlight" => (12.5, true, AMBER, 8., 20.),
+            "page_number" => (10., false, "0 0 0", 0., 12.),
+            "missing" => (12., true, "0.73 0.09 0.09", 4., 19.),
+            "gap" => (10.5, true, "0.53 0.27 0.03", 4., 17.),
             "footer" => (9., false, GRAY, 0., 12.),
             _ => (12., false, INK, 3., 19.5),
         };
@@ -326,19 +329,11 @@ impl<'a> Writer<'a> {
     fn next(&mut self) -> Result<()> {
         self.flush_page();
         self.y = 797.;
-        self.stream.push_str("0.86 g 46 46 503 0.6 re f\n");
-        let text = format!(
-            "{}     /     {}",
-            if self.english {
-                "Student selection"
-            } else {
-                "学生节选"
-            },
-            self.pages.len() + 1
-        );
-        let style = Style::of("footer");
+        let text = (self.pages.len() + 1).to_string();
+        let style = Style::of("page_number");
         let line = self.glyphs(&text, style, EditKind::Same)?;
-        self.draw(&line, style, LEFT, 27.)
+        let width: f32 = line.iter().map(|g| g.width).sum();
+        self.draw(&line, style, (595. - width) * 0.5, 27.)
     }
     fn rounded(&mut self, h: f32) -> Result<()> {
         let (t, b) = (self.y, self.y - h);

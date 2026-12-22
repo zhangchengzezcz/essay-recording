@@ -2,6 +2,7 @@ pub mod ai;
 pub mod browser;
 pub mod catalog;
 pub mod coverage;
+pub mod disclosure;
 pub mod evidence;
 pub mod monitor;
 pub mod report;
@@ -59,6 +60,7 @@ pub struct Entry {
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
 pub struct State {
     pub root: String,
+    pub workspace_issue: String,
     pub entries: Vec<Entry>,
     pub bytes: i64,
     pub hits: Vec<i64>,
@@ -77,6 +79,8 @@ pub struct State {
     pub prepared: Vec<i64>,
     #[serde(default)]
     pub saved_note: i64,
+    #[serde(default)]
+    pub omissions: Vec<disclosure::Omission>,
     pub report: report::Document,
     pub english: report::Document,
 }
@@ -194,6 +198,14 @@ pub fn run(dir: &Path, action: &str, arg: &str) -> Result<State> {
             workspace::add_managed(&tx, dir, Path::new(arg))?;
             scan = true;
         }
+        "open" => {
+            // Never make a list/search/report redraw initiate a file read.
+            // Respect a workspace whose owner disabled off-session checks.
+            if !root.is_empty() && Policy::load(&tx)?.automatic {
+                storage::verify(&tx)?;
+                scan = true;
+            }
+        }
         "scan" | "rescan" => {
             if !arg.is_empty() {
                 set(&tx, "active", arg)?;
@@ -219,8 +231,12 @@ pub fn run(dir: &Path, action: &str, arg: &str) -> Result<State> {
             state.message = "已保存学生说明".into();
         }
         "ai-visit" => ai::record(&tx, serde_json::from_str(arg)?)?,
-        "ai-picture" | "ai-preview" | "report" | "report-pair" | "excerpt" => {
+        "ai-picture" | "ai-preview" | "report" | "report-pair" | "teacher-pair"
+        | "report-scope" | "excerpt" => {
             match action {
+                "report-scope" => {
+                    state.omissions = disclosure::review(&tx, &serde_json::from_str(arg)?)?;
+                }
                 "ai-picture" => {
                     state.preview = evidence::preview(&tx, &serde_json::from_str(arg)?)?
                 }
@@ -239,8 +255,12 @@ pub fn run(dir: &Path, action: &str, arg: &str) -> Result<State> {
                 }
                 _ => {
                     let settings: report::Selection = serde_json::from_str(arg)?;
+                    ensure!(
+                        action != "teacher-pair" || settings.audit.is_some(),
+                        "请重新打开分享范围"
+                    );
                     state.report = report::compose(&tx, &settings, false)?;
-                    if action == "report-pair" {
+                    if matches!(action, "report-pair" | "teacher-pair") {
                         state.english = report::compose(&tx, &settings, true)?;
                     }
                 }
@@ -379,20 +399,15 @@ pub fn run(dir: &Path, action: &str, arg: &str) -> Result<State> {
         _ => anyhow::bail!("不支持的操作"),
     }
     if scan && !root.is_empty() {
-        tx.execute_batch("SAVEPOINT reconcile")?;
-        match workspace::scan(&tx, Path::new(&root), action == "rescan") {
-            Ok(message) => {
-                state.message = message;
-                tx.execute_batch("RELEASE reconcile")?;
-            }
-            Err(e) if matches!(action, "scan" | "rescan") => {
-                tx.execute_batch("ROLLBACK TO reconcile; RELEASE reconcile;")?;
-                let reason = e.to_string();
-                workspace::gap(&tx, &reason)?;
-                set(&tx, "pending", "0")?;
-                state.message = reason;
-            }
-            Err(e) => return Err(e),
+        if matches!(action, "open" | "scan" | "rescan") {
+            let cause = if action == "open" {
+                workspace::REOPENED
+            } else {
+                ""
+            };
+            state.message = workspace::reconcile(&tx, Path::new(&root), action != "scan", cause)?;
+        } else {
+            state.message = workspace::scan(&tx, Path::new(&root), false)?;
         }
     }
     if scoped {
@@ -422,6 +437,7 @@ pub fn run(dir: &Path, action: &str, arg: &str) -> Result<State> {
             .push_str("。已提交清理，数据库可用空间将在后续写入时复用。");
     }
     state.root = root;
+    state.workspace_issue = get(&db, "gap")?;
     state.managed = get(&db, "managed")? == "1";
     state.more = get(&db, "pending")?.parse::<usize>().unwrap_or_default() > 0;
     state.policy = Policy::load(&db)?;

@@ -252,6 +252,9 @@ pub fn bind(db: &Connection, dir: &Path, action: &str, arg: &str) -> Result<Stri
         db.execute("DELETE FROM files", [])?;
         set(db, "root", &next)?;
         set(db, "folderID", &fid)?;
+        set(db, "pending_source", "")?;
+        set(db, "pending", "0")?;
+        set(db, "gap", "")?;
         set(db, "managed", if action == "managed" { "1" } else { "" })?;
         event(
             db,
@@ -368,8 +371,12 @@ fn record(
     parent: &str,
     detail: &str,
 ) -> Result<i64> {
-    let discovery = get(db,"discovery")?;
-    let detail = if detail.is_empty() && !discovery.is_empty() { &discovery } else { detail };
+    let discovery = get(db, "discovery")?;
+    let detail = if detail.is_empty() {
+        &discovery
+    } else {
+        detail
+    };
     append(
         db,
         Entry {
@@ -382,6 +389,40 @@ fn record(
             ..Default::default()
         },
     )
+}
+
+pub const REOPENED: &str = "重开后发现 · 时间为发现时间";
+pub const BACKGROUND: &str = "后台检查时发现";
+
+/// A single discovery marker follows the full, possibly multi-batch check.
+/// File mtimes are hints only. Never replace the event's observation date.
+pub fn reconcile(db: &Connection, folder: &Path, force: bool, discovery: &str) -> Result<String> {
+    let pending = get(db, "pending_source")?;
+    let cause = if !force && !pending.is_empty() {
+        &pending
+    } else {
+        discovery
+    };
+    set(db, "discovery", cause)?;
+    db.execute_batch("SAVEPOINT reconcile")?;
+    let result = match scan(db, folder, force) {
+        Ok(message) => {
+            db.execute_batch("RELEASE reconcile")?;
+            let more = get(db, "pending")?.parse::<usize>().unwrap_or(0) > 0;
+            set(db, "pending_source", if more { cause } else { "" })?;
+            message
+        }
+        Err(err) => {
+            db.execute_batch("ROLLBACK TO reconcile; RELEASE reconcile")?;
+            let message = err.to_string();
+            gap(db, &message)?;
+            set(db, "pending", "0")?;
+            set(db, "pending_source", "")?;
+            message
+        }
+    };
+    set(db, "discovery", "")?;
+    Ok(result)
 }
 
 pub fn scan(db: &Connection, folder: &Path, force: bool) -> Result<String> {
@@ -566,9 +607,25 @@ fn scan_batch(db: &Connection, folder: &Path, force: bool, mut budget: u64) -> R
         } else if size > budget {
             // A forced reconciliation defers large files without erasing their
             // prior content identity. A later batch must not duplicate versions.
-            if let Some(old)=prev.filter(|_|source.is_none()) {
-                db.execute("UPDATE files SET pending=1 WHERE resource=?",[&old.resource])?;
-                later+=1;
+            if let Some(old) = prev {
+                // An offline rename may cross the byte budget. Preserve the known
+                // hash and resource so the continuation cannot duplicate a version.
+                if let Some(from) = &source {
+                    let kind = if Path::new(from).parent() == Path::new(&name).parent() {
+                        "file.renamed"
+                    } else {
+                        "file.moved"
+                    };
+                    latest = record(db, kind, &name, &resource, previous, "", from)?;
+                }
+                db.execute(
+                    "UPDATE files SET pending=1,name=?,latest=? WHERE resource=?",
+                    params![name, latest, old.resource],
+                )?;
+                if let Some(from) = source {
+                    prior.remove(&from);
+                }
+                later += 1;
                 continue;
             }
             deferred = true;
@@ -681,6 +738,42 @@ pub fn gap(db: &Connection, reason: &str) -> Result<()> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn forced_batches_preserve_identity_across_rename() -> Result<()> {
+        let base = std::env::temp_dir().join(format!(
+            "essay-batch-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap()
+        ));
+        fs::create_dir(&base)?;
+        let folder = base.join("drafts");
+        fs::create_dir(&folder)?;
+        let folder = folder.canonicalize()?;
+        let db = setup(&base)?;
+        fs::write(folder.join("a.txt"), "alpha")?;
+        fs::write(folder.join("b.txt"), "bravo")?;
+        scan_batch(&db, &folder, true, 10)?;
+        let before = files(&db, false)?
+            .into_iter()
+            .find(|f| f.name == "b.txt")
+            .unwrap();
+        fs::rename(folder.join("b.txt"), folder.join("c.txt"))?;
+        scan_batch(&db, &folder, true, 5)?;
+        assert_eq!(get(&db, "pending")?, "1");
+        scan_batch(&db, &folder, false, 5)?;
+        assert_eq!(get(&db, "pending")?, "0");
+        let after = files(&db, false)?
+            .into_iter()
+            .find(|f| f.name == "c.txt")
+            .unwrap();
+        assert_eq!(
+            (after.resource, after.versions, after.hash),
+            (before.resource, 1, before.hash)
+        );
+        drop(db);
+        fs::remove_dir_all(base)?;
+        Ok(())
+    }
     #[test]
     fn quota_and_batch_limit_do_not_create_a_retry_loop() -> Result<()> {
         let base = std::env::temp_dir().join(format!(

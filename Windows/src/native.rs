@@ -14,8 +14,8 @@ extern "C" {
     pub(super) fn release_snap(data: *const u8, size: usize);
     pub(super) fn reset_samples();
     pub(super) fn window_option(index: i32, name: bool) -> Str;
-    pub(super) fn telemetry(mode: i32, counts: *mut i64);
-    pub(super) fn foreground() -> Str;
+    pub(super) fn active_desktop() -> bool;
+    pub(super) fn display_bounds(id: Str, rect: *mut RECT) -> bool;
     pub(super) fn video(
         out: Str,
         paths: *const Str,

@@ -65,6 +65,7 @@ pub enum Confirm {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pick {
+    OptionsTab,
     Display,
     Scope,
     Window,
@@ -93,8 +94,6 @@ pub enum Pick {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Toggle {
     Automatic,
-    Input,
-    Apps,
     Smart,
     Index,
     Details,
@@ -102,6 +101,7 @@ pub enum Toggle {
     AllHistory,
     Watermark,
     Sessions,
+    Foreground,
     Appendix,
     PreviousNotes,
     Names,
@@ -118,6 +118,7 @@ pub enum Selection {
 pub enum Popup {
     Project(usize),
     More,
+    Screenshots,
     Folder,
     Version(i64),
     Source(i64),
@@ -148,13 +149,11 @@ pub enum Action {
     Archive(usize),
     Folder,
     PickPhoto(bool),
-    Start(bool),
+    Start,
     Pause,
     Stop,
     Capture,
     RefreshTargets,
-    Preview,
-    PreviewPage(usize),
     MaskDrag,
     ChatDrag,
     Ai(activity_editor::Command),
@@ -194,6 +193,7 @@ pub enum Action {
     ReportItem(report::Item),
     ReportGroup(usize),
     ReportFocus(i64),
+    ReportVisit(i64),
     ReportLanguage(usize),
     ReportAll(bool),
     Exported(bool),
@@ -219,11 +219,11 @@ pub struct Form {
     pub author: appearance::Author,
     pub new_photo: bool,
     pub seconds: u64,
+    pub options_tab: usize,
+    pub options_tools: activity::Consent,
     pub options: privacy::Privacy,
     pub apps: Vec<String>,
     pub target: privacy::Targets,
-    pub previews: Vec<ui::Raster>,
-    pub preview_page: usize,
     pub pending: Option<String>,
     pub mode: usize,
     pub automatic: bool,
@@ -329,10 +329,10 @@ impl App {
             }
             Action::Choose(pick, id) => self.choose(pick, id)?,
             Action::Toggle(option) => self.toggle(option),
-            Action::Start(files) => self.start(files)?,
+            Action::Start => self.start()?,
             Action::Pause => {
                 if self.paused {
-                    self.start(self.files_only)?
+                    self.start()?
                 } else {
                     self.pause("")
                 }
@@ -344,8 +344,6 @@ impl App {
                 }
             }
             Action::RefreshTargets => self.refresh_targets(),
-            Action::Preview => self.preview()?,
-            Action::PreviewPage(page) => self.form.preview_page = page,
             Action::SelectFrames(s) => self.selection(s),
             Action::SaveNote => self.save_note(),
             Action::FrameStep(i) => {
@@ -504,19 +502,31 @@ impl App {
             Action::ReportLanguage(_) => {}
             Action::ReportAll(add) => {
                 use report::Item;
-                if self.form.report_group == 0 {
+                if self.form.report_group == 5 {
+                    if let Some(p) = self.project() {
+                        self.form.report = report::Options::new(p, &self.history.state);
+                    }
+                } else if self.form.report_group == 0 {
                     self.form
                         .report
                         .selected
                         .retain(|item| !matches!(item, Item::Version(_)));
-                    self.form.report.diffs = false;
+                    if add {
+                        self.form.report.selected.extend(
+                            self.history
+                                .state
+                                .entries
+                                .iter()
+                                .filter(|e| essay_history::ai::is_version(e))
+                                .map(|e| Item::Version(e.id)),
+                        );
+                    }
                 } else if self.form.report_group == 3 {
                     let count = self.project().map_or(0, |p| p.frames.len());
                     self.form
                         .report
                         .selected
                         .retain(|item| !matches!(item, Item::Picture(_)));
-                    self.form.report.approved.clear();
                     if add {
                         let report = &mut self.form.report;
                         report.selected.extend(
@@ -528,17 +538,21 @@ impl App {
                 }
             }
             Action::UseAuthor => self.set(Field::Byline, self.author.name.clone()),
+            Action::ReportVisit(id) => {
+                let previous = &self.form.report.appendix;
+                self.form.report.appendix = report::intervals(&self.history.state)
+                    .into_iter()
+                    .filter(|pair| previous.contains(pair) != (pair.0 == id))
+                    .collect();
+            }
             Action::ReportFocus(id) => {
                 self.form.report.focus = id;
                 self.scroll_to(Zone::Report, 0.);
             }
             Action::ReportItem(item) => {
                 if let report::Item::Picture(i) = item {
-                    let options = &mut self.form.report;
-                    if options.selected.contains(&item) {
-                        options.approved.remove(&i);
-                    } else if options.protected.contains(&i) {
-                        options.approved.insert(i);
+                    if self.form.report.protected.contains(&i) {
+                        return Ok(());
                     }
                 }
                 if !self.form.report.selected.insert(item) {
@@ -547,13 +561,15 @@ impl App {
                 if matches!(item, report::Item::Note(_, _)) {
                     self.form.report.normalize_focus(&self.history.state);
                 }
-                if !self.form.report.can_compare(&self.history.state) {
-                    self.form.report.diffs = false;
-                }
             }
             Action::ReportGroup(group) => {
+                self.focus = None;
+                if group == 6 {
+                    return self.review_report(true);
+                }
                 self.form.report_group = group;
                 self.scroll_to(Zone::Report, 0.);
+                self.scroll_to(Zone::Modal, 0.);
             }
             Action::Exported(open) => {
                 if let Some(path) = &self.form.output {
@@ -606,14 +622,6 @@ impl App {
         let o = &mut self.form;
         match t {
             Toggle::Smart => o.options.smart = !o.options.smart,
-            Toggle::Input => o.options.input = !o.options.input,
-            Toggle::Apps => {
-                if !self.running {
-                    self.privacy.apps = !self.privacy.apps;
-                    self.projects[self.selected].apps_enabled = self.privacy.apps;
-                    self.save()
-                }
-            }
             Toggle::Index => {
                 self.timeline.index = !self.timeline.index;
                 self.timeline_rows();
@@ -631,10 +639,12 @@ impl App {
             }
             Toggle::Automatic => o.automatic = !o.automatic,
             Toggle::Watermark => o.marks = !o.marks,
+            Toggle::Foreground => o.report.apps = !o.report.apps,
             Toggle::Sessions => o.report.sessions = !o.report.sessions,
             Toggle::Appendix => {
-                o.report.appendix = if o.report.appendix.is_empty() {
-                    report::intervals(&self.history.state)
+                let all = report::intervals(&self.history.state);
+                o.report.appendix = if o.report.appendix != all {
+                    all
                 } else {
                     vec![]
                 };
@@ -646,25 +656,6 @@ impl App {
             Toggle::Names => o.report.names = !o.report.names,
             Toggle::Diffs => o.report.diffs = !o.report.diffs,
         }
-    }
-    pub fn interval(&self) -> u64 {
-        if self.panels.contains(&Panel::New) {
-            self.form.seconds
-        } else {
-            self.project().map_or(60, Project::interval_seconds)
-        }
-    }
-    pub fn set_interval(&mut self, value: u64) -> Result<(), String> {
-        if self.panels.contains(&Panel::New) {
-            self.form.seconds = value;
-            return Ok(());
-        }
-        if let Some(p) = self.projects.get_mut(self.selected) {
-            p.set_interval(value)?;
-            self.next = Some(Instant::now() + Duration::from_secs(value));
-            self.save();
-        }
-        Ok(())
     }
     pub fn sessions(&self) -> Vec<(String, String)> {
         let mut items = vec![(String::new(), "全部会话".to_owned())];
@@ -685,35 +676,35 @@ impl App {
     fn choose(&mut self, picker: Pick, i: usize) -> Result<(), String> {
         let f = &mut self.form;
         match picker {
+            Pick::OptionsTab => {
+                f.options_tab = i;
+                self.focus = None;
+                self.scroll_to(Zone::Modal, 0.);
+            }
             Pick::Display => {
-                if let Some(s) = self.targets.screens.get(i) {
-                    self.targets.screen = s.0.clone();
-                    self.cancel_capture()
+                if let Some(s) = f.target.screens.get(i) {
+                    f.target.screen = s.0.clone();
                 }
             }
             Pick::Scope => {
                 f.target.scope = i;
-                self.clear_preview()
             }
             Pick::Window => {
                 if let Some(w) = f.target.windows.get(i) {
                     f.target.window = w.0.clone();
-                    self.clear_preview()
                 }
             }
             Pick::Exclude => {
                 if let Some(app) = f.apps.get(i) {
                     f.options.exclude = app.clone();
-                    self.clear_preview()
                 }
             }
             Pick::Mask => {
                 f.options.preset = i;
-                self.clear_preview()
             }
             Pick::Interval => {
                 if let Some(s) = CAPTURE_INTERVALS_SECONDS.get(i) {
-                    self.set_interval(*s)?
+                    f.seconds = *s
                 } else {
                     self.open_panel(Panel::Interval)
                 }

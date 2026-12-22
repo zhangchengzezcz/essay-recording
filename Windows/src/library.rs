@@ -176,7 +176,6 @@ impl App {
             }
             Field::Mask(_) => {
                 let _ = self.check_mask();
-                self.clear_preview();
             }
             Field::Associate => self.scroll_to(Zone::Modal, 0.),
             _ => {}

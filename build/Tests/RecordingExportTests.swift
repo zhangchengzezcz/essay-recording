@@ -66,7 +66,7 @@ struct RecordingExportTests {
             let bothURLs = try pair.save(location.appendingPathComponent("mac-\(key)-pair.pdf"))
             let englishFile = try Data(contentsOf: bothURLs[1])
             let englishText = PDFDocument(data: englishFile)?.string ?? ""
-            precondition(englishFile == pair.english && englishText.contains("Student selection"))
+            precondition(englishFile == pair.english && !englishText.contains("Student selection") && englishText.contains("Writing process"))
             precondition(englishText.contains("取舍") == text && englishText.contains("Chat screenshot") == pictures)
             let url = location.appendingPathComponent("mac-\(key).pdf")
             try ExportDestination.save(data, to: url)
@@ -89,6 +89,133 @@ struct RecordingExportTests {
             preconditionFailure("empty PDF")
         } catch { precondition(!error.localizedDescription.isEmpty) }
         print("Searchable teacher PDF, pictures, exact preview, redactions and empty-selection guard passed")
+    }
+
+    static func reviewReport(root: URL) async throws {
+        let engine = HistoryEngine.shared
+        let storage = WritingProcessStorage(rootDirectory: root)
+        let sid = UUID()
+        let start = Date(timeIntervalSince1970: 1_797_746_400)
+        var project = WritingProject(title: "PRIVATE_PROJECT")
+        try storage.ensureDirectories(for: project.id)
+        let folder = storage.projectDirectory(for: project.id)
+        func at(_ seconds: Int) -> Date { start.addingTimeInterval(Double(seconds)) }
+        func signal(_ seconds: Int, _ kind: String, _ detail: String = "") -> ProjectEvent {
+            ProjectEvent(time: at(seconds), kind: kind, detail: detail, session: sid)
+        }
+        project.events = [signal(0,"session.started"), signal(0,"scope.changed","display,apps,ai,web,masked"),
+                          signal(2,"activity.app","Pages"), signal(31,"activity.app","Cursor"),
+                          signal(104,"session.paused","PRIVATE_REASON"),signal(140,"session.resumed"),
+                          signal(160,"activity.app","Safari"), signal(224,"ai.gap","PRIVATE_URL"),
+                          signal(265,"ai.gapEnded"),signal(285,"session.ended")]
+        project.deletedTimestamps = [at(71),at(275)]
+        func sample(_ title: String, _ body: String) throws -> Data {
+            let c = CGContext(data: nil, width: 940, height: 280, bitsPerComponent: 8, bytesPerRow: 0,
+                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            c.setFillColor(CGColor(gray: 0.955, alpha: 1))
+            c.fill(CGRect(x: 0, y: 0, width: c.width, height: c.height))
+            for (s,y,weight) in [(title,190,NSFont.Weight.semibold),(body,117,.regular),("示例材料    Sample",48,.regular)] {
+                c.textPosition = CGPoint(x: 44, y: y)
+                CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: s,
+                    attributes: [.font: NSFont.systemFont(ofSize: y == 48 ? 21 : 31, weight: weight),
+                                 .foregroundColor: NSColor.black])), c)
+            }
+            return NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .png, properties: [:])!
+        }
+        let screen = try sample("河流与城市", "我们走访了两岸的居民，记录通勤路线和出行时间。")
+        let chat = try sample("如何避免带有预设结论的问题？", "把“改善了多少”改成“有什么变化”。")
+        func digest(_ data: Data) -> String { SHA256.hash(data:data).map { String(format: "%02x",$0) }.joined() }
+        for (i,data) in [screen,chat,chat].enumerated() {
+            var frame = WritingFrame(fileName: "record-\(i).png", capturedAt: at(15 + i*30), width:940, height:280,
+                                     byteSize:Int64(data.count), isIncluded:false)
+            frame.sha256 = digest(data)
+            frame.session = sid
+            project.frames.append(frame)
+            try data.write(to:storage.frameURL(projectID: project.id,fileName:frame.fileName))
+        }
+        try storage.saveProject(project)
+        let workspace = root.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let file = workspace.appendingPathComponent("沿河访谈.md")
+        try "我们走访了两岸的居民，记录每天的通勤路线。".write(to:file, atomically:true, encoding:.utf8)
+        _ = try await engine.run(folder,"bind",workspace.path)
+        try "我们走访了两岸的居民，记录通勤路线和出行时间。".write(to:file, atomically:true, encoding:.utf8)
+        let state = try await engine.run(folder,"open","")
+        _ = try await engine.run(folder,"link","https://example.org/research")
+        let rule = AIToolCatalog.shared.revision
+        var cursor: Int64 = 0
+        for (name, source, a, b) in [("Cursor","desktop",31,91),("ChatGPT","web",160,216)] {
+            let json = """
+            {"session":"\(sid.uuidString)","observation":{"tool":"\(name)","source":"\(source)","started":"\(at(a).ISO8601Format())","ended":"\(at(b).ISO8601Format())","ms":\((b-a)*1000),"rule":"\(rule)"}}
+            """
+            let s = try await engine.run(folder,"ai-visit",json)
+            if name == "Cursor" { cursor = s.activity.visits[0].id }
+        }
+        let md = """
+        ## 我问了什么
+        > 怎样让关于河边道路的采访问题更中立？
+        ## 得到了什么回答
+        把“改善了多少”改为“有什么变化”。
+        ## 我如何核实和取舍
+        - 我重新看了采访提纲，保留地点，删去预设的结论。
+        - [最终问题](https://example.invalid/PRIVATE_LINK)  你平时怎样去河边？
+        """
+        let statement = AIStatement(visit:cursor,tool:"Cursor",status:"used",purpose:"论文写作",markdown:md,version:state.files[0].latest)
+        let masked = AIPicture(data: chat, origin: digest(chat), masks:[[0.0,0.77,0.42,1]])
+        let saved = try await engine.request(folder,"ai-note", AIDraft(statement:statement,pictures:[masked],include:true))
+        let snapshot = try await engine.request(folder,"ai-note", AIDraft(prior:saved.saved_note,
+            statement:AIStatement(visit:cursor,tool:"Cursor",status:"browsed",markdown:"PRIVATE_REVISION")))
+        var plan = ReportSelection.all(project,snapshot:snapshot)
+        plan.alias = "河流与城市"
+        plan.author = "林同学"
+        precondition(plan.screenshots == [project.frames[0].id] && plan.notes.map(\.id) == [saved.saved_note])
+        precondition(plan.versions.count == 2 && plan.appendix.count == 2 && plan.sources.count == 1)
+        let location = ProcessInfo.processInfo.environment["ESSAY_PDF_OUTPUT"].map { URL(fileURLWithPath:$0) } ?? root
+        try FileManager.default.createDirectory(at: location, withIntermediateDirectories:true)
+        for example in ["complete", "exceptions"] {
+            let exceptions = example == "exceptions"
+            if exceptions {
+                plan.screenshots.removeAll()
+                plan.appendix.removeAll { $0.first != cursor }
+                plan.redactions = "沿河访谈"
+                let rows = try await engine.request(folder, "report-scope", plan.material(project)).omissions
+                precondition(rows.count == 3)
+                do {
+                    _ = try await ProcessReport.pair(project, folder:folder, options:plan)
+                    preconditionFailure("Empty reasons must block both reports")
+                } catch { precondition(!error.localizedDescription.isEmpty) }
+                for row in rows {
+                    plan.reasons[row.key] = row.key.hasPrefix("frame:") ? "截图包含私人联系方式" :
+                        row.key.hasPrefix("visit:") ? "与本次采访无关的个人事务" : "文件名包含研究对象姓名"
+                }
+            }
+            let scope = try await engine.request(folder,"report-scope",plan.material(project))
+            precondition(scope.omissions.count == (exceptions ? 3 : 0))
+            let pair = try await ProcessReport.pair(project,folder:folder,options:plan)
+            let output = try pair.save(location.appendingPathComponent("review-\(example).pdf"))
+            for (index,url) in output.enumerated() {
+                let data = try Data(contentsOf:url)
+                precondition(data == (index == 0 ? pair.chinese : pair.english))
+                let doc = PDFDocument(data:data)!
+                let text = doc.string ?? ""
+                precondition(doc.pageCount > 1 && text.contains("Cursor"))
+                precondition(text.contains("ChatGPT") != exceptions)
+                precondition(text.contains("私人联系方式") == exceptions)
+                precondition(text.contains(index == 0 ? "未说明理由" : "Reason not provided") != exceptions)
+                precondition(text.contains(index == 0 ? "时间重合" : "Time overlap"))
+                precondition(text.contains(index == 0 ? "记录范围与缺口" : "Coverage and gaps"))
+                for secret in ["PRIVATE_", "学生节选", "Student selection", "• "] { precondition(!text.contains(secret)) }
+                for n in 0..<doc.pageCount {
+                    let page = doc.page(at:n)!
+                    precondition(page.annotations.isEmpty)
+                    let bounds = page.bounds(for:.mediaBox)
+                    let footer = page.selection(for:CGRect(x:245,y:17,width:105,height:27))?.string?.trimmingCharacters(in:.whitespacesAndNewlines)
+                    precondition(bounds.width == 595 && bounds.height == 842 && footer == String(n + 1))
+                }
+            }
+        }
+        print("Full and exception teacher reports, bilingual privacy, real PDF footers and link-free pages passed")
     }
 
     static func main() async throws {
@@ -283,6 +410,7 @@ struct RecordingExportTests {
         precondition(!privateReport.contains(project.title) && !privateReport.contains("初稿.md") && !privateReport.contains("草稿"))
         precondition(privateReport.contains("第 2 版") && !privateReport.contains("三个班级") && !privateReport.contains("未使用自动续写"))
         try await teacherPDF(project, folder: dir, snapshot: scanned, root: root)
+        try await reviewReport(root:root)
         let avatar = try Product.profileImage(original)
         let thumb = CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithData(avatar as CFData, nil)!, 0, nil)!
         precondition(thumb.width == 256 && thumb.height == 256)

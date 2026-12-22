@@ -341,7 +341,10 @@ fn paragraph_cache_migration_and_redaction_before_markup() {
     assert!(!report.preview.contains("PRIVATE") && !report.preview.contains("23"));
     assert!(report.preview.contains("已隐藏段落") && report.preview.contains("起初【+的】文本"));
     assert!(report.changes.is_empty() && report.entries.is_empty());
-    assert_eq!(t.call("report-diff", first).preview, "未选择两个版本，不附正文。");
+    assert_eq!(
+        t.call("report-diff", first).preview,
+        "未选择两个版本，不附正文。"
+    );
     assert_eq!(t.call("diff", next).preview, expected.preview);
     let plain = t.call("diff", format!("{next}\n0"));
     assert_eq!(plain.preview, "Project PRIVATE-23\n起初的文本\n");
@@ -388,3 +391,6 @@ fn docx_runs_are_joined_before_comparing_and_binary_files_stay_snapshots() {
 
 #[path = "cases/activity.rs"]
 mod activity;
+
+#[path = "cases/reopen.rs"]
+mod reopen;

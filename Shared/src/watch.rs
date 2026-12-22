@@ -11,6 +11,7 @@ pub struct Monitor {
     _handle: RecommendedWatcher,
     last: Arc<Mutex<Option<Instant>>>,
     checked: Instant,
+    pub(crate) notified: bool,
     initial: bool,
 }
 
@@ -32,17 +33,21 @@ impl Monitor {
             _handle: handle,
             last,
             checked: Instant::now(),
+            notified: false,
             initial: true,
         })
     }
     pub fn due(&mut self) -> bool {
+        self.notified = false;
         let Ok(mut time) = self.last.lock() else {
+            self.notified = true;
             return true;
         };
         if self.initial
             || self.checked.elapsed() >= Duration::from_secs(60)
             || time.is_some_and(|v| v.elapsed() >= Duration::from_millis(750))
         {
+            self.notified = time.is_some();
             self.initial = false;
             self.checked = Instant::now();
             *time = None;

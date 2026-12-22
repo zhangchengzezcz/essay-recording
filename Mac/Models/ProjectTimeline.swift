@@ -1,5 +1,14 @@
 import Foundation
 
+nonisolated enum RecordingEvidence {
+    static func label(_ kind: String, flags: String = "") -> String? {
+        guard let p = essay_event_label(kind, flags, !WritingProcessController.isChinese) else { return nil }
+        defer { essay_history_free(p) }
+        return String(cString: p)
+    }
+    static func isGap(_ kind: String) -> Bool { essay_event_gap(kind) }
+}
+
 nonisolated struct ProjectEvent: Codable, Equatable, Identifiable, Sendable {
     var id = UUID()
     var time = Date.now
@@ -21,7 +30,7 @@ nonisolated struct TimelineEntry: Identifiable {
 extension WritingProject {
     nonisolated var timeline: [TimelineEntry] {
         var items = events.map {
-            TimelineEntry(id: $0.id.uuidString, time: $0.time, kind: $0.kind, detail: $0.detail, frame: nil, session: $0.session?.uuidString ?? "")
+            TimelineEntry(id: $0.id.uuidString, time: $0.time, kind: $0.kind, detail: $0.kind == "scope.changed" ? (RecordingEvidence.label("scope.flags", flags: $0.detail) ?? "") : $0.detail, frame: nil, session: $0.session?.uuidString ?? "")
         }
         items += frames.map {
             TimelineEntry(id: $0.id.uuidString, time: $0.capturedAt, kind: "capture.saved", detail: $0.note, frame: $0, session: $0.session?.uuidString ?? "")

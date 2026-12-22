@@ -43,13 +43,17 @@ const char* snap(const char* id,const int* region,bool compare,const uint8_t** j
 void release_snap(const uint8_t* jpeg,size_t size){
   if(jpeg && size)SecureZeroMemory(const_cast<uint8_t*>(jpeg),size);
 }
-void telemetry(int mode, int64_t* counts){
-  if(mode==1){StartInputTelemetry();return;}
-  auto v=mode==2?StopInputTelemetry():TakeInputTelemetryDelta();
-  counts[0]=v.key_presses;counts[1]=v.mouse_clicks;
-  counts[2]=v.mouse_scrolls;counts[3]=v.mouse_distance_px;
+bool active_desktop(){return desktop_available();}
+bool display_bounds(const char* id,RECT* rect){
+  if(!id||!rect)return false;
+  for(const auto& d:ListDisplays()){
+    if(d.id==id){
+      *rect=RECT{d.left,d.top,d.left+d.width,d.top+d.height};
+      return true;
+    }
+  }
+  return false;
 }
-const char* foreground(){text=GetForegroundAppName();return text.c_str();}
 const char* video(const char* out,const char** paths,const char** titles,int n,int width,double seconds,bool marks){
   VideoEncodeRequest req; req.output_path=out;req.max_width=width;
   req.seconds_per_frame=seconds;req.show_watermark=marks;

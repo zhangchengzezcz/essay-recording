@@ -57,23 +57,23 @@ The workspace follows the system appearance. A white or black canvas keeps the d
 ## Choose what to share
 
 - **MP4, PDF storyboard or PNG** uses included screenshots. Review titles, notes, timestamps and activity summaries before sharing. Windows saves these exports inside the project folder.
-- **Project report** saves Chinese and English PDFs together. Your own writing stays in its original language. Ordinary project screenshots start selected, including frames excluded from video. Choose notes, intervals, excerpts and chat pictures by visit. Saving a private revision keeps the earlier selection. Identified originals of chat attachments and their exact duplicates require separate confirmation, even with Select All. Review older projects manually because previous versions did not track every attachment’s origin. Check the preview and remove sensitive images before sharing. File edits are optional. Reports distinguish omitted screenshots from deletions and flag timing overlaps without inferring what a deleted image showed. Text replacements cannot hide pixels in a screenshot. A report describes the records that were kept. Gaps are possible, AI disclosures are self-reported and the app does not assign an originality score.
+- **Project report** saves Chinese and English PDFs together. Your own writing stays in its original language. Ordinary project screenshots start selected, including frames excluded from video. Choose notes, intervals, excerpts and chat pictures by visit. Saving a private revision keeps the earlier selection. Identified originals of chat attachments and their exact duplicates require separate confirmation, even with Select All. Review older projects manually because previous versions did not track every attachment’s origin. Check the preview and remove sensitive images before sharing. Eligible evidence is included by default; omissions and missing reasons are shown in the report. Reports distinguish omitted screenshots from deletions and flag timing overlaps without inferring what a deleted image showed. Text replacements cannot hide pixels in a screenshot. A report describes the records that were kept. Gaps are possible, AI disclosures are self-reported and the app does not assign an originality score.
 - **Project ZIP** is an unencrypted backup of saved records, including excluded screenshots, notes and sources. Index-only content, unsaved originals and folder permissions are outside the archive. Import creates a separate project. Relink your folder to resume tracking. Older timestamps without a time zone use the importing computer’s local time.
 
 ## Privacy and storage
 
 Projects stay on your computer. Linked workspaces can track edits even when capture is off and reconcile files when the app reopens. The app cannot reconstruct intermediate edits made while it was closed.
 
-AI activity detection is optional per project. [Browser setup](Browser/README.md) requires separate permission. Foreground time does not establish that someone used AI. Chat text and pictures are added manually.
+During a visibly active recording session, the app tracks foreground AI-tool activity within the selected scope. [Browser setup](Browser/README.md) requires separate permission and considers only the active regular tab; private tabs, background tabs and page contents are not collected by the extension. Foreground time does not establish that someone used AI. Chat text and pictures are added manually.
 
-Capture takes periodic still images. Check the selected target and mask before recording confidential material. For display capture on Mac you can exclude an app. Windows skips the whole frame when the excluded app has a visible window. Some protected windows may be blank. Optional input statistics count activity without saving typed text. Screenshots and document versions can still contain private text.
+Capture takes periodic still images. Check the selected target and mask before recording confidential material. The recording controls allow exclusions and masks. Supported browser and other protected windows are excluded or cause frames to be skipped; some content may be unavailable. The app does not log keystrokes or raw mouse events. Screenshots and document versions can still contain private text.
 
 | Platform | Local project data |
 | --- | --- |
 | macOS | `~/Library/Application Support/essay recording/WritingProcess` |
 | Windows | `%LOCALAPPDATA%\essay recording\writing_process` |
 
-Folder checks run on connection, during sessions and when you refresh. Quick saves may be combined. Hidden files, links, cloud placeholders and some build directories may be skipped. A snapshot is limited to 64 MiB per file and a scan reads up to 256 MiB per batch. Archive limits are 100,000 entries and 8 GiB expanded, with a 64 MiB per-entry limit. Review history gaps and the cleanup preview. Move managed documents and exported files you want to keep before deleting a project.
+Folder checks run on connection, on reopening the project, during sessions and when you refresh. New and changed content found on reopening is recorded at discovery time. Quick saves may be combined. Hidden files, links, cloud placeholders and some build directories may be skipped. A snapshot is limited to 64 MiB per file and a scan reads up to 256 MiB per batch. Archive limits are 100,000 entries and 8 GiB expanded, with a 64 MiB per-entry limit. Review history gaps and the cleanup preview. Move managed documents and exported files you want to keep before deleting a project.
 
 ## Development
 

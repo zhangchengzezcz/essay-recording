@@ -91,7 +91,7 @@ impl Studio<'_> {
                 Popup::Folder,
                 ready,
             );
-            let mut right = bar.w;
+            let right = bar.w;
             if !unbound {
                 self.control(
                     bar.at(168., 1., 108., 26.),
@@ -123,22 +123,28 @@ impl Studio<'_> {
                 {
                     hit.label = "重新检查全部文件".into()
                 }
-                if !a.running {
-                    right -= 104.;
-                    self.control(
-                        bar.at(right + 10., 1., 94., 26.),
-                        "仅记录文件",
-                        None,
-                        Style::Quiet,
-                        Action::Start(true).when(ready && !a.project().is_some_and(|p| p.archived)),
-                    );
-                }
             }
             let w = (right - 336.).clamp(102., 190.);
             self.field(bar.at(right - w, 0., w, 28.), Field::Query, "搜索文件")
         }
         self.divider(r.x, r.y + 54., r.w);
-        let area = r.row(55., r.h - 55.);
+        let mut area = r.row(55., r.h - 55.);
+        if !research && !state.workspace_issue.is_empty() {
+            let warning = area.inset(18., 0.);
+            self.d.text(
+                warning.at(0., 0., warning.w - 115., 48.),
+                &state.workspace_issue,
+                font(12).wrap(),
+                self.p.remove,
+            );
+            self.button(
+                warning.at(warning.w - 104., 10., 104., 28.),
+                "重新检查",
+                Action::Run("rescan", a.session.clone().unwrap_or_default()).when(ready),
+            );
+            self.divider(area.x, area.y + 48., area.w);
+            area = area.row(49., area.h - 49.);
+        }
         if research {
             self.research(area)
         } else if unbound || a.library.all {

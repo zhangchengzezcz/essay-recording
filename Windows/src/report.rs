@@ -11,7 +11,6 @@ use std::{collections::HashSet, sync::Arc};
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub enum Material {
     Text,
-    Time,
     Version,
     Source,
     Excerpt,
@@ -37,7 +36,9 @@ pub struct Options {
     pub previous: bool,
     pub focus: i64,
     pub protected: HashSet<usize>,
-    pub approved: HashSet<usize>,
+    pub apps: bool,
+    pub omissions: Vec<essay_history::disclosure::Omission>,
+    pub reasons: BTreeMap<String, String>,
     frames: Vec<(String, String, String)>,
 }
 pub fn intervals(state: &State) -> Vec<(i64, i64)> {
@@ -58,9 +59,6 @@ pub fn materials(note: &Note, state: &State) -> Vec<Material> {
     {
         out.push(Material::Text)
     }
-    if s.visit > 0 {
-        out.push(Material::Time)
-    }
     if s.version > 0 {
         out.push(Material::Version)
     }
@@ -74,13 +72,30 @@ pub fn materials(note: &Note, state: &State) -> Vec<Material> {
     out
 }
 fn is_original(activity: &ai::Activity, digest: &str) -> bool {
-    !activity.protected.is_empty()
-        && (digest.len() != 64 || activity.protected.contains(&digest.to_ascii_lowercase()))
+    activity.legacy_pictures
+        || !activity.protected.is_empty()
+            && (digest.len() != 64 || activity.protected.contains(&digest.to_ascii_lowercase()))
 }
 
 impl Options {
     pub fn new(project: &Project, state: &State) -> Self {
-        let mut o = Self::default();
+        let mut o = Self {
+            names: true,
+            sessions: true,
+            diffs: true,
+            apps: true,
+            appendix: intervals(state),
+            ..Default::default()
+        };
+        o.selected.extend(
+            state
+                .entries
+                .iter()
+                .filter(|e| ai::is_version(e))
+                .map(|e| Item::Version(e.id)),
+        );
+        o.selected
+            .extend(state.sources.iter().map(|e| Item::Source(e.id)));
         for (i, frame) in project.frames.iter().enumerate() {
             o.frames
                 .push((frame.time.clone(), frame.file.clone(), frame.sha256.clone()));
@@ -116,9 +131,7 @@ impl Options {
         for (i, (_, _, hash)) in self.frames.iter().enumerate() {
             if is_original(&state.activity, hash) {
                 self.protected.insert(i);
-                if !self.approved.contains(&i) {
-                    self.selected.remove(&Item::Picture(i));
-                }
+                self.selected.remove(&Item::Picture(i));
             }
         }
         let active: HashSet<_> = state.activity.review.iter().map(|row| row.note).collect();
@@ -157,11 +170,27 @@ impl Options {
     }
 
     pub fn can_compare(&self, state: &State) -> bool {
-        let mut versions = state
-            .entries
-            .iter()
-            .filter(|e| ai::is_version(e) && self.selected.contains(&Item::Version(e.id)));
-        matches!((versions.next(),versions.next(),versions.next()),(Some(a),Some(b),None) if !a.resource.is_empty() && a.resource==b.resource)
+        let mut seen = HashSet::new();
+        state.entries.iter().any(|e| {
+            ai::is_version(e)
+                && !e.resource.is_empty()
+                && self.selected.contains(&Item::Version(e.id))
+                && !seen.insert(&e.resource)
+        })
+    }
+    pub fn omissions(
+        &self,
+        p: &Project,
+        state: &State,
+    ) -> anyhow::Result<Vec<essay_history::disclosure::Omission>> {
+        let (manifest, _) = self.manifest(p, state)?;
+        essay_history::disclosure::omissions(
+            &manifest,
+            &state.entries,
+            &state.activity,
+            &state.sources,
+            &state.prepared,
+        )
     }
     pub fn note_ids(&self) -> HashSet<i64> {
         self.selected
@@ -188,14 +217,37 @@ impl Options {
             appendix: self.appendix.clone(),
             ..Default::default()
         };
-        if self.sessions {
-            result.events = p
+        ensure!(
+            p.frames.len() == self.frames.len(),
+            "截图列表已变化，请重新打开项目报告。"
+        );
+        result.audit = Some(essay_history::disclosure::Audit {
+            apps: self.apps,
+            reasons: self.reasons.clone(),
+            signals: p
                 .events
                 .iter()
-                .filter(|e| e.kind.starts_with("session."))
-                .map(|e| (e.time.clone(), e.kind.clone()))
-                .collect();
-        }
+                .filter(|e| essay_history::coverage::label(&e.kind, false).is_some())
+                .map(|e| {
+                    (
+                        e.time.clone(),
+                        e.kind.clone(),
+                        if e.kind == "scope.changed" || (self.apps && e.kind == "activity.app") {
+                            e.detail.clone()
+                        } else {
+                            String::new()
+                        },
+                    )
+                })
+                .collect(),
+            withheld: p
+                .frames
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| !self.selected.contains(&Item::Picture(*i)))
+                .map(|(i, f)| (format!("{}-{i}", f.time), f.time.clone(), f.sha256.clone()))
+                .collect(),
+        });
         let mut frames = vec![];
         for item in &self.selected {
             match *item {
@@ -220,18 +272,13 @@ impl Options {
         frames.sort_unstable();
         result.frames = frames.iter().map(|&i| p.frames[i].time.clone()).collect();
         result.frame_hashes = frames.iter().map(|&i| p.frames[i].sha256.clone()).collect();
-        result.originals = frames
-            .iter()
-            .enumerate()
-            .filter_map(|(index, i)| self.approved.contains(i).then_some(index))
-            .collect();
         for n in &state.activity.notes {
             let id = n.id;
             let on = |what| self.selected.contains(&Item::Note(id, what));
             let choice = Choice {
                 id,
                 text: on(Material::Text),
-                time: on(Material::Time),
+                time: false,
                 version: on(Material::Version),
                 source: on(Material::Source),
                 excerpt: on(Material::Excerpt),
@@ -386,7 +433,11 @@ pub fn frame_bytes(dir: &Path, frame: &Frame) -> anyhow::Result<Vec<u8>> {
 
 fn pair(p: &Project, state: &State, o: &Options) -> anyhow::Result<Pair> {
     let (selection, frames) = o.manifest(p, state)?;
-    let answer = essay_history::run(&p.dir(), "report-pair", &serde_json::to_string(&selection)?)?;
+    let answer = essay_history::run(
+        &p.dir(),
+        "teacher-pair",
+        &serde_json::to_string(&selection)?,
+    )?;
     let (zh, en) = (answer.report, answer.english);
     ensure!(
         zh.pictures
@@ -462,6 +513,12 @@ mod tests {
         options.alias = "河流与城市".into();
         options.author = "林同学".into();
         options.redactions = "TEST_HIDE".into();
+        let omissions = options.omissions(&p, &state).unwrap();
+        assert_eq!(omissions.len(), 1);
+        assert!(render(&p, &state, &options).is_err());
+        options
+            .reasons
+            .insert(omissions[0].key.clone(), "研究对象要求匿名".into());
         let pair = render(&p, &state, &options).unwrap();
         let out = std::env::var_os("ESSAY_PDF_OUTPUT")
             .map(PathBuf::from)
@@ -474,7 +531,9 @@ mod tests {
             let bytes = fs::read(out.join(format!("windows-words-{language}.pdf"))).unwrap();
             assert_eq!(&bytes, pair.documents[n].as_ref());
             let doc = lopdf::Document::load_mem(&bytes).unwrap();
-            let text = doc.extract_text(&[1]).unwrap();
+            let text = doc
+                .extract_text(&doc.get_pages().keys().copied().collect::<Vec<_>>())
+                .unwrap();
             assert!(
                 text.contains("Cursor")
                     && text.contains("核实")
@@ -483,6 +542,8 @@ mod tests {
             for secret in ["PRIVATE", "HIDDEN", "SECRET", "TEST_HIDE"] {
                 assert!(!text.contains(secret));
             }
+            assert!(!text.contains("学生节选") && !text.contains("Student selection"));
+            assert!(text.contains("研究对象要求匿名"));
             assert!(bytes.starts_with(b"%PDF"));
         }
         fs::remove_dir_all(dir).unwrap();

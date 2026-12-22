@@ -103,10 +103,10 @@ struct ProjectExportView: View {
                     exportCard(
                         icon: "doc.text.magnifyingglass",
                         title: L10n.text("Project report · PDF"),
-                        detail: L10n.text("Both languages in one step. Includes all remaining screenshots and notes added to the report. Choose which file edits to show."),
+                        detail: L10n.text("Preview all shareable evidence in Chinese and English. Explain any omissions before saving."),
                         button: L10n.text("Review Report…"),
                         primary: true,
-                        disabled: store.busy,
+                        disabled: store.busy || isRecording || isCapturing,
                         action: exportReport
                     )
                     exportCard(

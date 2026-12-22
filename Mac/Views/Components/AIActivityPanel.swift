@@ -5,11 +5,9 @@ struct AIActivityPanel: View {
     @Bindable var store: HistoryStore
     let project: WritingProject
     let timeline: (Int64) -> Void
-    @State private var consent: AIConsent
     @State private var editing: AIEditorTarget?
     @State private var expanded = Set<String>()
     @State private var selection = 0
-    @State private var query = ""
     @State private var focus: Int64?
     @Environment(\.dismiss) private var close
     init(controller: WritingProcessController, store: HistoryStore, project: WritingProject, timeline: @escaping (Int64) -> Void) {
@@ -17,10 +15,9 @@ struct AIActivityPanel: View {
         self.store = store
         self.project = project
         self.timeline = timeline
-        _consent = State(initialValue: AIConsent.load(project.id))
-        if let target = store.activityVisit, let visit = store.snapshot.activity.visit(target) {
+        if let visit = store.activityVisit.flatMap(store.snapshot.activity.visit) ?? store.snapshot.activity.visits.first(where: { $0.needsReason }) {
             _expanded = State(initialValue: [visit.observation.tool])
-            _focus = State(initialValue: target)
+            _focus = State(initialValue: visit.id)
         }
     }
     private var activity: AIActivity { store.snapshot.activity }
@@ -36,12 +33,10 @@ struct AIActivityPanel: View {
             Picker("", selection: $selection) {
                 Text(L10n.text("AI Use")).tag(0)
                 Text(L10n.text("Student note")).tag(1)
-                Text(L10n.text("Detection Settings")).tag(2)
-                Text(L10n.text("Other Activity")).tag(3)
+                if project.hasInputStats || !project.appUsageSeconds.isEmpty { Text(L10n.text("Other Activity")).tag(3) }
             }.pickerStyle(.segmented).labelsHidden()
             switch selection {
             case 1: notes
-            case 2: tools
             case 3: other
             default: activityList
             }
@@ -52,34 +47,12 @@ struct AIActivityPanel: View {
         .padding(22).frame(minWidth: 665, idealWidth: 776, maxWidth: 1080, minHeight: 488, idealHeight: 591, maxHeight: 900)
         .presentationBackground(StudioSurface.canvas)
         .sheet(item: $editing) { target in AIStatementEditor(store: store, project: project, target: target) }
-        .onChange(of: consent) { controller.configureAI(consent, for: project.id) }
     }
     private var activityList: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(L10n.text("Detect only while recording this project")).font(.headline)
-                    Spacer()
-                    Button(L10n.text("Detection Settings…")) { selection = 2 }.buttonStyle(.borderless)
-                }
-                Text(L10n.text("Only the tool, source and foreground times are stored. Websites require extension access. Detection doesn’t read conversations or input. Screen capture has separate privacy settings."))
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 18) {
-                    Toggle(L10n.text("Desktop apps"), isOn: $consent.apps)
-                    Toggle(L10n.text("Allowed websites"), isOn: $consent.web)
-                    Spacer()
-                    if !controller.recordingState.isActive && !store.snapshot.root.isEmpty {
-                        Button(L10n.text("Record Files and AI Activity")) {
-                            controller.configureAI(consent, for: project.id)
-                            close()
-                            Task { await controller.startRecording(projectID: project.id, onlyFiles: true, withAI: true) }
-                        }.disabled(!consent.enabled || project.archived)
-                    }
-                }
-            }.padding(14).background(StudioSurface.group, in: .rect(cornerRadius: 13))
             if activity.visits.isEmpty {
                 ContentUnavailableView(L10n.text("No foreground activity recorded"), systemImage: "clock",
-                    description: Text(L10n.text("You can add a note manually. Files Only leaves detection off.")))
+                    description: Text(L10n.text("You can explain a visit here or add a note manually.")))
             } else {
                 ScrollViewReader { reader in
                     List {
@@ -121,7 +94,12 @@ struct AIActivityPanel: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(v.status == "mistake" ? v.observation.tool + " · " + v.observation.interval : v.observation.interval)
                     .monospacedDigit().font(.callout)
-                Text(v.description).font(.callout).foregroundStyle(.secondary)
+                HStack {
+                    Text(v.description).font(.callout).foregroundStyle(.secondary)
+                    if v.needsReason {
+                        Text(L10n.text("Reason not provided")).font(.caption.weight(.semibold)).foregroundStyle(.red)
+                    }
+                }
             }
             Spacer()
             if v.note > 0 { Button(L10n.text("Timeline")) { close(); timeline(v.note) }.buttonStyle(.borderless) }
@@ -159,44 +137,14 @@ struct AIActivityPanel: View {
         }.listStyle(.inset).scrollContentBackground(.hidden)
         .overlay { if activity.notes.isEmpty { ContentUnavailableView(L10n.text("No student notes yet"), systemImage: "text.bubble") } }
     }
-    private var tools: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                TextField(L10n.text("Search tools"), text: $query)
-                Button(L10n.text("Browser Extension…")) {
-                    if let url = Bundle.main.resourceURL?.appendingPathComponent("Browser"), FileManager.default.fileExists(atPath: url.path) {
-                        NSWorkspace.shared.open(url)
-                    } else { store.message = L10n.text("The browser extension isn’t included in this build.") }
-                }
-            }
-            Text(L10n.text("Turn off a tool to stop timing it. Timing pauses after five minutes of inactivity. Screenshot exclusions are separate."))
-                .font(.caption).foregroundStyle(.secondary)
-            List(AIToolCatalog.shared.tools.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }) { item in
-                let manual = item.web == nil && item.mac == nil
-                let sources = [item.mac == nil ? "" : L10n.text("Desktop"), item.web == nil ? "" : L10n.text("Web")].filter { !$0.isEmpty }
-                HStack {
-                    Text(item.name).fontWeight(.medium)
-                    if item.category == "multi" { Text(L10n.text("Multipurpose")).font(.caption).foregroundStyle(.secondary) }
-                    Spacer()
-                    Text(manual ? L10n.text("Manual") : sources.joined(separator: " · ")).foregroundStyle(.secondary)
-                    if !manual {
-                        Toggle(item.name, isOn: Binding(get: { !consent.excluded.contains(item.name) }, set: { value in
-                            if value { consent.excluded.remove(item.name) } else { consent.excluded.insert(item.name) }
-                        })).labelsHidden()
-                    }
-                }.padding(.vertical, 4)
-            }.listStyle(.inset).scrollContentBackground(.hidden)
-        }
-    }
     private var other: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(L10n.text("App use · Legacy totals")).font(.headline)
             Text(project.formattedAppUsageSummary(isChinese: WritingProcessController.isChinese, extraAppUsage: controller.sessionAppUsageSeconds, includePrefix: true))
-            Text(L10n.text("Input counts")).font(.headline)
-            Text(project.formattedInputStats(isChinese: WritingProcessController.isChinese, extraKeyPresses: controller.sessionKeyPresses,
-                extraMouseClicks: controller.sessionMouseClicks, extraMouseScrolls: controller.sessionMouseScrolls,
-                extraMouseDistancePx: controller.sessionMouseDistancePx, extraTrackedSeconds: controller.trackInput ? controller.sessionElapsedSeconds : 0,
-                keyboardAuthorizedOverride: nil, includePrefix: false))
+            if project.hasInputStats {
+                Text(L10n.text("Input counts")).font(.headline)
+                Text(project.formattedInputStats(isChinese: WritingProcessController.isChinese, includePrefix: false))
+            }
             Text(L10n.text("Older records contain totals only. Individual visits are unavailable.")).font(.caption).foregroundStyle(.secondary)
             Spacer()
         }.frame(maxWidth: .infinity, alignment: .leading)

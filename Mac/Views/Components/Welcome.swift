@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 nonisolated enum Product {
     static let name = "essay recording"
     static let tagline = L10n.text("Your work. Your process. Your proof.")
-    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.2" }
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.3" }
 
     // Decode only the selected photo, downsample it and discard metadata before saving.
     static func profileImage(_ data: Data) throws -> Data {
@@ -275,7 +275,7 @@ struct WelcomeView: View {
                 .foregroundStyle(Color.accentColor)
             Text(L10n.text("You’re all set"))
                 .font(.system(size: 26, weight: .bold))
-            Text(L10n.text("Keep writing in Word, Pages or WPS.\nUse the sidebar to switch between Capture, Timeline, Files & Versions, Research and Export."))
+            Text(L10n.text("Recording notice")).font(.callout).padding(.horizontal, 16)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .lineSpacing(5)

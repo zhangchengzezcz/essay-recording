@@ -13,8 +13,38 @@ impl Studio<'_> {
         let p = self.p;
         let versions = a.history.state.usage.versions;
         let head = r.inset(22., 0.);
+        let capturing = a.capture_worker.pending();
+        let preview = !a.running
+            && a.page != Page::Export
+            && (!project.events.is_empty()
+                || !project.frames.is_empty()
+                || !project.deleted.is_empty()
+                || !a.history.state.entries.is_empty());
+        let mut right = head.w - 120.;
+        if project.archived {
+            right -= 95.;
+            self.button(
+                head.at(right, 21., 86., 27.),
+                "取消归档",
+                Action::Archive(a.selected).when(!a.locked()),
+            );
+        }
+        if preview {
+            right -= 87.;
+            self.link(
+                head.at(right, 21., 80., 27.),
+                "预览报告",
+                Action::Open(Panel::Report).when(!a.busy() && !capturing),
+            );
+        }
+        right -= 111.;
+        self.link(
+            head.at(right, 21., 105., 27.),
+            "AI 活动与声明",
+            Action::Open(Panel::Activity),
+        );
         self.d.text(
-            head.at(0., 15., head.w - 248., 25.),
+            head.at(0., 15., right - 10., 25.),
             &project.title,
             font(18).bold(),
             p.text,
@@ -31,18 +61,11 @@ impl Studio<'_> {
             label += "   ·   正在更新…"
         }
         self.d.text(
-            head.at(0., 39., head.w - 212., 18.),
+            head.at(0., 39., right - 8., 18.),
             &label,
             font(11),
             p.secondary,
         );
-        if project.archived {
-            self.button(
-                head.at(head.w - 211., 23., 86., 27.),
-                "取消归档",
-                Action::Archive(a.selected).when(!a.locked()),
-            )
-        }
         self.popup(
             head.at(head.w - 110., 24., 62., 26.),
             "",
@@ -53,7 +76,6 @@ impl Studio<'_> {
         self.profile(head.at(head.w - 32., 20., 32., 32.));
         let row = head.row(66., 31.);
         let mut x = 0.;
-        let capturing = a.capture_worker.pending();
         if a.running {
             self.control(
                 row.at(x, 2., 73., 27.),
@@ -74,81 +96,68 @@ impl Studio<'_> {
         } else {
             self.control(
                 row.at(x, 0., 111., 31.),
-                "开始截图",
+                "开始录制",
                 Some(Icon::Record),
                 Style::Quiet,
-                Action::Start(false).when(!project.archived && !capturing),
+                Action::Start.when(!project.archived && !capturing),
             );
             x += 120.;
         }
-        if !a.files_only {
+        if !a.running || a.paused {
             self.control(
-                row.at(x, 3., 40., 25.),
-                "",
+                row.at(x, 2., 107., 27.),
+                "录制设置",
                 Some(Icon::Options),
                 Style::Regular,
-                Action::Open(Panel::Options).when((!a.running || a.paused) && !capturing),
+                Action::Open(Panel::Options).when(!capturing && !project.archived),
             );
-            if let Some(h) = self
-                .scene
-                .hits
-                .last_mut()
-                .filter(|h| h.action == Action::Open(Panel::Options))
-            {
-                h.label = "录制范围、智能截图与隐私".into()
-            }
-            x += 49.;
-            if a.running && !a.paused {
-                self.d.text(
-                    row.at(x, 0., (row.w - x - 272.).min(270.), 31.),
-                    a.targets.label(),
-                    font(13),
-                    p.secondary,
-                );
+            x += 120.;
+        }
+        let width = (row.w
+            - x
+            - if a.paused {
+                82.
+            } else if a.running {
+                260.
             } else {
-                if a.targets.scope == 0 {
-                    self.picker(
-                        row.at(x, 2.5, 155., 26.),
-                        a.targets.label(),
-                        Pick::Display,
-                        !capturing,
-                    )
-                } else {
-                    self.d.text(
-                        row.at(x, 0., 155., 31.),
-                        a.targets.label(),
-                        font(13),
-                        p.secondary,
-                    )
-                }
-                x += 166.;
-                self.picker(
-                    row.at(x, 2.5, 108., 26.),
-                    &interval(project.interval_seconds()),
-                    Pick::Interval,
-                    !capturing,
-                );
-            }
-            if !a.paused {
-                self.control(
-                    row.at(row.w - 108., 2., 108., 27.),
-                    "立即截图",
-                    Some(Icon::Cam),
-                    Style::Quiet,
-                    Action::Capture.when(!project.archived && !capturing),
-                );
-            }
+                0.
+            })
+        .max(0.);
+        let summary = format!(
+            "{}    每 {}",
+            a.targets.label(),
+            interval(project.interval_seconds())
+        );
+        self.d.text(
+            row.at(
+                x,
+                if a.running { 0. } else { -3. },
+                width,
+                if a.running { 31. } else { 19. },
+            ),
+            &summary,
+            font(13),
+            p.text,
+        );
+        if !a.running {
+            self.d.text(
+                row.at(x, 16., width, 18.),
+                "所选画面、前台应用和已授权网站",
+                font(11),
+                p.secondary,
+            );
+        } else if !a.paused {
+            self.control(
+                row.at(row.w - 108., 2., 108., 27.),
+                "立即截图",
+                Some(Icon::Cam),
+                Style::Quiet,
+                Action::Capture.when(!project.archived && !capturing),
+            );
         }
         if a.running {
             let status = if a.paused {
                 "已暂停".into()
-            } else if a.files_only {
-                if a.ai.files_and_ai {
-                    "文件与 AI 活动"
-                } else {
-                    "仅记录文件"
-                }
-                .into()
             } else {
                 let secs = a
                     .next
@@ -159,7 +168,7 @@ impl Studio<'_> {
                 format!("{secs} 秒后截图")
             };
             let w = self.d.measure(&status, font(12), 180.).0 + 18.;
-            let right = if a.paused || a.files_only {
+            let right = if a.paused {
                 row.end()
             } else {
                 row.end() - 122.
@@ -178,48 +187,30 @@ impl Studio<'_> {
             );
         }
         let mut top = 110.;
-        if a.page == Page::Capture {
-            use activity_editor::Command;
+        if a.running {
             let row = head.row(top - 6., 26.);
-            self.link(
-                row.at(0., 0., 124., 26.),
-                "活动统计与 AI…",
-                Action::Open(Panel::Activity),
-            );
             let feedback = &a.ai.feedback;
-            let label = if !feedback.tool.is_empty() {
+            let warning = a.running && !a.paused && a.coverage_issue().is_some();
+            let label = if a.paused {
+                "已暂停，屏幕和活动均停止采样。".into()
+            } else if warning {
+                a.coverage_issue().unwrap_or_default().into()
+            } else if !feedback.tool.is_empty() {
                 format!(
-                    "{} · {}",
+                    "{}   {}     {}",
                     feedback.tool,
-                    essay_history::report::duration(feedback.elapsed)
+                    essay_history::report::duration(feedback.elapsed),
+                    feedback.web
                 )
-            } else if !feedback.web.is_empty() {
-                format!("网站 · {}", feedback.web)
-            } else if a.running && a.files_only && !a.ai.files_and_ai {
-                "本次未开启 AI 识别".into()
-            } else if a.ai.consent.enabled() {
-                "已允许本项目在记录时识别 AI 工具".into()
             } else {
-                "可手动添加使用说明".into()
+                format!("前台应用和 AI 网站     {}", feedback.web)
             };
             self.d.text(
-                row.at(134., 0., row.w - 365., 26.),
+                row,
                 &label,
                 font(12),
-                p.secondary,
+                if warning { p.remove } else { p.secondary },
             );
-            if !a.running && !a.history.state.root.is_empty() && !project.archived {
-                self.link(
-                    row.at(row.w - 227., 0., 100., 26.),
-                    "仅记录文件",
-                    Action::Start(true).when(!capturing),
-                );
-                self.link(
-                    row.at(row.w - 125., 0., 125., 26.),
-                    "文件与 AI 活动",
-                    Action::Ai(Command::Start).when(!capturing && a.ai.consent.enabled()),
-                );
-            }
             top += 32.;
         }
         self.divider(r.x, r.y + top, r.w);
@@ -239,18 +230,14 @@ impl Studio<'_> {
     }
     pub(super) fn captures(&mut self, area: Rect, p: &Project) {
         if p.frames.is_empty() {
-            let note = format!(
-                "点击「开始截图」后，每 {} 秒检查一次所选范围。",
-                p.interval_seconds()
-            );
             self.empty(
                 area,
                 Icon::Photos,
                 "暂无截图",
-                if self.a.files_only {
-                    "仅记录文件期间不会获取屏幕画面。"
+                if self.a.running {
+                    ""
                 } else {
-                    &note
+                    "开始录制后，截图会显示在这里。"
                 },
             );
             return;
@@ -272,28 +259,13 @@ impl Studio<'_> {
             font(11),
             self.p.secondary,
         );
-        let mut x = 221. + count + 4.;
-        for (label, w, selection, enabled) in [
-            ("全选", 41., Selection::All, selected != total),
-            ("全不选", 56., Selection::None, selected > 0),
-            ("反选", 41., Selection::Invert, true),
-        ] {
-            self.link(
-                row.at(x, 0., w, 27.),
-                label,
-                Action::SelectFrames(selection).when(enabled),
-            );
-            x += w + 3.;
-        }
-        if total > selected {
-            self.control(
-                row.at(x, 0., (row.w - x).min(143.), 27.),
-                &format!("删除未选 ({})", total - selected),
-                None,
-                Style::Danger,
-                Action::Open(Panel::Confirm(Confirm::DeleteExcluded)),
-            );
-        }
+        self.popup(
+            row.at(row.w - 119., 0., 119., 27.),
+            "管理截图",
+            None,
+            Popup::Screenshots,
+            true,
+        );
         let list = area.row(47., area.h - 47.);
         let cols = (((list.w - 36. + 14.) / 219.).floor() as usize).max(1);
         let w = ((list.w - 36. + 14.) / cols as f32 - 14.).min(260.);

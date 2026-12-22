@@ -2,6 +2,9 @@ use super::*;
 use essay_history::State;
 
 pub(super) fn label(kind: &str) -> &str {
+    if let Some(label) = essay_history::coverage::label(kind, false) {
+        return label;
+    }
     match kind {
         "file.added" => "新增文件",
         "file.deleted" => "移除文件",
@@ -225,6 +228,7 @@ impl App {
                 op,
                 "connect"
                     | "managed"
+                    | "open"
                     | "rescan"
                     | "policy"
                     | "file-policy"
@@ -244,10 +248,14 @@ impl App {
         }
         if self.panels.contains(&Panel::Report)
             && !self.form.report.appendix.is_empty()
-            && self.form.report.appendix != report::intervals(&state)
+            && report::intervals(&self.history.state) != report::intervals(&state)
         {
-            self.form.report.appendix.clear();
-            self.fail("活动已更新。附录已关闭，请重新核对时段。");
+            let previous = &self.form.report.appendix;
+            self.form.report.appendix = report::intervals(&state)
+                .into_iter()
+                .filter(|(id, _)| previous.iter().any(|(old, _)| id == old))
+                .collect();
+            self.message("活动已更新，请核对新的时段。");
         }
         self.history.state = state;
         if changed {
@@ -326,9 +334,10 @@ impl App {
         {
             return;
         }
-        let wake = self
-            .background_at
-            .is_some_and(|at| at.elapsed() > Duration::from_secs(8));
+        let wake = std::mem::take(&mut self.recheck_workspaces)
+            || self
+                .background_at
+                .is_some_and(|at| at.elapsed() > Duration::from_secs(8));
         self.background_at = Some(Instant::now());
         let projects = self
             .projects

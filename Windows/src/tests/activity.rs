@@ -101,12 +101,64 @@ fn activity_studio() {
     a.close_panel();
     a.updates = Default::default();
     a.open_panel(Panel::Report);
+    screen(&a, "overview", Action::ReportGroup(1));
+    a.perform(null_mut(), Action::ReportGroup(1)).unwrap();
     screen(&a, "unconfirmed", Action::Ai(C::Visit(visit)));
+    a.perform(null_mut(), Action::Toggle(Toggle::Appendix))
+        .unwrap();
+    a.compose().unwrap();
+    assert!(a.report_job.is_none());
+    assert_eq!(a.form.report_group, 6);
+    assert_eq!(a.form.report.omissions.len(), 1);
+    screen(&a, "reasons", Action::Focus(Field::Omission(0)));
+    a.set_field(Field::Omission(0), "    ".into());
+    a.compose().unwrap();
+    assert!(a.report_job.is_none());
+    a.set_field(Field::Omission(0), "与其他项目有关".into());
     a.close_panel();
+    assert_eq!(a.scope_flags(), "display,apps,ai,web");
+    a.targets.refresh(true);
+    let original = a.project().unwrap().interval_seconds();
+    a.open_panel(Panel::Options);
+    screen(&a, "settings", Action::Choose(Pick::OptionsTab, 1));
+    a.perform(null_mut(), Action::Choose(Pick::Interval, 4))
+        .unwrap();
+    assert_eq!(a.panel(), Some(Panel::Interval));
+    a.set_field(Field::Seconds, "83".into());
+    a.perform(null_mut(), Action::Save).unwrap();
+    assert_eq!(a.form.seconds, 83);
+    assert_eq!(a.project().unwrap().interval_seconds(), original);
+    a.perform(null_mut(), Action::Choose(Pick::OptionsTab, 1))
+        .unwrap();
+    screen(&a, "tools", Action::Ai(C::Tool(0)));
+    act(&mut a, C::Tool(0));
+    assert!(a.ai.consent.excluded.is_empty());
+    a.close_panel();
+    a.open_panel(Panel::Options);
+    assert!(a.form.options_tools.excluded.is_empty());
+    assert_eq!(a.form.seconds, original);
+    a.form.seconds = 83;
+    a.perform(null_mut(), Action::Choose(Pick::Mask, 4))
+        .unwrap();
+    screen(&a, "settings-mask", Action::MaskDrag);
+    a.perform(null_mut(), Action::Choose(Pick::OptionsTab, 1))
+        .unwrap();
+    act(&mut a, C::Tool(0));
+    a.perform(null_mut(), Action::Save).unwrap();
+    assert_eq!(a.project().unwrap().interval_seconds(), 83);
+    assert!(activity::Consent::load(a.project().unwrap())
+        .excluded
+        .contains(&CATALOG.tools[0].name));
+    a.open_panel(Panel::Options);
+    assert_eq!(a.form.seconds, 83);
+    assert_eq!(a.form.options.preset, 4);
+    a.perform(null_mut(), Action::Choose(Pick::OptionsTab, 1))
+        .unwrap();
+    act(&mut a, C::Tool(0));
+    a.perform(null_mut(), Action::Save).unwrap();
     a.open_panel(Panel::Activity);
-    act(&mut a, C::Apps);
-    assert!(activity::Consent::load(a.project().unwrap()).apps);
-    act(&mut a, C::Expand("Cursor".into()));
+    assert_eq!(a.ai.focus, visit);
+    assert!(a.ai.expanded.contains("Cursor"));
     screen(&a, "activity", Action::Ai(C::Visit(visit)));
     act(&mut a, C::Visit(visit));
     a.ai_choose(Pick::AiStatus, 1);
@@ -159,6 +211,8 @@ fn activity_studio() {
                 .iter()
                 .all(|item| !matches!(item, report::Item::Picture(_)))
     );
+    screen(&a, "scope", Action::Save);
+    a.perform(null_mut(), Action::ReportGroup(1)).unwrap();
     for _ in 0..50 {
         a.report_thumbnails();
         if !a.thumbnails.images.is_empty() {
@@ -169,11 +223,7 @@ fn activity_studio() {
     assert_eq!(a.thumbnails.images.len(), 1);
     screen(&a, "share", Action::Save);
     a.perform(null_mut(), Action::ReportGroup(3)).unwrap();
-    screen(
-        &a,
-        "originals",
-        Action::ReportItem(report::Item::Picture(0)),
-    );
+    screen(&a, "originals", Action::ReportAll(true));
     a.perform(null_mut(), Action::ReportAll(true)).unwrap();
     assert!(!a.form.report.selected.contains(&report::Item::Picture(0)));
     a.perform(null_mut(), Action::ReportGroup(1)).unwrap();

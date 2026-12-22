@@ -73,12 +73,13 @@ impl App {
         self.capture_worker.invalidate();
     }
     pub(super) fn capture(&mut self, automatic: bool) {
-        if self.files_only || self.paused {
+        if !self.running || self.session.is_none() || self.paused {
             return;
         }
         let targets = match self.targets() {
             Ok(targets) if !targets.is_empty() => targets,
             _ => {
+                self.event("capture.unavailable", "");
                 self.pause("请选择录制范围");
                 self.message("请选择显示器或窗口。");
                 return;
@@ -88,6 +89,9 @@ impl App {
         let worker = &mut self.capture_worker;
         self.next = Some(Instant::now() + Duration::from_secs(p.interval_seconds()));
         if worker.pending.is_some() {
+            if automatic {
+                self.event("capture.dropped", "");
+            }
             self.message("正在读取上一个画面。");
             return;
         }
@@ -110,6 +114,7 @@ impl App {
             worker.pending = Some(Instant::now());
         } else {
             worker.channels = None;
+            self.event("capture.failed", "");
             self.pause("录制线程已停止，请重新选择录制目标。");
         }
     }
@@ -126,8 +131,9 @@ impl App {
                 worker.pending = None;
                 self.redraw = true;
                 if worker.generation.load(Ordering::SeqCst) != result.request.generation
+                    || !self.running
+                    || self.session.is_none()
                     || self.paused
-                    || self.files_only
                     || self.session != result.request.session
                     || self
                         .projects
@@ -136,6 +142,7 @@ impl App {
                 {
                     return;
                 }
+                self.capture_issue = "";
                 let mut saved = false;
                 for (target, frame) in result.request.targets.iter().zip(result.images) {
                     // Store the monitor label only. A window title may contain private filenames.
@@ -150,7 +157,14 @@ impl App {
                             self.event("capture.skipped", "");
                             continue;
                         }
+                        Err(message) if message == "#protected" => {
+                            self.capture_issue = "capture.protected";
+                            self.event("capture.protected", "");
+                            self.message("受保护窗口可见，本次未保存。可改为单独录制文档窗口。");
+                            continue;
+                        }
                         Err(message) if message == "#excluded" => {
+                            self.capture_issue = "capture.excluded";
                             self.event("capture.excluded", "");
                             self.message("已跳过画面，排除的应用仍有可见窗口。");
                             continue;
@@ -183,10 +197,12 @@ impl App {
             Err(TryRecvError::Disconnected) => {
                 worker.pending = None;
                 worker.channels = None;
+                self.event("capture.failed", "");
                 self.pause("录制线程已停止。");
             }
             Err(TryRecvError::Empty) => {
                 if started.elapsed() > Duration::from_secs(12) && self.running && !self.paused {
+                    self.event("capture.dropped", "");
                     self.pause("目标窗口响应超时，已丢弃本次画面。");
                 }
             }
@@ -194,26 +210,22 @@ impl App {
     }
 
     pub(super) fn poll(&mut self, stop: bool) {
-        let p = &mut self.projects[self.selected];
-        let mut counts = [0; 4];
-        if self.track_input {
-            unsafe { telemetry(if stop { 2 } else { 0 }, counts.as_mut_ptr()) }
-        }
-        for (a, b) in p.counts.iter_mut().zip(counts) {
-            *a += b
+        if !self.running || self.paused || self.session.is_none() {
+            return;
         }
         let last = self.last.get_or_insert_with(Instant::now);
         let delta = last.elapsed().as_secs();
         *last += Duration::from_secs(delta);
-        p.seconds += delta;
-        if self.track_input {
-            p.tracked_seconds += delta;
-        }
-        if !self.files_only && self.privacy.apps && delta > 0 {
-            let name = unsafe { read(foreground()) };
-            if !name.is_empty() {
-                *p.apps.entry(name).or_default() += delta;
+        if delta > 3 {
+            if self.next.is_some_and(|next| next <= Instant::now()) {
+                self.event("capture.dropped", "");
             }
+            self.event("activity.delayed", "");
+        }
+        let p = &mut self.projects[self.selected];
+        p.seconds += delta;
+        if (1..=3).contains(&delta) && !self.front_app.is_empty() {
+            *p.apps.entry(self.front_app.clone()).or_default() += delta;
         }
         if stop || p.seconds.is_multiple_of(10) && delta > 0 {
             self.save();
@@ -228,6 +240,8 @@ impl App {
         self.poll(true);
         self.finish_ai();
         self.paused = true;
+        self.front_app.clear();
+        self.foreground_issue = "";
         self.event("session.paused", reason);
         if !reason.is_empty() {
             self.message(reason);
@@ -237,20 +251,24 @@ impl App {
     pub(super) fn stop(&mut self) {
         self.cancel_capture();
         self.finish_ai();
-        self.ai.files_and_ai = false;
         if self.running && !self.paused {
             self.poll(true);
         }
         if self.running {
             self.event("session.ended", "");
         }
+        self.front_app.clear();
+        self.foreground_issue = "";
         self.session = None;
         self.running = false;
-        self.files_only = false;
+        self.capture_issue = "";
         self.paused = false;
         self.changed();
     }
     pub(super) fn tick(&mut self) {
+        if self.running && !self.paused && unsafe { !active_desktop() } {
+            self.interrupt(false);
+        }
         self.finish_capture();
         self.history_tick();
         self.read_tick();
@@ -260,7 +278,7 @@ impl App {
         if self.running && !self.paused {
             let old = self.projects[self.selected].seconds;
             self.poll(false);
-            if !self.files_only && self.next.is_some_and(|v| Instant::now() >= v) {
+            if self.next.is_some_and(|v| Instant::now() >= v) {
                 self.capture(true)
             }
             if self.projects[self.selected].seconds != old {
@@ -271,7 +289,62 @@ impl App {
 }
 
 impl App {
-    pub fn start(&mut self, files_only: bool) -> Result<(), String> {
+    pub fn scope_flags(&self) -> String {
+        let mut flags = vec![
+            match self.targets.scope {
+                1 => "all",
+                2 => "window",
+                _ => "display",
+            },
+            "apps",
+            "ai",
+            "web",
+        ];
+        if self.privacy.preset != 0 {
+            flags.push("masked");
+        }
+        if !self.privacy.exclude.is_empty() || !self.ai.consent.excluded.is_empty() {
+            flags.push("filtered");
+        }
+        if self.privacy.smart {
+            flags.push("smart");
+        }
+        flags.join(",")
+    }
+    pub fn coverage_issue(&self) -> Option<&'static str> {
+        let issue = if !self.foreground_issue.is_empty() {
+            self.foreground_issue
+        } else if self.ai.feedback.gap {
+            &self.ai.feedback.issue
+        } else {
+            self.capture_issue
+        };
+        essay_history::coverage::label(issue, false)
+    }
+    fn confirm_recording(&mut self, flags: &str) -> bool {
+        let Some(p) = self.project() else {
+            return false;
+        };
+        let key = format!("{}:{flags}", p.id);
+        if self.confirmed_scope == key {
+            return true;
+        }
+        let body=format!("{}\n\n录制时同时保存所选范围的定时截图、前台应用切换和已授权的 AI 网站时段。网站识别需要启用扩展并授权网站。不读取输入或后台标签。范围内出现已知浏览器或密码管理器时会跳过截图。请先遮挡其他敏感内容。关闭主窗口后托盘继续录制，退出应用即停止。已关联文件单独对账。\n\n分享前可预览中英文 PDF，缺口与排除项会列出。前台活动不能判定是否使用 AI。\n\n本机保存位置\n{}\n\n确定开始记录？",essay_history::coverage::scope(flags,false),p.dir().display());
+        if unsafe {
+            MessageBoxW(
+                windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow(),
+                wide(&body).as_ptr(),
+                wide("开始记录前").as_ptr(),
+                MB_OKCANCEL | MB_ICONINFORMATION,
+            )
+        } != IDOK
+        {
+            return false;
+        }
+        self.confirmed_scope = key;
+        true
+    }
+    pub fn start(&mut self) -> Result<(), String> {
         if self.project().is_none_or(|p| p.archived)
             || self.capture_worker.pending()
             || self.history.archiving()
@@ -282,51 +355,51 @@ impl App {
         if self.running && !resume {
             return Ok(());
         }
-        let files_only = if resume { self.files_only } else { files_only };
-        if files_only {
-            if !Path::new(&self.history.state.root).is_dir() {
-                return Err("工作空间离线，请重新关联。".into());
-            }
-        } else {
-            self.targets()?;
+        self.targets()?;
+        let flags = self.scope_flags();
+        if !self.confirm_recording(&flags) {
+            return Ok(());
+        }
+        if unsafe { !active_desktop() } {
+            self.event("capture.permission", "");
+            return Err("当前桌面不可用，请解锁后重试。".into());
         }
         self.cancel_capture();
         self.notice.clear();
         self.history.next = None;
-        self.files_only = files_only;
+        self.capture_issue = "";
         self.running = true;
         self.paused = false;
-        self.track_input = !files_only && self.privacy.input;
         if !resume {
             self.session = Some(stamp())
         }
         self.last = Some(Instant::now());
-        if self.track_input {
-            unsafe { telemetry(1, null_mut()) }
-        }
         self.event(
             if resume {
                 "session.resumed"
             } else {
                 "session.started"
             },
-            if self.ai.files_and_ai {
-                "文件与 AI 活动"
-            } else if files_only {
-                "仅记录文件"
-            } else {
-                "屏幕截图"
-            },
+            "屏幕截图",
         );
-        if !files_only {
-            self.capture(false)
-        }
+        self.event("scope.changed", &flags);
+        self.capture(false);
         self.history_tick();
         self.resume_ai();
         Ok(())
     }
     pub fn interrupt(&mut self, display_change: bool) {
         self.cancel_capture();
+        if self.running && !self.paused {
+            self.event(
+                if display_change {
+                    "capture.unavailable"
+                } else {
+                    "capture.locked"
+                },
+                "",
+            );
+        }
         self.pause(if display_change {
             "显示器配置已更改，请重新选择录制范围。"
         } else {

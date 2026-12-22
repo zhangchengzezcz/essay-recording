@@ -19,12 +19,14 @@ struct ReportComposer: View {
     @Bindable var store: HistoryStore
     @State private var options = ReportSelection()
     @State private var data: ProcessReport.Pair?
-    @State private var language = 0
+    @State private var language = WritingProcessController.isChinese ? 0 : 1
     @State private var details = false
     @State private var loaded = false
     @State private var working = false
     @State private var error = ""
-    @State private var chooser = 1
+    @State private var chooser = 4
+    @State private var omissionRows = [ReportOmission]()
+    @State private var explaining = false
     @State private var includeHistory = false
     @State private var focused: Int64?
     @State private var feedback = ""
@@ -34,20 +36,15 @@ struct ReportComposer: View {
 
     private var activity: AIActivity { store.snapshot.activity }
     private var chosen: [ReportChoice] { options.notes.filter(\.selected) }
-    private var extra: Int {
-        let disclosed = Set(chosen.filter(\.time).compactMap { activity.note($0.id)?.statement.visit })
-        return activity.appendix.filter { !disclosed.contains($0[0]) }.count
-    }
     private var ready: Bool {
-        !project.deletedTimestamps.isEmpty || !chosen.isEmpty || !options.versions.isEmpty || !options.sources.isEmpty || !options.screenshots.isEmpty ||
-        !options.appendix.isEmpty || (options.sessions && (project.events.contains { $0.kind.hasPrefix("session.") }
-            || store.snapshot.entries.contains { $0.kind.hasPrefix("coverage.") || ["ai.gap","ai.resumed"].contains($0.kind) }))
+        loaded && (!project.deletedTimestamps.isEmpty || !project.events.isEmpty ||
+         !project.frames.isEmpty || !store.snapshot.entries.isEmpty)
     }
     private var pair: Bool {
-        let selected = store.snapshot.entries.filter { $0.version && options.versions.contains($0.id) }
-        return selected.count == 2 && !selected[0].resource.isEmpty && selected[0].resource == selected[1].resource
+        var seen = Set<String>()
+        return store.snapshot.entries.contains { $0.version && options.versions.contains($0.id) &&
+            !$0.resource.isEmpty && !seen.insert($0.resource).inserted }
     }
-
     private var selectedIDs: Set<Int64> { Set(chosen.map(\.id)) }
     private var reviewRows: [AIReviewRow] {
         let ids = selectedIDs
@@ -60,16 +57,13 @@ struct ReportComposer: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(data == nil ? project.title : L10n.text("Teacher’s PDF Preview"))
                         .font(.title2.bold()).lineLimit(1)
-                    if data == nil {
-                        Text(L10n.text("Screenshots %@/%@   ·   Deleted %@   ·   AI notes %@", options.screenshots.count, project.frames.count, project.deletedTimestamps.count, chosen.count))
-                            .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                    }
+
                 }
                 Spacer()
                 if working { ProgressView().controlSize(.small) }
                 if data == nil {
                     Button(L10n.text("Cancel")) { close() }.keyboardShortcut(.cancelAction).disabled(working)
-                    Button(L10n.text("Preview Both Languages"), action: preview)
+                    Button(L10n.text("Preview Both Languages")) { preview() }
                         .modifier(PrimaryRecordingButton()).disabled(working || !ready)
                 } else {
                     Picker(L10n.text("Language"), selection: $language) {
@@ -86,13 +80,17 @@ struct ReportComposer: View {
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 HStack {
-                    Picker(L10n.text("Student selection"), selection: $chooser) {
-                        Text(L10n.text("AI Use")).tag(0)
-                        Text(L10n.text("File Edits")).tag(1)
-                        Text(L10n.text("Project Screenshots")).tag(3)
-                        Text(L10n.text("References")).tag(2)
-                    }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 530)
+                    if chooser == 4 {
+                        Text(L10n.text("Sharing scope")).font(.headline)
+                    } else {
+                        Button { chooser = 4 } label: {
+                            Label(L10n.text("Back to overview"), systemImage: "chevron.left")
+                        }.buttonStyle(.borderless)
+                    }
                     Spacer()
+                    if chooser == 4 && hasExceptions {
+                        Button(L10n.text("Restore All")) { restoreAll() }.buttonStyle(.borderless)
+                    }
                     Button {
                         details.toggle()
                     } label: {
@@ -102,18 +100,24 @@ struct ReportComposer: View {
                     }
                 }.disabled(working)
                 Group {
-                    if chooser == 0 { review }
+                    if chooser == 4 { overview }
+                    else if chooser == 0 { review }
                     else {
-                        if chooser == 1 && !options.versions.isEmpty {
+                        if chooser == 1 {
                             HStack {
                                 Text(L10n.text("Choose File Changes")).font(.headline)
                                 Spacer()
+                                Button(L10n.text("Select All")) { options.versions = Set(store.snapshot.entries.filter(\.version).map(\.id)) }.buttonStyle(.borderless)
                                 Button(L10n.text("Clear Selection")) { options.versions.removeAll() }.buttonStyle(.borderless)
                             }
                         }
                         writing
                     }
                 }.disabled(working)
+                if (hasExceptions || !options.redactions.isEmpty), !options.reasons.isEmpty {
+                    Button(L10n.text("Review omission reasons")) { preview(review: true) }
+                        .buttonStyle(.borderless).disabled(working)
+                }
                 Divider()
                 Text(footnote).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -133,41 +137,120 @@ struct ReportComposer: View {
         }
         .onAppear {
             guard !loaded else { return }
-            options.selectSafeFrames(project, activity)
-            for id in store.snapshot.prepared {
-                options.saved(id, prior: 0, include: true, snapshot: store.snapshot)
-            }
-            chooser = activity.review.isEmpty ? 1 : 0
+            options = .all(project, snapshot: store.snapshot)
             focused = chosen.first?.id
             loaded = true
         }
-        .onChange(of: options.versions) { if !pair { options.diffs = false } }
+        .sheet(isPresented: $explaining) {
+            OmissionReasons(rows: omissionRows, reasons: $options.reasons) {
+                explaining = false
+                preview()
+            }
+        }
         .onChange(of: activity.protected) { options.reviewSources(project, activity) }
-        .onChange(of: activity.appendix) {
+        .onChange(of: activity.appendix) { previous, current in
             options.notes.removeAll { item in
                 guard let note = activity.note(item.id) else { return true }
                 return !activity.eligible(note)
             }
-            if !options.appendix.isEmpty && options.appendix != activity.appendix {
-                options.appendix = []
-                error = L10n.text("Activity changed. Review the intervals again to include the appendix.")
+            if previous != current {
+                let included = Set(options.appendix.compactMap(\.first))
+                options.appendix = current.filter { included.contains($0[0]) }
+                error = L10n.text("Activity changed. Review the updated intervals.")
             }
         }
     }
 
     private var footnote: String {
         if !feedback.isEmpty && chooser == 0 { return feedback }
-        if !project.frames.isEmpty && activity.legacy_pictures {
-            return L10n.text("Older notes don’t identify their original screenshots. Review project screenshots before sharing.")
+        if chooser == 3 && project.frames.contains(where: { activity.protects($0) }) {
+            return L10n.text("Protected originals and duplicate frames stay private. Only the masked copies are included.")
         }
-        if project.frames.contains(where: { activity.protects($0) }) {
-            return L10n.text("Originals of chat pictures and their duplicates are off by default. Check each unmasked original separately.")
+        return L10n.text("All shareable evidence starts selected. Explain each omission before preview. Gaps are always listed.")
+    }
+
+    private var hasExceptions: Bool {
+        let snapshot = store.snapshot
+        if !options.includeApps || !options.sessions || !options.names || !options.diffs ||
+            options.appendix != activity.appendix || options.versions.count != snapshot.entries.filter(\.version).count ||
+            options.sources.count != snapshot.sources.count ||
+            options.screenshots.count != project.frames.filter({ !activity.protects($0) }).count { return true }
+        return snapshot.prepared.contains { id in
+            guard let n = activity.note(id), activity.eligible(n) else { return false }
+            guard let item = options.notes.first(where: { $0.id == id }) else { return true }
+            let s = n.statement
+            return (s.hasText && !item.text) ||
+                (s.source > 0 && !item.source) || (s.version > 0 && !item.version) ||
+                (!s.excerpt.isEmpty && !item.excerpt) || item.images.count < n.images.count
         }
-        if !ready { return L10n.text("Choose a note, screenshot, version or source. You can also share just the writing process.") }
-        if project.frames.isEmpty && project.deletedTimestamps.isEmpty {
-            return L10n.text("Only selected material is shared. Foreground time alone does not establish AI use.")
+    }
+
+    private func restoreAll() {
+        let previous = options
+        options = .all(project, snapshot: store.snapshot)
+        options.author = previous.author
+        options.alias = previous.alias
+        // Restoring a selection never cancels text masks or publishes a private revision.
+        options.redactions = previous.redactions
+        options.reasons = previous.reasons
+        omissionRows.removeAll()
+        error = ""
+    }
+
+    private var overview: some View {
+        let gaps = project.events.filter { RecordingEvidence.isGap($0.kind) }.count +
+            store.snapshot.entries.filter { RecordingEvidence.isGap($0.kind) }.count
+        let missing = activity.visits.filter { $0.needsReason }.count
+        let protected = project.frames.filter { activity.protects($0) }.count
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(spacing: 0) {
+                    reviewSection("text.bubble", L10n.text("AI activity and notes"),
+                        L10n.text("%@ intervals, %@ notes", options.appendix.count, chosen.count), 0)
+                    Divider().padding(.leading, 46)
+                    reviewSection("doc.on.doc", L10n.text("File Edits"),
+                        L10n.text("%@ of %@ versions", options.versions.count, store.snapshot.entries.filter(\.version).count), 1)
+                    Divider().padding(.leading, 46)
+                    reviewSection("photo.on.rectangle", L10n.text("Project Screenshots"),
+                        L10n.text("%@ included, %@ protected, %@ deleted", options.screenshots.count, protected, project.deletedTimestamps.count), 3)
+                    Divider().padding(.leading, 46)
+                    reviewSection("books.vertical", L10n.text("References"),
+                        L10n.text("%@ of %@ references", options.sources.count, store.snapshot.sources.count), 2)
+                }.background(StudioSurface.group, in: .rect(cornerRadius: 13))
+                HStack {
+                    Label(L10n.text("Coverage and gaps"), systemImage: "clock.badge.exclamationmark").font(.headline)
+                }.padding(.top, 4)
+                if missing > 0 {
+                    Button {
+                        if let v = activity.visits.first(where: { $0.needsReason }) {
+                            focused = activity.review.first { $0.visit == v.id && $0.current }?.id
+                        }
+                        chooser = 0
+                    } label: {
+                        Label(L10n.text("Reason not provided for %@ visits", missing), systemImage: "exclamationmark.circle")
+                            .foregroundStyle(.red)
+                    }.buttonStyle(.plain)
+                }
+                HStack {
+                    Text(L10n.text("%@ recording sessions, %@ gap notices", project.events.filter { $0.kind == "session.started" }.count, gaps))
+                    if !options.sessions || !options.includeApps { Text(L10n.text("Some details excluded")).foregroundStyle(.orange) }
+                }.font(.callout)
+                Text(L10n.text("Foreground time is context only. An unrecorded interval says nothing about AI use. Private drafts stay local."))
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }.padding(4).frame(maxWidth: .infinity, alignment: .leading)
         }
-        return L10n.text("All remaining screenshots are selected by default. The report lists deletions, original capture times and overlaps with AI tool activity.")
+    }
+
+    private func reviewSection(_ icon: String, _ title: String, _ detail: String, _ index: Int) -> some View {
+        Button { chooser = index } label: {
+            HStack(spacing: 10) {
+                Image(systemName: icon).frame(width: 24).foregroundStyle(Color.accentColor)
+                Text(title).fontWeight(.medium)
+                Spacer()
+                Text(detail).foregroundStyle(.secondary).monospacedDigit()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+            }.padding(.horizontal, 14).padding(.vertical, 13).contentShape(.rect)
+        }.buttonStyle(.plain)
     }
 
     private var settings: some View {
@@ -180,12 +263,13 @@ struct ReportComposer: View {
                 Divider().padding(.vertical, 3)
                 Text(L10n.text("Include")).font(.headline)
                 Toggle(L10n.text("File names without paths"), isOn: $options.names)
-                Toggle(L10n.text("Session times and gaps"), isOn: $options.sessions)
-                Toggle(L10n.text("All identified foreground intervals"), isOn: Binding(get: { !options.appendix.isEmpty }, set: {
+                Toggle(L10n.text("Session details"), isOn: $options.sessions)
+                Toggle(L10n.text("Foreground app switches"), isOn: $options.includeApps)
+                Toggle(L10n.text("All identified foreground intervals"), isOn: Binding(get: { !options.appendix.isEmpty && options.appendix == activity.appendix }, set: {
                     options.appendix = $0 ? activity.appendix : []
                 })).disabled(activity.appendix.isEmpty)
                 if !activity.appendix.isEmpty {
-                    Text(L10n.text("Additional visits shown · %@. Includes tool names, times and confirmation status. Incorrect matches are excluded.", extra))
+                    Text(L10n.text("%@ of %@ intervals. Review individual visits in AI activity and notes.", options.appendix.count, activity.appendix.count))
                         .font(.caption).foregroundStyle(options.appendix.isEmpty ? Color.secondary : Color.accentColor)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -202,7 +286,7 @@ struct ReportComposer: View {
         return HStack(alignment: .top, spacing: 18) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(L10n.text("Student selection")).font(.headline)
+                    Text(L10n.text("AI activity and notes")).font(.headline)
                     Spacer()
                     Button { editor = AIEditorTarget() } label: { Image(systemName: "plus") }
                         .help(L10n.text("Add a Note Manually…")).accessibilityLabel(L10n.text("Add a Note Manually…"))
@@ -251,14 +335,27 @@ struct ReportComposer: View {
                             editor = AIEditorTarget(visit: visit, note: note)
                         }
                     }
+                    if let visit {
+                        Toggle(L10n.text("Include this foreground interval"), isOn: Binding(
+                            get: { options.appendix.contains([visit.id, visit.note]) },
+                            set: { enabled in
+                                var ids = Set(options.appendix.compactMap(\.first))
+                                if enabled { ids.insert(visit.id) } else { ids.remove(visit.id) }
+                                options.appendix = activity.appendix.filter { ids.contains($0[0]) }
+                            }))
+                    }
                     if let note {
                         ScrollView {
                             ReportNoteRow(store: store, note: note, choice: choice(note.id))
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 8)
                         }.id(row.id)
                     } else {
-                        ContentUnavailableView(L10n.text("Unconfirmed"), systemImage: "text.bubble",
-                            description: Text(L10n.text("Confirm this visit or add a note. It won’t be shared automatically.")))
+                        VStack(spacing: 12) {
+                            Spacer()
+                            Text(L10n.text("Potentially relevant, not a conclusion")).font(.headline)
+                            Text(L10n.text("Reason not provided")).foregroundStyle(.red)
+                            Spacer()
+                        }.frame(maxWidth: .infinity)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             } else {
@@ -285,7 +382,7 @@ struct ReportComposer: View {
                 HStack(spacing: 4) {
                     Text(visit?.observation.startLabel ?? row.name).font(.callout.weight(.medium)).lineLimit(1)
                     Spacer(minLength: 2)
-                    if marked {
+                    if marked || options.appendix.contains(where: { $0.first == visit?.id }) {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
                             .accessibilityLabel(L10n.text("Selected"))
                     }
@@ -295,7 +392,8 @@ struct ReportComposer: View {
                         Text(visit.observation.channel)
                         Text(AIVisit.duration(visit.observation.ms)).lineLimit(1)
                         Spacer(minLength: 2)
-                        Text(row.current ? AIVisit.state(note?.statement.status ?? "pending") : L10n.text("Earlier revision"))
+                        Text(row.current ? (visit.needsReason ? L10n.text("Reason not provided") : AIVisit.state(note?.statement.status ?? "pending")) : L10n.text("Earlier revision"))
+                            .foregroundStyle(visit.needsReason ? Color.red : Color.secondary)
                             .lineLimit(1).layoutPriority(1)
                     } else if let note {
                         Text(note.stamp).lineLimit(2)
@@ -315,8 +413,8 @@ struct ReportComposer: View {
     }
     @ViewBuilder private var writing: some View {
         if chooser == 1 {
-            Toggle(L10n.text("Show text changes between these two versions"), isOn: $options.diffs).disabled(!pair)
-            Text(pair ? L10n.text("Shows additions, replacements and deletions between the selected versions.") : L10n.text("Lists the original version number and time. Choose two versions of one file to show text changes."))
+            Toggle(L10n.text("Show text changes between selected versions"), isOn: $options.diffs).disabled(!pair)
+            Text(pair ? L10n.text("Each file is compared in version order.") : L10n.text("Select at least two versions of a file to compare changes."))
                 .font(.caption).foregroundStyle(.secondary)
         }
         if chooser == 3 {
@@ -350,11 +448,11 @@ struct ReportComposer: View {
                         })) {
                             VStack(alignment: .leading) {
                                 Text(f.capturedAt.formatted(date: .numeric, time: .standard))
-                                if original { Text(L10n.text("Share original without chat masks")).font(.caption).foregroundStyle(.orange) }
+                                if original { Text(L10n.text("Protected original")).font(.caption).foregroundStyle(.orange) }
                             }
-                        }
+                        }.disabled(original)
                         Spacer()
-                        if let folder = store.folder {
+                        if !original, let folder = store.folder {
                             AIThumbnail(folder: folder, frame: f)
                         }
                     }
@@ -372,14 +470,22 @@ struct ReportComposer: View {
             if value { set.wrappedValue.insert(id) } else { set.wrappedValue.remove(id) }
         })
     }
-    private func preview() {
+    private func preview(review: Bool = false) {
         guard let folder = store.folder else { return }
         error = ""
         working = true
         let settings = options
         Task {
             defer { working = false }
-            do { data = try await ProcessReport.pair(project, folder: folder, options: settings) }
+            do {
+                let scope = try await HistoryEngine.shared.request(folder, "report-scope", settings.material(project))
+                omissionRows = scope.omissions
+                if (review && !omissionRows.isEmpty) || omissionRows.contains(where: { !OmissionReasons.valid(settings.reasons[$0.key] ?? "") }) {
+                    explaining = true
+                    return
+                }
+                data = try await ProcessReport.pair(project, folder: folder, options: settings)
+            }
             catch { self.error = error.localizedDescription }
         }
     }
@@ -434,9 +540,6 @@ private struct ReportNoteRow: View {
                         }
                 }
             }
-            if let visit = store.snapshot.activity.visit(s.visit) {
-                Toggle(L10n.text("Foreground interval · ") + visit.observation.interval, isOn: $choice.time)
-            }
             if let v = store.snapshot.entries.first(where: { $0.id == s.version }) {
                 Toggle(L10n.text("Linked version · ") + v.versionTimestamp, isOn: $choice.version)
             }
@@ -462,5 +565,44 @@ private struct ReportNoteRow: View {
                 }
             }
         }.padding(.vertical, 5)
+    }
+}
+
+private struct OmissionReasons: View {
+    let rows: [ReportOmission]
+    @Binding var reasons: [String:String]
+    let proceed: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    static func valid(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.unicodeScalars.count <= 500 && trimmed.rangeOfCharacter(from: .alphanumerics) != nil
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.text("Omission reasons")).font(.title2.bold())
+            Text(L10n.text("Write a separate reason for each omission. Teachers see these reasons in both PDFs. Leave out confidential details."))
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(rows) { row in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(row.title).font(.headline)
+                            TextField(L10n.text("Reason for omitting this item"), text: Binding(
+                                get: { reasons[row.key] ?? "" }, set: { reasons[row.key] = $0 }
+                            ), axis: .vertical).lineLimit(2...5).textFieldStyle(.roundedBorder)
+                            if (reasons[row.key] ?? "").unicodeScalars.count > 500 {
+                                Text(L10n.text("Use up to 500 characters.")).foregroundStyle(.red).font(.caption)
+                            }
+                        }
+                    }
+                }.padding(4)
+            }
+            HStack {
+                Button(L10n.text("Edit Selection")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                Button(L10n.text("Preview Both Languages"), action: proceed)
+                    .modifier(PrimaryRecordingButton()).disabled(rows.contains { !Self.valid(reasons[$0.key] ?? "") })
+            }
+        }.padding(22).frame(width: 570, height: 440)
     }
 }
