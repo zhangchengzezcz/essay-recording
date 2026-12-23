@@ -6,14 +6,9 @@ nonisolated enum StudioSurface: ShapeStyle {
     case canvas, group
 
     func resolve(in environment: EnvironmentValues) -> Color {
-        let dark = environment.colorScheme == .dark
         switch self {
-        case .canvas:
-            return dark ? .black : .white
-        case .group:
-            let contrast = environment.colorSchemeContrast == .increased
-            let shade: Double = dark ? (contrast ? 48 : 28) : (contrast ? 231 : 245)
-            return Color(.sRGB, white: shade / 255)
+        case .canvas: Color(nsColor: .windowBackgroundColor)
+        case .group: Color(nsColor: .underPageBackgroundColor)
         }
     }
 }

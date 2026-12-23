@@ -2,9 +2,9 @@ use super::*;
 
 pub(super) fn interval(s: u64) -> String {
     if CAPTURE_INTERVALS_SECONDS.contains(&s) && s >= 60 {
-        format!("{} 分钟", s / 60)
+        translated_format!("{} 分钟", "{} min", s / 60)
     } else {
-        format!("{s} 秒")
+        translated_format!("{s} 秒", "{s} s")
     }
 }
 impl Studio<'_> {
@@ -25,7 +25,7 @@ impl Studio<'_> {
             right -= 95.;
             self.button(
                 head.at(right, 21., 86., 27.),
-                "取消归档",
+                crate::lang::t("取消归档", "Restore"),
                 Action::Archive(a.selected).when(!a.locked()),
             );
         }
@@ -33,14 +33,14 @@ impl Studio<'_> {
             right -= 87.;
             self.link(
                 head.at(right, 21., 80., 27.),
-                "预览报告",
+                crate::lang::t("预览报告", "Review report"),
                 Action::Open(Panel::Report).when(!a.busy() && !capturing),
             );
         }
         right -= 111.;
         self.link(
             head.at(right, 21., 105., 27.),
-            "AI 活动与声明",
+            crate::lang::t("AI 活动与声明", "AI activity"),
             Action::Open(Panel::Activity),
         );
         self.d.text(
@@ -49,16 +49,17 @@ impl Studio<'_> {
             font(18).bold(),
             p.text,
         );
-        let mut label = format!(
+        let mut label = translated_format!(
             "{}   ·   {} 张截图",
+            "{}   ·   {} captures",
             navigation::duration(project.seconds),
             project.frames.len()
         );
         if versions > 0 {
-            label += &format!("   ·   {versions} 个版本");
+            label += &translated_format!("   ·   {versions} 个版本", "   ·   {versions} versions");
         }
         if a.history.busy() {
-            label += "   ·   正在更新…"
+            label += crate::lang::t("   ·   正在更新…", "   ·   Updating…")
         }
         self.d.text(
             head.at(0., 39., right - 8., 18.),
@@ -79,7 +80,11 @@ impl Studio<'_> {
         if a.running {
             self.control(
                 row.at(x, 2., 73., 27.),
-                if a.paused { "继续" } else { "暂停" },
+                if a.paused {
+                    crate::lang::t("继续", "Continue")
+                } else {
+                    crate::lang::t("暂停", "Pause")
+                },
                 Some(if a.paused { Icon::Play } else { Icon::Pause }),
                 Style::Quiet,
                 Action::Pause,
@@ -87,7 +92,7 @@ impl Studio<'_> {
             x += 81.;
             self.control(
                 row.at(x, 2., 73., 27.),
-                "停止",
+                crate::lang::t("停止", "Stop"),
                 Some(Icon::Stop),
                 Style::Quiet,
                 Action::Stop,
@@ -96,7 +101,7 @@ impl Studio<'_> {
         } else {
             self.control(
                 row.at(x, 0., 111., 31.),
-                "开始录制",
+                crate::lang::t("开始录制", "Started recording"),
                 Some(Icon::Record),
                 Style::Quiet,
                 Action::Start.when(!project.archived && !capturing),
@@ -106,7 +111,7 @@ impl Studio<'_> {
         if !a.running || a.paused {
             self.control(
                 row.at(x, 2., 107., 27.),
-                "录制设置",
+                crate::lang::t("录制设置", "Settings"),
                 Some(Icon::Options),
                 Style::Regular,
                 Action::Open(Panel::Options).when(!capturing && !project.archived),
@@ -123,8 +128,9 @@ impl Studio<'_> {
                 0.
             })
         .max(0.);
-        let summary = format!(
+        let summary = translated_format!(
             "{}    每 {}",
+            "{}    Every {}",
             a.targets.label(),
             interval(project.interval_seconds())
         );
@@ -142,14 +148,17 @@ impl Studio<'_> {
         if !a.running {
             self.d.text(
                 row.at(x, 16., width, 18.),
-                "所选画面、前台应用和已授权网站",
+                crate::lang::t(
+                    "所选画面、前台应用和已授权网站",
+                    "Screen, foreground apps and permitted sites",
+                ),
                 font(11),
                 p.secondary,
             );
         } else if !a.paused {
             self.control(
                 row.at(row.w - 108., 2., 108., 27.),
-                "立即截图",
+                crate::lang::t("立即截图", "Capture Now"),
                 Some(Icon::Cam),
                 Style::Quiet,
                 Action::Capture.when(!project.archived && !capturing),
@@ -157,7 +166,7 @@ impl Studio<'_> {
         }
         if a.running {
             let status = if a.paused {
-                "已暂停".into()
+                crate::lang::t("已暂停", "Paused").into()
             } else {
                 let secs = a
                     .next
@@ -165,7 +174,7 @@ impl Studio<'_> {
                     .saturating_duration_since(Instant::now())
                     .as_secs_f32()
                     .ceil() as i32;
-                format!("{secs} 秒后截图")
+                translated_format!("{secs} 秒后截图", "Next in {secs} s")
             };
             let w = self.d.measure(&status, font(12), 180.).0 + 18.;
             let right = if a.paused {
@@ -192,18 +201,26 @@ impl Studio<'_> {
             let feedback = &a.ai.feedback;
             let warning = a.running && !a.paused && a.coverage_issue().is_some();
             let label = if a.paused {
-                "已暂停，屏幕和活动均停止采样。".into()
+                crate::lang::t(
+                    "已暂停，屏幕和活动均停止采样。",
+                    "Recording paused. No activity is being sampled.",
+                )
+                .into()
             } else if warning {
                 a.coverage_issue().unwrap_or_default().into()
             } else if !feedback.tool.is_empty() {
                 format!(
                     "{}   {}     {}",
                     feedback.tool,
-                    essay_history::report::duration(feedback.elapsed),
+                    crate::lang::duration(feedback.elapsed),
                     feedback.web
                 )
             } else {
-                format!("前台应用和 AI 网站     {}", feedback.web)
+                translated_format!(
+                    "前台应用和 AI 网站     {}",
+                    "Apps and AI sites     {}",
+                    feedback.web
+                )
             };
             self.d.text(
                 row,
@@ -223,7 +240,11 @@ impl Studio<'_> {
                 font(12),
                 p.secondary,
             );
-            self.link(n.at(n.w - 42., 2., 42., 24.), "关闭", Action::CloseNotice);
+            self.link(
+                n.at(n.w - 42., 2., 42., 24.),
+                crate::lang::t("关闭", "Close"),
+                Action::CloseNotice,
+            );
             top += 32.;
         }
         r.row(top, r.h - top)
@@ -233,11 +254,14 @@ impl Studio<'_> {
             self.empty(
                 area,
                 Icon::Photos,
-                "暂无截图",
+                crate::lang::t("暂无截图", "No screenshots captured yet"),
                 if self.a.running {
                     ""
                 } else {
-                    "开始录制后，截图会显示在这里。"
+                    crate::lang::t(
+                        "开始录制后，截图会显示在这里。",
+                        "Start recording to save screenshots here.",
+                    )
                 },
             );
             return;
@@ -247,11 +271,18 @@ impl Studio<'_> {
         let row = area.inset(18., 0.).row(10., 27.);
         self.segments(
             row.at(0., 0., 210., 27.),
-            &["全部", "已选", "未选"],
+            &[
+                crate::lang::t("全部", "All"),
+                crate::lang::t("已选", "Selected"),
+                crate::lang::t("未选", "Excluded"),
+            ],
             self.a.filter,
             |i| Action::Choose(Pick::Filter, i),
         );
-        let text = format!("已选 {selected} / 共 {total} 张");
+        let text = translated_format!(
+            "已选 {selected} / 共 {total} 张",
+            "{selected} / {total} selected"
+        );
         let count = (row.w - 490.).clamp(110., 145.);
         self.d.text(
             row.at(221., 0., count, 27.),
@@ -261,7 +292,7 @@ impl Studio<'_> {
         );
         self.popup(
             row.at(row.w - 119., 0., 119., 27.),
-            "管理截图",
+            crate::lang::t("管理截图", "Manage screenshots"),
             None,
             Popup::Screenshots,
             true,
@@ -277,7 +308,12 @@ impl Studio<'_> {
             .filter(|(_, f)| self.a.filter == 0 || f.included == (self.a.filter == 1))
             .collect();
         if items.is_empty() {
-            self.empty(list, Icon::Photos, "当前筛选条件下没有截图", "");
+            self.empty(
+                list,
+                Icon::Photos,
+                crate::lang::t("当前筛选条件下没有截图", "No screenshots match this filter"),
+                "",
+            );
             return;
         }
         let heights: Vec<_> = items
@@ -326,14 +362,18 @@ impl Studio<'_> {
                             &format!(
                                 "#{:02}{}",
                                 i + 1,
-                                if frame.included { "" } else { "  未选" }
+                                if frame.included {
+                                    ""
+                                } else {
+                                    crate::lang::t("  未选", "  Excluded")
+                                }
                             ),
                             font(11).bold().center(),
                             0xffffff,
                         );
                         u.register(
                             r,
-                            "查看大图",
+                            crate::lang::t("查看大图", "Full size"),
                             Action::Open(Panel::Frame(i)),
                             Some(Popup::Frame(i)),
                         );
@@ -351,9 +391,9 @@ impl Studio<'_> {
                         u.hit(
                             check.inset(-3., -3.),
                             if frame.included {
-                                "取消选择"
+                                crate::lang::t("取消选择", "Deselect")
                             } else {
-                                "选择截图"
+                                crate::lang::t("选择截图", "Select")
                             },
                             Action::SelectFrames(Selection::Frame(i)),
                         );
@@ -377,7 +417,7 @@ impl Studio<'_> {
                         u.d.icon(trash, Icon::Trash, 14., u.p.remove);
                         u.hit(
                             trash,
-                            "删除此截图",
+                            crate::lang::t("删除此截图", "Delete Frame"),
                             Action::Open(Panel::Confirm(Confirm::DeleteFrame(i)))
                                 .when(u.a.export.is_none()),
                         );

@@ -199,13 +199,21 @@ impl Observer {
 }
 impl App {
     pub fn update_ai_consent(&mut self, value: Consent) -> Result<(), String> {
-        let project = self.project().ok_or("请先选择项目。")?;
+        let project = self
+            .project()
+            .ok_or(crate::lang::t("请先选择项目。", "Select a project."))?;
         let saved = value.save(project);
         // A failed preference write must not leave revoked access active.
         if let Err(e) = saved {
             self.finish_ai();
-            self.pause("排除设置保存失败，记录已暂停。");
-            return Err(format!("无法保存授权，已停止本次识别。{e}"));
+            self.pause(crate::lang::t(
+                "排除设置保存失败，记录已暂停。",
+                "Could not save exclusions. Recording paused.",
+            ));
+            return Err(translated_format!(
+                "无法保存授权，已停止本次识别。{e}",
+                "Could not save permissions. Detection stopped. {e}"
+            ));
         }
         self.ai.consent = value;
         self.ai.process = None;
@@ -287,7 +295,7 @@ impl App {
             self.ai.failed = true;
             self.event("ai.failed", "");
             self.finish_ai();
-            self.pause("工具记录中断");
+            self.pause(crate::lang::t("工具记录中断", "Tool detection interrupted"));
             self.fail(reply.error);
         } else {
             self.redraw |= self.ai.feedback.tool != reply.tool

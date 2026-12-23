@@ -80,8 +80,11 @@ impl App {
             Ok(targets) if !targets.is_empty() => targets,
             _ => {
                 self.event("capture.unavailable", "");
-                self.pause("请选择录制范围");
-                self.message("请选择显示器或窗口。");
+                self.pause(crate::lang::t("请选择录制范围", "Choose capture area"));
+                self.message(crate::lang::t(
+                    "请选择显示器或窗口。",
+                    "Select a display or window.",
+                ));
                 return;
             }
         };
@@ -92,7 +95,10 @@ impl App {
             if automatic {
                 self.event("capture.dropped", "");
             }
-            self.message("正在读取上一个画面。");
+            self.message(crate::lang::t(
+                "正在读取上一个画面。",
+                "Still reading the previous image.",
+            ));
             return;
         }
         if worker.channels.is_none() {
@@ -115,7 +121,10 @@ impl App {
         } else {
             worker.channels = None;
             self.event("capture.failed", "");
-            self.pause("录制线程已停止，请重新选择录制目标。");
+            self.pause(crate::lang::t(
+                "录制线程已停止，请重新选择录制目标。",
+                "Capture stopped. Choose the target again.",
+            ));
         }
     }
     pub(super) fn finish_capture(&mut self) {
@@ -160,13 +169,16 @@ impl App {
                         Err(message) if message == "#protected" => {
                             self.capture_issue = "capture.protected";
                             self.event("capture.protected", "");
-                            self.message("受保护窗口可见，本次未保存。可改为单独录制文档窗口。");
+                            self.message(crate::lang::t("受保护窗口可见，本次未保存。可改为单独录制文档窗口。","A protected window is visible. Screenshot skipped. Try capturing one document window."));
                             continue;
                         }
                         Err(message) if message == "#excluded" => {
                             self.capture_issue = "capture.excluded";
                             self.event("capture.excluded", "");
-                            self.message("已跳过画面，排除的应用仍有可见窗口。");
+                            self.message(crate::lang::t(
+                                "已跳过画面，排除的应用仍有可见窗口。",
+                                "Screenshot skipped because an excluded application is visible.",
+                            ));
                             continue;
                         }
                         Err(e) => Err(e),
@@ -181,8 +193,11 @@ impl App {
                             .map_err(|e| e.to_string()),
                     };
                     if let Err(e) = outcome {
-                        self.event("capture.failed", "未保存画面");
-                        self.pause("截图失败");
+                        self.event(
+                            "capture.failed",
+                            crate::lang::t("未保存画面", "Screenshot missing"),
+                        );
+                        self.pause(crate::lang::t("截图失败", "Capture failed"));
                         self.message(&e);
                         break;
                     }
@@ -198,12 +213,15 @@ impl App {
                 worker.pending = None;
                 worker.channels = None;
                 self.event("capture.failed", "");
-                self.pause("录制线程已停止。");
+                self.pause(crate::lang::t("录制线程已停止。", "Capture stopped."));
             }
             Err(TryRecvError::Empty) => {
                 if started.elapsed() > Duration::from_secs(12) && self.running && !self.paused {
                     self.event("capture.dropped", "");
-                    self.pause("目标窗口响应超时，已丢弃本次画面。");
+                    self.pause(crate::lang::t(
+                        "目标窗口响应超时，已丢弃本次画面。",
+                        "The target window timed out. This image was discarded.",
+                    ));
                 }
             }
         }
@@ -266,6 +284,10 @@ impl App {
         self.changed();
     }
     pub(super) fn tick(&mut self) {
+        if !self.gate.ready() {
+            self.poll_backup();
+            return;
+        }
         if self.running && !self.paused && unsafe { !active_desktop() } {
             self.interrupt(false);
         }
@@ -319,7 +341,7 @@ impl App {
         } else {
             self.capture_issue
         };
-        essay_history::coverage::label(issue, false)
+        essay_history::coverage::label(issue, crate::lang::english())
     }
     fn confirm_recording(&mut self, flags: &str) -> bool {
         let Some(p) = self.project() else {
@@ -329,12 +351,12 @@ impl App {
         if self.confirmed_scope == key {
             return true;
         }
-        let body=format!("{}\n\n录制时同时保存所选范围的定时截图、前台应用切换和已授权的 AI 网站时段。网站识别需要启用扩展并授权网站。不读取输入或后台标签。范围内出现已知浏览器或密码管理器时会跳过截图。请先遮挡其他敏感内容。关闭主窗口后托盘继续录制，退出应用即停止。已关联文件单独对账。\n\n分享前可预览中英文 PDF，缺口与排除项会列出。前台活动不能判定是否使用 AI。\n\n本机保存位置\n{}\n\n确定开始记录？",essay_history::coverage::scope(flags,false),p.dir().display());
+        let body=translated_format!("{}\n\n录制时同时保存所选范围的定时截图、前台应用切换和已授权的 AI 网站时段。网站识别需要启用扩展并授权网站。不读取输入或后台标签。范围内出现已知浏览器或密码管理器时会跳过截图。请先遮挡其他敏感内容。关闭主窗口后托盘继续录制，退出应用即停止。已关联文件单独对账。\n\n分享前可预览中英文 PDF，缺口与排除项会列出。前台活动不能判定是否使用 AI。\n\n本机保存位置\n{}\n\n确定开始记录？","{}\n\nRecording saves periodic screenshots, foreground app changes and authorized AI site intervals in the selected area. Sites require the extension and your browser’s permission. It does not read typed input or background tabs. Screenshots are skipped when a known browser or password manager is in view. Mask other sensitive content before recording. Closing the window keeps recording in the tray. Quit to stop. Linked files are checked separately.\n\nReview both PDFs before sharing. Gaps and exclusions are listed. Foreground activity cannot prove AI use.\n\nLocal storage\n{}\n\nStart recording?",essay_history::coverage::scope(flags,crate::lang::english()),p.dir().display());
         if unsafe {
             MessageBoxW(
                 windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow(),
                 wide(&body).as_ptr(),
-                wide("开始记录前").as_ptr(),
+                wide(crate::lang::t("开始记录前", "Before recording")).as_ptr(),
                 MB_OKCANCEL | MB_ICONINFORMATION,
             )
         } != IDOK
@@ -345,11 +367,16 @@ impl App {
         true
     }
     pub fn start(&mut self) -> Result<(), String> {
-        if self.project().is_none_or(|p| p.archived)
+        if !self.gate.ready()
+            || self.project().is_none_or(|p| p.archived)
             || self.capture_worker.pending()
             || self.history.archiving()
         {
-            return Err("当前无法开始录制。".into());
+            return Err(crate::lang::t(
+                "当前无法开始录制。",
+                "Recording is currently unavailable.",
+            )
+            .into());
         }
         let resume = self.running && self.paused;
         if self.running && !resume {
@@ -362,7 +389,11 @@ impl App {
         }
         if unsafe { !active_desktop() } {
             self.event("capture.permission", "");
-            return Err("当前桌面不可用，请解锁后重试。".into());
+            return Err(crate::lang::t(
+                "当前桌面不可用，请解锁后重试。",
+                "Desktop unavailable. Unlock and try again.",
+            )
+            .into());
         }
         self.cancel_capture();
         self.notice.clear();
@@ -380,7 +411,7 @@ impl App {
             } else {
                 "session.started"
             },
-            "屏幕截图",
+            crate::lang::t("屏幕截图", "Screen capture"),
         );
         self.event("scope.changed", &flags);
         self.capture(false);
@@ -389,6 +420,9 @@ impl App {
         Ok(())
     }
     pub fn interrupt(&mut self, display_change: bool) {
+        if !self.gate.ready() {
+            return;
+        }
         self.cancel_capture();
         if self.running && !self.paused {
             self.event(
@@ -401,9 +435,15 @@ impl App {
             );
         }
         self.pause(if display_change {
-            "显示器配置已更改，请重新选择录制范围。"
+            crate::lang::t(
+                "显示器配置已更改，请重新选择录制范围。",
+                "Display configuration changed. Choose a capture area again.",
+            )
         } else {
-            "锁屏、睡眠或会话切换，已暂停录制。"
+            crate::lang::t(
+                "锁屏、睡眠或会话切换，已暂停录制。",
+                "Recording paused after locking, sleep or a session switch.",
+            )
         });
         if display_change {
             self.targets.refresh(false);

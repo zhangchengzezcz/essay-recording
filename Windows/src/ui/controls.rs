@@ -217,7 +217,7 @@ impl Studio<'_> {
         self.hit(
             r,
             if label.is_empty() {
-                "更多操作"
+                crate::lang::t("更多操作", "More actions")
             } else {
                 label
             },
@@ -350,7 +350,7 @@ impl Studio<'_> {
             self.icon_button(
                 r.at(r.w - 26., 2., 22., r.h - 4.),
                 Icon::Close,
-                "清空搜索",
+                crate::lang::t("清空搜索", "Clear search"),
                 Action::Clear(id),
             )
         }
@@ -384,7 +384,7 @@ impl Studio<'_> {
         }
         self.d.clip(self.clip);
         body(self, area.y - offset);
-        if max > 0. && self.hot(area) {
+        if max > 0. && (self.hot(area) || !self.a.gate.ready() || self.a.gate.reading.is_some()) {
             self.d.alpha(thumb, 2., self.p.secondary, 0.6);
         }
         self.d.unclip();

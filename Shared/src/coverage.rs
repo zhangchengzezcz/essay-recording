@@ -308,3 +308,193 @@ pub unsafe extern "C" fn essay_event_label(
 pub unsafe extern "C" fn essay_event_gap(kind: *const std::ffi::c_char) -> bool {
     is_gap(std::ffi::CStr::from_ptr(kind).to_str().unwrap_or(""))
 }
+
+/// Timings derived only from observed transitions; no duration is assigned to
+/// a point notification, an abandoned session, or a gap with no recovery.
+#[derive(Debug, Default)]
+pub struct TimingSummary {
+    pub active: Vec<(DateTime<chrono::FixedOffset>, DateTime<chrono::FixedOffset>)>,
+    pub gaps: Vec<(
+        DateTime<chrono::FixedOffset>,
+        DateTime<chrono::FixedOffset>,
+        String,
+    )>,
+    pub unknown_gap_notices: usize,
+    pub unknown_active_intervals: usize,
+}
+
+pub fn timing_summary<'a>(events: impl IntoIterator<Item = (&'a str, &'a str)>) -> TimingSummary {
+    let mut result = TimingSummary::default();
+    let mut edges = events
+        .into_iter()
+        .filter_map(|(time, kind)| DateTime::parse_from_rfc3339(time).ok().map(|at| (at, kind)))
+        .collect::<Vec<_>>();
+    edges.sort_by_key(|(at, _)| *at);
+    let mut active = None;
+    let mut open = BTreeMap::<&str, (DateTime<chrono::FixedOffset>, &str)>::new();
+    for (at, kind) in edges {
+        match kind {
+            "session.started" | "session.interrupted" | "session.ended" => {
+                if let Some(start) = active.take() {
+                    if kind == "session.ended" && at >= start {
+                        result.active.push((start, at));
+                    } else {
+                        result.unknown_active_intervals += 1;
+                    }
+                }
+                result.unknown_gap_notices += open.keys().filter(|&&k| k != "files").count();
+                open.retain(|k, _| *k == "files");
+                if kind == "session.started" {
+                    active = Some(at);
+                }
+            }
+            "session.paused" => {
+                if let Some(start) = active.take() {
+                    if at >= start {
+                        result.active.push((start, at));
+                    }
+                }
+            }
+            "session.resumed" => {
+                if active.replace(at).is_some() {
+                    result.unknown_active_intervals += 1;
+                }
+            }
+            _ => {}
+        }
+        let group = match kind {
+            "session.paused" | "session.resumed" => "pause",
+            "ai.gap" | "ai.gapEnded" | "ai.resumed" => "web",
+            "ai.excluded" | "ai.returned" => "tool",
+            "coverage.gap" | "coverage.resumed" => "files",
+            "activity.idle" | "activity.returned" => "idle",
+            "activity.unavailable" | "activity.excluded" | "activity.resumed" => "app",
+            _ => {
+                if is_gap(kind) {
+                    result.unknown_gap_notices += 1;
+                }
+                continue;
+            }
+        };
+        if is_gap(kind) {
+            if open.insert(group, (at, kind)).is_some() {
+                result.unknown_gap_notices += 1;
+            }
+        } else if let Some((start, reason)) = open.remove(group) {
+            if at >= start {
+                result.gaps.push((start, at, reason.to_owned()));
+            } else {
+                result.unknown_gap_notices += 1;
+            }
+        }
+    }
+    result.unknown_gap_notices += open.len();
+    result.unknown_active_intervals += usize::from(active.is_some());
+    result.gaps.sort_by_key(|row| row.0);
+    result
+}
+
+pub fn readable_duration(seconds: i64, en: bool) -> String {
+    let seconds = seconds.max(0);
+    if en {
+        format!(
+            "{}h {:02}m {:02}s",
+            seconds / 3600,
+            seconds % 3600 / 60,
+            seconds % 60
+        )
+    } else {
+        format!(
+            "{}小时 {:02}分 {:02}秒",
+            seconds / 3600,
+            seconds % 3600 / 60,
+            seconds % 60
+        )
+    }
+}
+
+impl TimingSummary {
+    pub fn overview(&self, en: bool) -> String {
+        let active = self
+            .active
+            .iter()
+            .map(|(a, b)| (*b - *a).num_seconds())
+            .sum();
+        let paused = self
+            .gaps
+            .iter()
+            .filter(|(_, _, k)| k == "session.paused")
+            .map(|(a, b, _)| (*b - *a).num_seconds())
+            .sum();
+        let web = self
+            .gaps
+            .iter()
+            .filter(|(_, _, k)| k == "ai.gap")
+            .map(|(a, b, _)| (*b - *a).num_seconds())
+            .sum();
+        let (a, p, w) = (
+            readable_duration(active, en),
+            readable_duration(paused, en),
+            readable_duration(web, en),
+        );
+        if en {
+            format!("Observed active session time {a} · Known pause {p} · Known website gaps {w} · {} duration-unknown gap notices · {} unfinished active intervals",self.unknown_gap_notices,self.unknown_active_intervals)
+        } else {
+            format!("已知录制运行 {a} · 已知暂停 {p} · 已知网页缺口 {w} · {} 条缺口时长未知 · {} 段运行时长未知",self.unknown_gap_notices,self.unknown_active_intervals)
+        }
+    }
+}
+
+/// # Safety
+/// `events` is a live NUL-terminated UTF-8 JSON array of timestamp/kind pairs.
+/// The returned UTF-8 string is released with essay_history_free.
+#[no_mangle]
+pub unsafe extern "C" fn essay_coverage_overview(
+    events: *const std::ffi::c_char,
+    english: bool,
+) -> *mut std::ffi::c_char {
+    if events.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(events) = serde_json::from_slice::<Vec<(String, String)>>(
+        std::ffi::CStr::from_ptr(events).to_bytes(),
+    ) else {
+        return std::ptr::null_mut();
+    };
+    let text =
+        timing_summary(events.iter().map(|(t, k)| (t.as_str(), k.as_str()))).overview(english);
+    std::ffi::CString::new(text).unwrap().into_raw()
+}
+
+#[cfg(test)]
+mod timing_tests {
+    use super::*;
+    #[test]
+    fn known_intervals_and_unclosed_gaps_are_distinguished() {
+        let events = [
+            ("2026-12-22T10:00:00+08:00", "session.started"),
+            ("2026-12-22T10:01:00+08:00", "ai.gap"),
+            ("2026-12-22T10:02:00+08:00", "capture.dropped"),
+            ("2026-12-22T10:03:00+08:00", "ai.resumed"),
+            ("2026-12-22T10:05:00+08:00", "session.paused"),
+            ("2026-12-22T10:07:00+08:00", "session.resumed"),
+            ("2026-12-22T10:08:00+08:00", "ai.gap"),
+            ("2026-12-22T10:10:00+08:00", "session.interrupted"),
+            ("2026-12-22T11:00:00+08:00", "session.started"),
+            ("2026-12-22T11:01:00+08:00", "ai.resumed"),
+            ("2026-12-22T11:02:00+08:00", "session.ended"),
+        ];
+        let timing = timing_summary(events);
+        assert_eq!(timing.active.len(), 2);
+        assert_eq!(timing.unknown_active_intervals, 1);
+        assert_eq!(timing.unknown_gap_notices, 3);
+        assert_eq!(timing.gaps.len(), 2);
+        assert!(timing
+            .overview(true)
+            .contains("Observed active session time 0h 07m 00s"));
+        assert!(timing
+            .overview(true)
+            .contains("Known website gaps 0h 02m 00s"));
+        assert!(timing.overview(false).contains("已知暂停 0小时 02分 00秒"));
+    }
+}

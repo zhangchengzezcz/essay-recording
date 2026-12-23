@@ -187,9 +187,16 @@ impl App {
             Panel::Rename(i) => {
                 let title = self.field(Field::Title).trim().to_string();
                 if title.is_empty() || self.locked() {
-                    return Err("请输入项目名称，并等待当前操作完成。".into());
+                    return Err(crate::lang::t(
+                        "请输入项目名称，并等待当前操作完成。",
+                        "Enter a project name and wait for the current task to finish.",
+                    )
+                    .into());
                 }
-                let p = self.projects.get_mut(i).ok_or("未找到项目。")?;
+                let p = self
+                    .projects
+                    .get_mut(i)
+                    .ok_or(crate::lang::t("未找到项目。", "Project not found."))?;
                 let mut copy = p.clone();
                 copy.title = title;
                 copy.updated_at = Some(now());
@@ -203,12 +210,15 @@ impl App {
                     .parse::<u64>()
                     .ok()
                     .filter(|n| (5..=3600).contains(n))
-                    .ok_or("请输入 5 至 3600 秒。")?;
+                    .ok_or(crate::lang::t(
+                        "请输入 5 至 3600 秒。",
+                        "Enter 5–3600 seconds.",
+                    ))?;
                 self.form.seconds = value;
             }
             Panel::Options => {
                 if (self.running && !self.paused) || self.capture_worker.pending() {
-                    return Err("请先暂停录制，等待截图完成后再更改设置。".into());
+                    return Err(crate::lang::t("请先暂停录制，等待截图完成后再更改设置。","Pause recording and wait for the current screenshot before changing settings.").into());
                 }
                 self.check_mask()?;
                 self.form.target.selected()?;
@@ -218,7 +228,7 @@ impl App {
                 let p = self
                     .projects
                     .get_mut(self.selected)
-                    .ok_or("请先选择项目。")?;
+                    .ok_or(crate::lang::t("请先选择项目。", "Select a project."))?;
                 if self.form.seconds != p.interval_seconds() {
                     let mut copy = p.clone();
                     copy.set_interval(self.form.seconds)?;
@@ -236,7 +246,10 @@ impl App {
                     .parse::<i64>()
                     .ok()
                     .filter(|n| (0..=1_048_576).contains(n))
-                    .ok_or("版本库容量应为 0 至 1,048,576 MiB。")?;
+                    .ok_or(crate::lang::t(
+                        "版本库容量应为 0 至 1,048,576 MiB。",
+                        "Enter a storage limit of 0–1,048,576 MiB.",
+                    ))?;
                 let policy = essay_history::Policy {
                     mode: if self.form.mode == 1 {
                         "versions"
@@ -250,7 +263,11 @@ impl App {
                 };
                 if let Some(path) = &self.form.pending {
                     if self.running {
-                        return Err("请先停止录制再切换工作空间。".into());
+                        return Err(crate::lang::t(
+                            "请先停止录制再切换工作空间。",
+                            "Stop recording before switching workspaces.",
+                        )
+                        .into());
                     }
                     self.submit(
                         "connect",
@@ -266,14 +283,18 @@ impl App {
             Panel::Note(prompt) => {
                 let text = self.field(Field::Body).trim();
                 if text.is_empty() {
-                    return Err("请输入内容。".into());
+                    return Err(crate::lang::t("请输入内容。", "Enter some text.").into());
                 }
                 let (op, arg) = match prompt {
                     Prompt::Link => ("link", text.to_owned()),
                     Prompt::Note(id) => ("note", format!("{id}\n{text}")),
                 };
                 if op == "link" && !text.starts_with("http://") && !text.starts_with("https://") {
-                    return Err("请输入完整的 HTTP 或 HTTPS 网址。".into());
+                    return Err(crate::lang::t(
+                        "请输入完整的 HTTP 或 HTTPS 网址。",
+                        "Enter a complete HTTP or HTTPS address.",
+                    )
+                    .into());
                 }
                 self.submit(op, arg);
             }
@@ -322,13 +343,18 @@ impl App {
             Confirm::DeleteProject(i) => self.delete_project(i)?,
             Confirm::DeleteFrame(i) => {
                 if self.export.is_some() {
-                    return Err("请等待导出完成。".into());
+                    return Err(
+                        crate::lang::t("请等待导出完成。", "Wait for export to finish.").into(),
+                    );
                 }
                 let current = self.panel() == Some(Panel::Frame(i));
                 if current {
                     self.close_panel()
                 }
-                let p = self.projects.get_mut(self.selected).ok_or("未找到项目。")?;
+                let p = self
+                    .projects
+                    .get_mut(self.selected)
+                    .ok_or(crate::lang::t("未找到项目。", "Project not found."))?;
                 if i >= p.frames.len() {
                     return Ok(());
                 }
@@ -342,7 +368,9 @@ impl App {
             }
             Confirm::DeleteExcluded => {
                 if self.export.is_some() {
-                    return Err("请等待导出完成。".into());
+                    return Err(
+                        crate::lang::t("请等待导出完成。", "Wait for export to finish.").into(),
+                    );
                 }
                 self.projects[self.selected].remove_excluded()?;
                 self.filter = 0;
@@ -365,7 +393,11 @@ impl App {
             Confirm::Remove(id) => self.submit("remove-reference", format!("{id}\n")),
             Confirm::Archive => {
                 if self.locked() {
-                    return Err("请先结束录制并等待当前操作完成。".into());
+                    return Err(crate::lang::t(
+                        "请先结束录制并等待当前操作完成。",
+                        "Stop recording and wait for the current task to finish.",
+                    )
+                    .into());
                 }
                 if let Some(path) = shell::one(hwnd, PickFile::Save("essay recording.zip"))? {
                     self.submit("archive", path);

@@ -7,7 +7,7 @@ pub fn is_version(e: &Entry) -> bool {
 pub fn detail(e: &Entry) -> String {
     match e.kind.as_str() {
         "reference.annotation" => serde_json::from_str::<Annotation>(&e.detail)
-            .map(|a| format!("第 {} 页 · {}", a.page, a.text))
+            .map(|a| translated_format!("第 {} 页 · {}", "Page {} · {}", a.page, a.text))
             .unwrap_or_default(),
         "reference.citation" => serde_json::from_str::<essay_history::Citation>(&e.detail)
             .map(|c| c.format(&e.name))
@@ -126,12 +126,15 @@ impl App {
             self.library.source = current;
             self.scroll_to(Zone::Details, 0.);
         } else {
-            self.fail("这项资料已经移除。")
+            self.fail(crate::lang::t("这项资料已经移除。", "Source removed."))
         }
     }
     pub fn compare(&mut self, id: i64) {
         if self.history.entry(id).is_none_or(|e| e.hash.is_empty()) {
-            self.fail("此时间点未保留快照。");
+            self.fail(crate::lang::t(
+                "此时间点未保留快照。",
+                "No snapshot retained at this time.",
+            ));
             return;
         }
         self.form.version = id;
@@ -153,7 +156,9 @@ impl App {
         let Some(e) = self.history.entry(id) else {
             return String::new();
         };
-        let number = e.ordinal.map_or(String::new(), |n| format!("第 {n} 版 · "));
+        let number = e.ordinal.map_or(String::new(), |n| {
+            translated_format!("第 {n} 版 · ", "Version {n} · ")
+        });
         format!(
             "{number}{}",
             navigation::display_time(&e.time).replace('-', "/")

@@ -479,6 +479,28 @@ pub(crate) fn describe(
     }
     out.line("meta",tr("仅覆盖采样时可见的授权范围。网站识别依赖扩展和逐站授权。未记录、缺口或前台停留都不能判定是否使用了 AI。",
         "Only sampled, authorized foreground activity is covered. Website detection requires an extension and site grants. Missing evidence, gaps and foreground time do not establish whether AI was used."));
+    let timings = coverage::timing_summary(
+        audit
+            .signals
+            .iter()
+            .map(|(t, k, _)| (t.as_str(), k.as_str()))
+            .chain(entries.iter().map(|e| (e.time.as_str(), e.kind.as_str()))),
+    );
+    out.line("body", timings.overview(en));
+    out.line("meta", tr("运行时长是已观察到的会话状态，不等同于全程连续截图或网页覆盖。各类缺口可能重叠，不应相加。", "Active time measures observed session state, not continuous screenshots or website coverage. Gap categories may overlap and must not be added."));
+    for (start, end) in &timings.active {
+        let duration = coverage::readable_duration((*end - *start).num_seconds(), en);
+        out.line(
+            "meta",
+            format!(
+                "{}  {} – {}  {}",
+                tr("已知运行区间", "Observed active interval"),
+                start.format("%Y-%m-%d %H:%M:%S %:z"),
+                end.format("%Y-%m-%d %H:%M:%S %:z"),
+                duration
+            ),
+        );
+    }
     // Pair transitions only when both were actually observed. Do not
     // extend an unfinished gap through shutdown or into the next session.
     edges.sort_by_key(|(t, _)| *t);
@@ -515,7 +537,13 @@ pub(crate) fn describe(
             } else {
                 "%Y-%m-%d %H:%M:%S %:z"
             };
-            when.push_str(&format!(" – {}", end.format(fmt)));
+            when.push_str(&format!(
+                " – {}  ({})",
+                end.format(fmt),
+                coverage::readable_duration((*end - time).num_seconds(), en)
+            ));
+        } else if gap {
+            when.push_str(tr("  （时长未知）", "  (duration unknown)"));
         }
         out.line(
             if gap { "gap" } else { "meta" },

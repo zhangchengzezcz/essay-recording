@@ -31,12 +31,12 @@ impl Studio<'_> {
         self.brand(area.row(114., 52.));
         self.primary(
             rect(r.cx() - 90., area.y + 187., 86., 30.),
-            "新建项目",
+            crate::lang::t("新建项目", "New Project"),
             Action::Open(Panel::New),
         );
         self.button(
             rect(r.cx() + 4., area.y + 187., 86., 30.),
-            "导入归档",
+            crate::lang::t("导入归档", "Import"),
             Action::Import,
         );
     }
@@ -49,7 +49,7 @@ impl Studio<'_> {
         self.hit(
             r,
             if self.a.author.name.is_empty() {
-                "个人资料与版本信息"
+                crate::lang::t("个人资料与版本信息", "Profile and About")
             } else {
                 &self.a.author.name
             },
@@ -77,16 +77,10 @@ impl Studio<'_> {
     }
     pub(super) fn brand(&self, r: Rect) {
         self.d.text(
-            r.row(0., 28.),
-            appearance::SLOGAN,
-            font(20).strong().center(),
+            r,
+            crate::lang::t(appearance::SLOGAN_ZH, appearance::SLOGAN),
+            font(19).strong().center(),
             self.p.text,
-        );
-        self.d.text(
-            r.row(31., 21.),
-            appearance::SLOGAN_ZH,
-            font(13).center(),
-            self.p.secondary,
         )
     }
     fn destination(&mut self, r: Rect, page: Page, icon: Icon, label: &str, count: i64) {
@@ -135,7 +129,7 @@ impl Studio<'_> {
         self.icon_button(
             r.at(148., 14., 30., 26.),
             Icon::Import,
-            "导入项目归档",
+            crate::lang::t("导入项目归档", "Import Project Archive"),
             Action::Import.when(!a.locked()),
         );
         let btn = r.at(178., 15., 38., 24.);
@@ -145,14 +139,20 @@ impl Studio<'_> {
         self.icon_button(
             btn,
             Icon::Plus,
-            "新建项目",
+            crate::lang::t("新建项目", "New Project"),
             Action::Open(Panel::New).when(!a.locked()),
         );
         let row = r.inset(9., 0.);
-        self.destination(row.row(47., 34.), Page::Projects, Icon::Grid, "所有项目", 0);
+        self.destination(
+            row.row(47., 34.),
+            Page::Projects,
+            Icon::Grid,
+            crate::lang::t("所有项目", "All Projects"),
+            0,
+        );
         self.d.text(
             r.at(19., 97., 180., 20.),
-            "最近项目",
+            crate::lang::t("最近项目", "Recent"),
             font(12).strong(),
             p.secondary,
         );
@@ -160,7 +160,7 @@ impl Studio<'_> {
             row.row(r.h - 44., 34.),
             Page::Archived,
             Icon::Archive,
-            "已归档",
+            crate::lang::t("已归档", "Archived"),
             0,
         );
         let mut y = r.bottom() - 54.;
@@ -169,7 +169,11 @@ impl Studio<'_> {
             let row = rect(r.x + 14., y, r.w - 28., 29.);
             let label = format!(
                 "{} · {}",
-                if a.paused { "已暂停" } else { "记录中" },
+                if a.paused {
+                    crate::lang::t("已暂停", "Paused")
+                } else {
+                    crate::lang::t("记录中", "Recording")
+                },
                 project.title
             );
             let c = if a.paused { 0xff9500 } else { p.remove };
@@ -189,21 +193,41 @@ impl Studio<'_> {
             self.divider(r.x + 14., y, r.w - 28.);
             self.d.text(
                 rect(r.x + 19., y + 9., 175., 21.),
-                "当前项目",
+                crate::lang::t("当前项目", "Current Project"),
                 font(11).strong(),
                 p.secondary,
             );
             for (i, (page, icon, name, count)) in [
-                (Page::Capture, Icon::Capture, "录制", 0),
-                (Page::Timeline, Icon::Timeline, "时间线", 0),
-                (Page::Files, Icon::Versions, "文件与版本", h.usage.versions),
+                (
+                    Page::Capture,
+                    Icon::Capture,
+                    crate::lang::t("录制", "Capture"),
+                    0,
+                ),
+                (
+                    Page::Timeline,
+                    Icon::Timeline,
+                    crate::lang::t("时间线", "Timeline"),
+                    0,
+                ),
+                (
+                    Page::Files,
+                    Icon::Versions,
+                    crate::lang::t("文件与版本", "Files & Versions"),
+                    h.usage.versions,
+                ),
                 (
                     Page::Research,
                     Icon::Books,
-                    "资料库",
+                    crate::lang::t("资料库", "Research"),
                     h.sources.len() as i64,
                 ),
-                (Page::Export, Icon::Share, "导出", 0),
+                (
+                    Page::Export,
+                    Icon::Share,
+                    crate::lang::t("导出", "Export"),
+                    0,
+                ),
             ]
             .into_iter()
             .enumerate()
@@ -222,7 +246,7 @@ impl Studio<'_> {
         if projects.is_empty() {
             self.d.text(
                 list.at(19., 0., 185., 20.),
-                "还没有最近项目",
+                crate::lang::t("还没有最近项目", "No recent projects"),
                 font(13),
                 p.secondary,
             );
@@ -256,8 +280,9 @@ impl Studio<'_> {
                             font(13).strong(),
                             u.selected_text(selected),
                         );
-                        let mut info = format!(
+                        let mut info = translated_format!(
                             "{} 张   ·   {}s",
+                            "{} images   ·   {}s",
                             project.frames.len(),
                             project.interval_seconds()
                         );
@@ -292,17 +317,21 @@ impl Studio<'_> {
         self.d.text(
             r.at(22., 18., r.w - 426., 36.),
             if archived {
-                "已归档"
+                crate::lang::t("已归档", "Archived")
             } else {
-                "所有项目"
+                crate::lang::t("所有项目", "All Projects")
             },
             font(22).bold(),
             p.text,
         );
-        self.field(r.at(r.w - 372., 22., 200., 28.), Field::Search, "搜索项目");
+        self.field(
+            r.at(r.w - 372., 22., 200., 28.),
+            Field::Search,
+            crate::lang::t("搜索项目", "Find a project"),
+        );
         self.control(
             r.at(r.w - 163., 23., 100., 26.),
-            "新建项目",
+            crate::lang::t("新建项目", "New Project"),
             Some(Icon::Plus),
             Style::Primary,
             Action::Open(Panel::New).when(!a.locked()),
@@ -320,9 +349,9 @@ impl Studio<'_> {
                 view,
                 Icon::Folder,
                 if query.is_empty() {
-                    "暂无项目"
+                    crate::lang::t("暂无项目", "No projects")
                 } else {
-                    "没有匹配的项目"
+                    crate::lang::t("没有匹配的项目", "No matches")
                 },
                 "",
             );
@@ -342,8 +371,9 @@ impl Studio<'_> {
                 let recent = info.map_or("", |s| &s.recent);
                 let top = if recent.is_empty() { 16. } else { 6. };
                 u.d.text(col.row(top, 21.), &project.title, font(14).strong(), p.text);
-                let meta = format!(
+                let meta = translated_format!(
                     "{} 张截图 · {} 个版本 · {} 项资料 · {}",
+                    "{} captures · {} versions · {} sources · {}",
                     project.frames.len(),
                     info.map_or(0, |s| s.versions),
                     info.map_or(0, |s| s.sources),
@@ -353,7 +383,7 @@ impl Studio<'_> {
                 if !recent.is_empty() {
                     u.d.text(
                         col.row(top + 43., 18.),
-                        &format!("最近  {recent}"),
+                        &translated_format!("最近  {recent}", "Recent  {recent}"),
                         font(12),
                         p.secondary,
                     )
@@ -372,7 +402,11 @@ impl Studio<'_> {
                 );
                 u.button(
                     row.at(row.w - 84., 25., 78., 26.),
-                    if archived { "取消归档" } else { "归档" },
+                    if archived {
+                        crate::lang::t("取消归档", "Restore")
+                    } else {
+                        crate::lang::t("归档", "Archive")
+                    },
                     Action::Archive(id).when(!a.locked()),
                 );
                 u.divider(col.x, row.bottom(), row.w - 52.);

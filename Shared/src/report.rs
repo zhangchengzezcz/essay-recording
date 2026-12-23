@@ -251,7 +251,7 @@ fn timestamp(raw: &str) -> Result<String> {
 pub fn interval(v: &Visit) -> String {
     interval_for(v, false)
 }
-pub(crate) fn interval_for(v: &Visit, en: bool) -> String {
+pub fn interval_for(v: &Visit, en: bool) -> String {
     let o = &v.observation;
     let start = DateTime::parse_from_rfc3339(&o.started);
     let end = DateTime::parse_from_rfc3339(&o.ended);
@@ -322,7 +322,7 @@ fn session_label(kind: &str, en: bool) -> Option<&'static str> {
     crate::coverage::label(kind, en)
 }
 
-fn purpose(raw: &str, en: bool) -> &str {
+pub fn purpose(raw: &str, en: bool) -> &str {
     if !en {
         return raw;
     }
@@ -338,7 +338,7 @@ fn purpose(raw: &str, en: bool) -> &str {
         _ => raw,
     }
 }
-fn description(status: &str, en: bool) -> &'static str {
+pub fn description(status: &str, en: bool) -> &'static str {
     if !en {
         return ai::label(status);
     }

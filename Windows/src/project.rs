@@ -111,7 +111,11 @@ impl Project {
             id: stamp(),
             time: now(),
             kind: "session.interrupted".into(),
-            detail: "下次启动时发现上次记录未正常结束。".into(),
+            detail: crate::lang::t(
+                "下次启动时发现上次记录未正常结束。",
+                "An unfinished recording was discovered on restart.",
+            )
+            .into(),
             session: last.session.clone(),
         });
         true
@@ -191,7 +195,10 @@ impl Project {
                 if e.kind() != std::io::ErrorKind::NotFound {
                     return Err(std::io::Error::new(
                         e.kind(),
-                        format!("已移除记录，未能清理图片文件。{e}"),
+                        translated_format!(
+                            "已移除记录，未能清理图片文件。{e}",
+                            "Entry removed. Could not remove the image. {e}"
+                        ),
                     ));
                 }
             }
@@ -231,13 +238,21 @@ impl Project {
             || project.interval >= CAPTURE_INTERVALS_SECONDS.len()
             || !project.frames.iter().all(Frame::valid_paths)
         {
-            return Err("项目路径、截图或记录间隔无效。".into());
+            return Err(crate::lang::t(
+                "项目路径、截图或记录间隔无效。",
+                "Invalid project path, screenshot or capture interval.",
+            )
+            .into());
         }
         Ok(project)
     }
     pub fn set_interval(&mut self, s: u64) -> Result<(), String> {
         if !(5..=3600).contains(&s) {
-            return Err("截图间隔必须为 5 至 3600 秒。".into());
+            return Err(crate::lang::t(
+                "截图间隔必须为 5 至 3600 秒。",
+                "Enter an interval of 5–3600 seconds.",
+            )
+            .into());
         }
         if let Some(index) = CAPTURE_INTERVALS_SECONDS.iter().position(|v| *v == s) {
             self.interval = index;
@@ -273,7 +288,10 @@ impl Project {
         for name in old.difference(&names(&self.frames)) {
             if let Err(e) = fs::remove_file(self.dir().join(name)) {
                 if e.kind() != std::io::ErrorKind::NotFound {
-                    return Err(format!("已移除记录，无法清理部分图片。{e}"));
+                    return Err(translated_format!(
+                        "已移除记录，无法清理部分图片。{e}",
+                        "Entries removed. Some images could not be removed. {e}"
+                    ));
                 }
             }
         }

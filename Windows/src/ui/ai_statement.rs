@@ -1,6 +1,6 @@
 use super::*;
-use activity_editor::{Command as C, TEMPLATE};
-use essay_history::{ai, report::interval};
+use crate::lang::interval;
+use activity_editor::{template, Command as C};
 
 impl Studio<'_> {
     pub(super) fn ai_editor(&mut self, r: Rect) {
@@ -13,24 +13,28 @@ impl Studio<'_> {
         self.d.text(
             c.at(0., 15., c.w - 350., 33.),
             if e.prior == 0 {
-                "添加 AI 使用说明"
+                crate::lang::t("添加 AI 使用说明", "Add AI Use Note")
             } else {
-                "修订 AI 使用说明"
+                crate::lang::t("修订 AI 使用说明", "Edit AI Use Note")
             },
             font(19).bold(),
             self.p.text,
         );
         let x = c.w - if mistake { 161. } else { 329. };
-        self.button(c.at(x, 17., 64., 29.), "取消", Action::Dismiss);
+        self.button(
+            c.at(x, 17., 64., 29.),
+            crate::lang::t("取消", "Cancel"),
+            Action::Dismiss,
+        );
         self.button(
             c.at(x + 74., 17., 87., 29.),
-            "仅保存",
+            crate::lang::t("仅保存", "Save Only"),
             Action::Ai(C::Save(false)).when(a.valid_statement(false)),
         );
         if !mistake {
             self.primary(
                 c.at(x + 171., 17., 158., 29.),
-                "保存并加入报告",
+                crate::lang::t("保存并加入报告", "Save & share"),
                 Action::Ai(C::Save(true)).when(a.valid_statement(true)),
             );
         }
@@ -55,22 +59,26 @@ impl Studio<'_> {
                     self.p.secondary,
                 );
             } else {
-                self.field(c.at(0., y, w, 28.), Field::AiTool, "工具名称（可选）");
+                self.field(
+                    c.at(0., y, w, 28.),
+                    Field::AiTool,
+                    crate::lang::t("工具名称（可选）", "Tool (optional)"),
+                );
             }
             x = w + 12.;
         }
         self.picker(
             c.at(x, y, 174., 28.),
-            ai::label(&s.status),
+            crate::lang::status(&s.status),
             Pick::AiStatus,
             true,
         );
         self.picker(
             c.at(x + 187., y, 183., 28.),
             if s.purpose.is_empty() {
-                "未指定用途"
+                crate::lang::t("未指定用途", "Purpose unspecified")
             } else {
-                &s.purpose
+                crate::lang::purpose(&s.purpose)
             },
             Pick::AiPurpose,
             !none && !mistake,
@@ -78,9 +86,9 @@ impl Studio<'_> {
         y += 41.;
         if mistake || none {
             let hint = if none {
-                "只有你本人能作此声明。请先移除工具、用途和聊天截图。"
+                crate::lang::t("只有你本人能作此声明。请先移除工具、用途和聊天截图。","Only you can make this statement. Remove the tool, purpose and chat images first.")
             } else {
-                "此时段及关联说明、图片不会进入报告。可在活动统计中更正。"
+                crate::lang::t("此时段及关联说明、图片不会进入报告。可在活动统计中更正。","This interval and linked notes and images will be omitted. Correct the entry in Activity.")
             };
             self.d.text(
                 c.at(0., y, c.w - 145., 23.),
@@ -91,20 +99,24 @@ impl Studio<'_> {
             if none && (!a.field(Field::AiTool).is_empty() || !s.purpose.is_empty()) {
                 self.link(
                     c.at(c.w - 144., y, 144., 24.),
-                    "清除工具和用途",
+                    crate::lang::t("清除工具和用途", "Clear tool and purpose"),
                     Action::Ai(C::Clear),
                 );
             }
             y += 33.;
         }
         let pics = if e.pictures.is_empty() {
-            "聊天截图".into()
+            crate::lang::t("聊天截图", "Chat Screenshots").into()
         } else {
-            format!("聊天截图  {}", e.pictures.len())
+            translated_format!("聊天截图  {}", "Chat images  {}", e.pictures.len())
         };
         self.segments(
             c.row(y, 30.),
-            &["学生说明", &pics, "作品与资料"],
+            &[
+                crate::lang::t("学生说明", "Student note"),
+                &pics,
+                crate::lang::t("作品与资料", "Work and Sources"),
+            ],
             e.page,
             |i| Action::Ai(C::Tab(i)),
         );
@@ -117,7 +129,7 @@ impl Studio<'_> {
         }
         self.d.text(
             c.row(c.h - 36., 21.),
-            "加入报告将包含这份说明、截图、节选和关联信息。选择「仅保存」可保留为私人记录。",
+            crate::lang::t("加入报告将包含这份说明、截图、节选和关联信息。选择「仅保存」可保留为私人记录。","Including this note shares its images, excerpt and links. Choose Save only to keep it private."),
             font(12),
             self.p.secondary,
         );
@@ -128,26 +140,26 @@ impl Studio<'_> {
         let doc = &a.editor.preview;
         self.button(
             r.at(0., 0., 95., 28.),
-            "插入提纲",
-            Action::Ai(C::Outline).when(!source.contains(TEMPLATE)),
+            crate::lang::t("插入提纲", "Insert Outline"),
+            Action::Ai(C::Outline).when(!source.contains(template())),
         );
         self.button(
             r.at(104., 0., 105., 28.),
-            "导入 .md…",
+            crate::lang::t("导入 .md…", "Import .md…"),
             Action::Ai(C::Import),
         );
         self.button(
             r.at(r.w - 248., 0., 116., 28.),
             if doc.is_some() {
-                "编辑 Markdown"
+                crate::lang::t("编辑 Markdown", "Edit Markdown")
             } else {
-                "预览"
+                crate::lang::t("预览", "Preview")
             },
             Action::Ai(C::Preview),
         );
         self.button(
             r.at(r.w - 123., 0., 123., 28.),
-            "另存为 .md…",
+            crate::lang::t("另存为 .md…", "Save as .md…"),
             Action::Ai(C::SaveMd).when(
                 !source.trim().is_empty()
                     || !a.editor.statement.purpose.is_empty()
@@ -162,12 +174,20 @@ impl Studio<'_> {
             self.field(
                 view,
                 Field::AiMarkdown,
-                "我问了什么，得到了什么回答，如何核实或取舍？支持 Markdown。",
+                crate::lang::t("我问了什么，得到了什么回答，如何核实或取舍？支持 Markdown。","What did you ask? What reply did you get? How did you check it? Markdown supported."),
             );
             return;
         };
         if doc.blocks.is_empty() {
-            self.empty(view, Icon::Document, "暂无文字", "返回编辑以填写说明。");
+            self.empty(
+                view,
+                Icon::Document,
+                crate::lang::t("暂无文字", "No text yet"),
+                crate::lang::t(
+                    "返回编辑以填写说明。",
+                    "Return to the editor to add a note.",
+                ),
+            );
             return;
         }
         let mut offset = 8.;
@@ -225,14 +245,26 @@ impl Studio<'_> {
             .history
             .entry(s.version)
             .map(|e| format!("{} · {}", file_title(&e.name), a.version_label(e.id)))
-            .unwrap_or_else(|| "不关联文件".into());
+            .unwrap_or_else(|| crate::lang::t("不关联文件", "No linked file").into());
         let source = a
             .history
             .source(s.source)
-            .map_or("不关联资料", |e| e.formatted.as_str());
+            .map_or(crate::lang::t("不关联资料", "No linked source"), |e| {
+                e.formatted.as_str()
+            });
         for (y, title, val, pick) in [
-            (0., "文件版本", version.as_str(), Pick::AiVersion),
-            (40., "参考资料", source, Pick::AiSource),
+            (
+                0.,
+                crate::lang::t("文件版本", "File Version"),
+                version.as_str(),
+                Pick::AiVersion,
+            ),
+            (
+                40.,
+                crate::lang::t("参考资料", "References"),
+                source,
+                Pick::AiSource,
+            ),
         ] {
             self.d
                 .text(r.at(0., y, 90., 28.), title, font(13).strong(), self.p.text);
@@ -240,23 +272,26 @@ impl Studio<'_> {
         }
         self.d.text(
             r.at(0., 85., 125., 27.),
-            "作品节选",
+            crate::lang::t("作品节选", "Selected excerpt"),
             font(14).bold(),
             self.p.text,
         );
         self.button(
             r.at(r.w - 123., 84., 123., 28.),
-            "选择段落…",
+            crate::lang::t("选择段落…", "Select text…"),
             Action::Ai(C::Paragraphs).when(s.version > 0),
         );
         self.field(
             r.row(123., r.h - 157.),
             Field::AiExcerpt,
-            "只在这里放入希望老师看到的原文。",
+            crate::lang::t(
+                "只在这里放入希望老师看到的原文。",
+                "Include only text you want your teacher to see.",
+            ),
         );
         self.d.text(
             r.row(r.h - 24., 23.),
-            "关联版本只会展示版次和时间。正文需另选或粘贴，分享前可单独核对。",
+            crate::lang::t("关联版本只会展示版次和时间。正文需另选或粘贴，分享前可单独核对。","A linked version shares its number and date. Choose or paste excerpts separately and review before sharing."),
             font(12),
             self.p.secondary,
         );
@@ -265,11 +300,15 @@ impl Studio<'_> {
         let c = r.inset(22., 0.);
         self.d.text(
             c.row(18., 29.),
-            "选择段落加入节选",
+            crate::lang::t("选择段落加入节选", "Select paragraphs for the excerpt"),
             font(18).bold(),
             self.p.text,
         );
-        self.button(c.at(c.w - 82., 18., 82., 27.), "取消", Action::Dismiss);
+        self.button(
+            c.at(c.w - 82., 18., 82., 27.),
+            crate::lang::t("取消", "Cancel"),
+            Action::Dismiss,
+        );
         let lines = &self.a.editor.paragraphs;
         let area = c.row(60., c.h - 80.);
         self.scroll(area, Zone::Modal, lines.len() as f32 * 80., |u, y| {
@@ -286,7 +325,7 @@ impl Studio<'_> {
                 );
                 u.button(
                     cell.at(cell.w - 77., 25., 72., 28.),
-                    "加入",
+                    crate::lang::t("加入", "Add"),
                     Action::Ai(C::Insert(i)),
                 );
                 u.divider(cell.x, cell.bottom(), cell.w);
@@ -299,18 +338,18 @@ impl Studio<'_> {
         let enabled = a.editor.statement.status != "none" && pics.len() < 20;
         self.button(
             r.at(0., 0., 105., 28.),
-            "选择文件…",
+            crate::lang::t("选择文件…", "Choose files…"),
             Action::Ai(C::Files).when(enabled),
         );
         self.button(
             r.at(115., 0., 150., 28.),
-            "选择项目截图…",
+            crate::lang::t("选择项目截图…", "Project captures…"),
             Action::Ai(C::Frames)
                 .when(enabled && a.project().is_some_and(|p| !p.frames.is_empty())),
         );
         self.button(
             r.at(275., 0., 107., 28.),
-            "粘贴图片",
+            crate::lang::t("粘贴图片", "Paste Image"),
             Action::Ai(C::Paste).when(enabled),
         );
         let list = r.row(43., r.h - 43.);
@@ -318,8 +357,8 @@ impl Studio<'_> {
             self.empty(
                 list,
                 Icon::Photos,
-                "尚无聊天截图",
-                "只添加你选择的图片。保存前可裁剪或遮挡个人信息。",
+                crate::lang::t("尚无聊天截图","No chat images"),
+                crate::lang::t("只添加你选择的图片。保存前可裁剪或遮挡个人信息。","Only selected images are included. Crop or mask private information before saving."),
             );
             return;
         }
@@ -331,32 +370,36 @@ impl Studio<'_> {
                 }
                 let thumb = cell.at(0., 6., 126., 79.);
                 u.d.raster(thumb, &pic.thumbnail);
-                u.hit(thumb, "查看截图", Action::Ai(C::EditPicture(i)));
+                u.hit(
+                    thumb,
+                    crate::lang::t("查看截图", "View image"),
+                    Action::Ai(C::EditPicture(i)),
+                );
                 u.d.text(
                     cell.at(142., 0., cell.w - 475., 93.),
-                    &format!("截图 {}", i + 1),
+                    &translated_format!("截图 {}", "Image {}", i + 1),
                     font(14).strong(),
                     u.p.text,
                 );
                 u.button(
                     cell.at(cell.w - 314., 32., 122., 29.),
-                    "裁剪与遮挡…",
+                    crate::lang::t("裁剪与遮挡…", "Crop and Mask…"),
                     Action::Ai(C::EditPicture(i)),
                 );
                 u.button(
                     cell.at(cell.w - 183., 32., 61., 29.),
-                    "上移",
+                    crate::lang::t("上移", "Move Up"),
                     Action::Ai(C::Move(i, i.saturating_sub(1))).when(i > 0),
                 );
                 u.button(
                     cell.at(cell.w - 116., 32., 61., 29.),
-                    "下移",
+                    crate::lang::t("下移", "Move Down"),
                     Action::Ai(C::Move(i, i + 1)).when(i + 1 < pics.len()),
                 );
                 u.icon_button(
                     cell.at(cell.w - 45., 32., 35., 29.),
                     Icon::Trash,
-                    "从说明移除",
+                    crate::lang::t("从说明移除", "Remove from note"),
                     Action::Ai(C::Remove(i)),
                 );
                 u.divider(cell.x, cell.bottom(), cell.w);
@@ -370,14 +413,18 @@ impl Studio<'_> {
         let c = r.inset(22., 0.);
         self.d.text(
             c.row(16., 31.),
-            "选择项目截图",
+            crate::lang::t("选择项目截图", "Choose Project Screenshots"),
             font(18).bold(),
             self.p.text,
         );
-        self.button(c.at(c.w - 74., 17., 74., 29.), "取消", Action::Dismiss);
+        self.button(
+            c.at(c.w - 74., 17., 74., 29.),
+            crate::lang::t("取消", "Cancel"),
+            Action::Dismiss,
+        );
         self.d.text(
             c.row(54., 24.),
-            "报告默认排除对应的录制原图。完整项目归档仍包含原图和旧修订。",
+            crate::lang::t("报告默认排除对应的录制原图。完整项目归档仍包含原图和旧修订。","The report hides matching originals by default. Full project archives include originals and earlier revisions."),
             font(12),
             self.p.secondary,
         );
@@ -404,7 +451,7 @@ impl Studio<'_> {
                     );
                     u.button(
                         row.at(row.w - 78., 34., 73., 28.),
-                        "加入",
+                        crate::lang::t("加入", "Add"),
                         Action::Ai(C::Frame(i)),
                     );
                     u.divider(row.x, row.bottom(), row.w);
@@ -419,34 +466,45 @@ impl Studio<'_> {
         let c = r.inset(20., 0.);
         self.d.text(
             c.at(0., 15., 210., 30.),
-            "裁剪与遮挡",
+            crate::lang::t("裁剪与遮挡", "Crop and mask"),
             font(18).bold(),
             self.p.text,
         );
-        self.button(c.at(c.w - 159., 15., 72., 29.), "取消", Action::Dismiss);
-        self.primary(c.at(c.w - 76., 15., 76., 29.), "应用", Action::Ai(C::Apply));
+        self.button(
+            c.at(c.w - 159., 15., 72., 29.),
+            crate::lang::t("取消", "Cancel"),
+            Action::Dismiss,
+        );
+        self.primary(
+            c.at(c.w - 76., 15., 76., 29.),
+            crate::lang::t("应用", "Apply"),
+            Action::Ai(C::Apply),
+        );
         self.segments(
             c.at(0., 60., 176., 29.),
-            &["裁剪", "遮挡"],
+            &[
+                crate::lang::t("裁剪", "Crop"),
+                crate::lang::t("遮挡", "Mask"),
+            ],
             pic.masking as usize,
             |i| Action::Ai(C::Mask(i == 1)),
         );
         self.button(
             c.at(189., 60., 110., 29.),
-            "撤销遮挡",
+            crate::lang::t("撤销遮挡", "Undo Mask"),
             Action::Ai(C::Undo).when(!pic.settings.masks.is_empty()),
         );
         self.button(
             c.at(310., 60., 110., 29.),
-            "重置裁剪",
+            crate::lang::t("重置裁剪", "Reset crop"),
             Action::Ai(C::ResetCrop).when(pic.settings.crop.is_some()),
         );
         self.button(
             c.at(c.w - 108., 60., 108., 29.),
             if pic.zoom {
-                "适合窗口"
+                crate::lang::t("适合窗口", "Fit page")
             } else {
-                "适合宽度"
+                crate::lang::t("适合宽度", "Fit width")
             },
             Action::Ai(C::Zoom),
         );
@@ -500,14 +558,18 @@ impl Studio<'_> {
                 }
             }
             u.scene.picture = Some(image);
-            u.hit(image, "拖动框选区域", Action::ChatDrag);
+            u.hit(
+                image,
+                crate::lang::t("拖动框选区域", "Drag to select"),
+                Action::ChatDrag,
+            );
         });
         self.d.text(
             c.row(c.h - 36., 22.),
             if pic.masking {
-                "拖动框选要遮挡的内容。保存说明后将无法恢复遮挡下的像素。"
+                crate::lang::t("拖动框选要遮挡的内容。保存说明后将无法恢复遮挡下的像素。","Drag over private areas. Masked pixels cannot be recovered from the saved note.")
             } else {
-                "拖动框选要保留的部分。原文件保持不变。"
+                crate::lang::t("拖动框选要保留的部分。原文件保持不变。","Drag to select the area to keep. The original stays in place.")
             },
             font(12),
             self.p.secondary,

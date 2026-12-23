@@ -7,14 +7,24 @@ use std::{
 };
 use windows_sys::Win32::Networking::WinHttp::*;
 
-const NETWORK: &str = "无法连接 GitHub 更新服务，请检查网络后重试。";
-const INVALID: &str = "更新服务器返回了异常内容。未安装任何内容。";
+fn network() -> &'static str {
+    crate::lang::t(
+        "无法连接 GitHub 更新服务，请检查网络后重试。",
+        "Cannot reach GitHub. Check your network and try again.",
+    )
+}
+fn invalid() -> &'static str {
+    crate::lang::t(
+        "更新服务器返回了异常内容。未安装任何内容。",
+        "Unexpected update response. Nothing was installed.",
+    )
+}
 
 struct Handle(*mut c_void);
 impl Handle {
     fn checked(value: *mut c_void) -> Result<Self, String> {
         if value.is_null() {
-            Err(NETWORK.into())
+            Err(network().into())
         } else {
             Ok(Self(value))
         }
@@ -34,7 +44,7 @@ fn destination(url: &str) -> Result<(&str, String), String> {
     let (host, path) = url
         .strip_prefix("https://")
         .and_then(|s| s.split_once('/'))
-        .ok_or(INVALID)?;
+        .ok_or(invalid())?;
     let path = format!("/{path}");
     if !matches!(
         host,
@@ -43,7 +53,7 @@ fn destination(url: &str) -> Result<(&str, String), String> {
         || path.contains(['\\', '#'])
         || path.chars().any(char::is_control)
     {
-        return Err(INVALID.into());
+        return Err(invalid().into());
     }
     Ok((host, path))
 }
@@ -77,7 +87,7 @@ pub fn get(
             0,
         ))?;
         if WinHttpSetTimeouts(session.0, 10000, 12000, 15000, 30000) == 0 {
-            return Err(NETWORK.into());
+            return Err(network().into());
         }
         for _ in 0..5 {
             if cancelled.load(Ordering::Relaxed) {
@@ -106,7 +116,7 @@ pub fn get(
                 || WinHttpSendRequest(request.0, null(), 0, null(), 0, 0, 0) == 0
                 || WinHttpReceiveResponse(request.0, null_mut()) == 0
             {
-                return Err(NETWORK.into());
+                return Err(network().into());
             }
             let mut status = 0u32;
             if WinHttpQueryHeaders(
@@ -118,7 +128,7 @@ pub fn get(
                 null_mut(),
             ) == 0
             {
-                return Err(NETWORK.into());
+                return Err(network().into());
             }
             if matches!(status, 301 | 302 | 303 | 307 | 308) {
                 let mut address = vec![0u16; 16384];
@@ -132,23 +142,23 @@ pub fn get(
                     null_mut(),
                 ) == 0
                 {
-                    return Err(INVALID.into());
+                    return Err(invalid().into());
                 }
                 let github = host == "github.com";
-                url = String::from_utf16(&address[..size as usize / 2]).map_err(|_| INVALID)?;
+                url = String::from_utf16(&address[..size as usize / 2]).map_err(|_| invalid())?;
                 if url.starts_with(RELEASES) && github {
                     url = format!("https://github.com{url}");
                 }
                 continue;
             }
             if status != 200 {
-                return Err(format!("{NETWORK} (HTTP {status})"));
+                return Err(format!("{} (HTTP {status})", network()));
             }
             let mut data = Vec::with_capacity(limit.min(1024 * 1024 * 16));
             let mut chunk = vec![0u8; 64 * 1024];
             loop {
                 if cancelled.load(Ordering::Relaxed) || started.elapsed().as_secs() > 600 {
-                    return Err(NETWORK.into());
+                    return Err(network().into());
                 }
                 let mut count = 0;
                 if WinHttpReadData(
@@ -158,20 +168,20 @@ pub fn get(
                     &mut count,
                 ) == 0
                 {
-                    return Err(NETWORK.into());
+                    return Err(network().into());
                 }
                 if count == 0 {
                     return Ok(data);
                 }
                 if data.len() + count as usize > limit {
-                    return Err(INVALID.into());
+                    return Err(invalid().into());
                 }
                 data.extend_from_slice(&chunk[..count as usize]);
                 received.store(data.len(), Ordering::Relaxed);
             }
         }
     }
-    Err(NETWORK.into())
+    Err(network().into())
 }
 
 #[cfg(test)]

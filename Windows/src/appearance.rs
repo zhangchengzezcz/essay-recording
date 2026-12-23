@@ -115,7 +115,11 @@ pub fn select(file: &Path) -> Result<(), String> {
     if unsafe { scale_photo(file) } {
         Ok(())
     } else {
-        Err("这张照片无法读取，请重新选择。".into())
+        Err(crate::lang::t(
+            "这张照片无法读取，请重新选择。",
+            "This photo couldn’t be read. Choose another.",
+        )
+        .into())
     }
 }
 impl App {

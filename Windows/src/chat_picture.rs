@@ -46,7 +46,13 @@ fn scaled(rgb: &RgbImage, w: u32, h: u32) -> Raster {
 }
 impl Attachment {
     pub fn from_file(bytes: &[u8]) -> Result<Self> {
-        ensure!(bytes.len() <= MAX_BYTES, "请选择不超过 24 MB 的聊天截图。");
+        ensure!(
+            bytes.len() <= MAX_BYTES,
+            crate::lang::t(
+                "请选择不超过 24 MB 的聊天截图。",
+                "Choose chat screenshots up to 24 MB each."
+            )
+        );
         let rgb = evidence::decode(bytes)?;
         Ok(Self {
             settings: Picture {
@@ -108,13 +114,16 @@ pub fn local(path: &Path, limit: usize) -> Result<Vec<u8>> {
     let meta = path.symlink_metadata()?;
     ensure!(
         meta.is_file() && meta.file_attributes() & 0x400 == 0,
-        "请选择普通本地文件。"
+        crate::lang::t("请选择普通本地文件。", "Choose a regular local file.")
     );
     let mut data = vec![];
     fs::File::open(path)?
         .take(limit as u64 + 1)
         .read_to_end(&mut data)?;
-    ensure!(data.len() <= limit, "所选文件过大。");
+    ensure!(
+        data.len() <= limit,
+        crate::lang::t("所选文件过大。", "This file is too large.")
+    );
     Ok(data)
 }
 
@@ -134,7 +143,13 @@ impl Clipboard {
             }
         }
         unsafe {
-            ensure!(OpenClipboard(owner) != 0, "剪贴板正忙，请稍后重试。");
+            ensure!(
+                OpenClipboard(owner) != 0,
+                crate::lang::t(
+                    "剪贴板正忙，请稍后重试。",
+                    "Clipboard busy. Try again later."
+                )
+            );
             let _lock = ClipboardLock;
             let png = RegisterClipboardFormatW(wide("PNG").as_ptr());
             let format = if png != 0 && IsClipboardFormatAvailable(png) != 0 {
@@ -143,7 +158,10 @@ impl Clipboard {
                 8
             }; // CF_DIB
             let handle = GetClipboardData(format);
-            ensure!(!handle.is_null(), "剪贴板中没有可用的图片。");
+            ensure!(
+                !handle.is_null(),
+                crate::lang::t("剪贴板中没有可用的图片。", "No image on the clipboard.")
+            );
             let n = GlobalSize(handle);
             ensure!(
                 n > 0
@@ -152,10 +170,19 @@ impl Clipboard {
                     } else {
                         128 * 1024 * 1024
                     },
-                "剪贴板图片过大，请分段添加。"
+                crate::lang::t(
+                    "剪贴板图片过大，请分段添加。",
+                    "The clipboard image is too large. Add smaller sections."
+                )
             );
             let ptr = GlobalLock(handle);
-            ensure!(!ptr.is_null(), "无法读取剪贴板中的图片。");
+            ensure!(
+                !ptr.is_null(),
+                crate::lang::t(
+                    "无法读取剪贴板中的图片。",
+                    "Could not read clipboard image."
+                )
+            );
             let bytes = std::slice::from_raw_parts(ptr.cast::<u8>(), n).to_vec();
             GlobalUnlock(handle);
             Ok(if format == png {
@@ -175,7 +202,10 @@ impl Clipboard {
 fn dib_png(data: &[u8]) -> Result<Vec<u8>> {
     // CF_DIB stores rows on DWORD boundaries, normally bottom-up. A fourth
     // channel in BI_RGB is reserved, not a reliable alpha mask.
-    ensure!(data.len() >= 40, "剪贴板图片不完整。");
+    ensure!(
+        data.len() >= 40,
+        crate::lang::t("剪贴板图片不完整。", "Incomplete clipboard image.")
+    );
     let word = |i: usize| u16::from_le_bytes([data[i], data[i + 1]]);
     let int = |i: usize| i32::from_le_bytes(data[i..i + 4].try_into().unwrap());
     let offset = int(0);
@@ -187,7 +217,7 @@ fn dib_png(data: &[u8]) -> Result<Vec<u8>> {
         (1..=32768).contains(&w)
             && (1..=32768).contains(&h)
             && u64::from(w as u32) * u64::from(h) <= 32_000_000,
-        "图片分辨率过大。"
+        crate::lang::t("图片分辨率过大。", "Image resolution is too high.")
     );
     ensure!(
         matches!(offset, 40 | 108 | 124)
@@ -195,12 +225,20 @@ fn dib_png(data: &[u8]) -> Result<Vec<u8>> {
             && matches!(bits, 24 | 32)
             && int(16) == 0
             && int(32) == 0,
-        "请先将图片保存成 PNG 或 JPEG。"
+        crate::lang::t(
+            "请先将图片保存成 PNG 或 JPEG。",
+            "Save the image as PNG or JPEG first."
+        )
     );
     let pixel = usize::from(bits / 8);
     let stride = (w as usize * pixel).next_multiple_of(4);
-    let data = data.get(offset as usize..).context("图片不完整")?;
-    ensure!(stride * h as usize <= data.len(), "图片不完整。");
+    let data = data
+        .get(offset as usize..)
+        .context(crate::lang::t("图片不完整", "Incomplete image"))?;
+    ensure!(
+        stride * h as usize <= data.len(),
+        crate::lang::t("图片不完整。", "Incomplete image.")
+    );
     let rgb = RgbImage::from_fn(w as u32, h, |x, y| {
         let row = if signed > 0 { h - 1 - y } else { y };
         let i = row as usize * stride + x as usize * pixel;

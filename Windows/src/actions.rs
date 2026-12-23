@@ -131,6 +131,7 @@ pub enum Popup {
 pub enum Action {
     #[default]
     None,
+    Consent(consent::Command),
     Focus(Field),
     Menu(Popup),
     Dismiss,
@@ -248,11 +249,31 @@ use shell::PickFile;
 impl App {
     pub fn perform(&mut self, hwnd: HWND, action: Action) -> Result<(), String> {
         self.changed();
+        if let Action::Consent(cmd) = action {
+            return self.agreement(hwnd, cmd);
+        }
+        if action == Action::ClearError {
+            self.error.clear();
+            return Ok(());
+        }
+        if !self.gate.ready() {
+            return Ok(());
+        }
+        if self.gate.reading.is_some() {
+            if action == Action::Dismiss {
+                return self.agreement(hwnd, consent::Command::Read(3));
+            }
+            return Ok(());
+        }
         if self.history.archiving() || self.report_job.is_some() || self.editor.working() {
             return Ok(());
         }
         match action {
-            Action::None | Action::Menu(_) | Action::MaskDrag | Action::ChatDrag => {}
+            Action::Consent(_)
+            | Action::None
+            | Action::Menu(_)
+            | Action::MaskDrag
+            | Action::ChatDrag => {}
             Action::Update(command) => self.update_command(hwnd, command)?,
             Action::Ai(command) => self.ai_action(hwnd, command)?,
             Action::ShowChanges(view) => {
@@ -393,7 +414,11 @@ impl App {
                             .components()
                             .any(|v| !matches!(v, std::path::Component::Normal(_)))
                     {
-                        return Err("无效的工作空间路径。".into());
+                        return Err(crate::lang::t(
+                            "无效的工作空间路径。",
+                            "Invalid workspace path.",
+                        )
+                        .into());
                     }
                     shell::folder(&path, true)?
                 } else {
@@ -403,7 +428,10 @@ impl App {
             Action::Source(id) => self.source_select(id),
             Action::Compare(id) => self.compare(id),
             Action::Restore(id) => {
-                let entry = self.history.entry(id).ok_or("未找到该版本。")?;
+                let entry = self
+                    .history
+                    .entry(id)
+                    .ok_or(crate::lang::t("未找到该版本。", "Version not found."))?;
                 let name = file_title(&entry.name);
                 if let Some(file) = shell::one(hwnd, PickFile::Save(name))? {
                     self.submit("restore", format!("{id}\n{file}"))
@@ -411,15 +439,23 @@ impl App {
             }
             Action::Copy(text) => {
                 shell::clipboard(hwnd, &text)?;
-                self.message("已复制。");
+                self.message(crate::lang::t("已复制。", "Copied."));
             }
             Action::Visit(id) => {
-                let link = &self.history.entry(id).ok_or("未找到资料。")?.name;
+                let link = &self
+                    .history
+                    .entry(id)
+                    .ok_or(crate::lang::t("未找到资料。", "Source not found."))?
+                    .name;
                 if !link.starts_with("https://") && !link.starts_with("http://")
                     || link.contains(['\0', '\\', '"'])
                     || link.contains(char::is_whitespace)
                 {
-                    return Err("仅可打开有效的网页链接。".into());
+                    return Err(crate::lang::t(
+                        "仅可打开有效的网页链接。",
+                        "Only valid web links can be opened.",
+                    )
+                    .into());
                 }
                 shell::open(hwnd, link)?
             }
@@ -427,7 +463,11 @@ impl App {
             Action::ReadPage(page) => self.change_page(page, false),
             Action::Ocr => {
                 if !self.field(Field::Annotation).is_empty() {
-                    return Err("请先保存或清空当前批注。".into());
+                    return Err(crate::lang::t(
+                        "请先保存或清空当前批注。",
+                        "Save or clear the annotation first.",
+                    )
+                    .into());
                 }
                 self.reader.start(self.reader.page, true);
             }
@@ -440,7 +480,10 @@ impl App {
                     .filter(|p| p.page > self.reader.page as i64)
                     .chain(pages.iter().filter(|p| p.page <= self.reader.page as i64))
                     .find(|p| p.text.to_lowercase().contains(&query))
-                    .ok_or("未找到匹配的文字。扫描件可按页识别。")?;
+                    .ok_or(crate::lang::t(
+                        "未找到匹配的文字。扫描件可按页识别。",
+                        "Text not found. Try recognizing text on this page.",
+                    ))?;
                 let target = next.page as u32;
                 if self.reader.page != target {
                     self.change_page(target, false)
@@ -452,7 +495,11 @@ impl App {
             Action::Excerpt => {
                 let value = self.reader.text().trim().to_string();
                 if value.is_empty() {
-                    return Err("此页没有可提取的文字，可尝试识别当前页。".into());
+                    return Err(crate::lang::t(
+                        "此页没有可提取的文字，可尝试识别当前页。",
+                        "No extractable text. Try recognizing text on this page.",
+                    )
+                    .into());
                 }
                 if self.reader.reference {
                     self.set(Field::Excerpt, value);
@@ -475,22 +522,35 @@ impl App {
                     || self.reader.image.is_none()
                     || self.reader.data.is_empty()
                 {
-                    return Err("请先检查 PDF 预览。".into());
+                    return Err(crate::lang::t(
+                        "请先检查 PDF 预览。",
+                        "Review the PDF preview first.",
+                    )
+                    .into());
                 }
                 let title = if self.form.report.note_ids().is_empty()
                     && self.form.report.appendix.is_empty()
                 {
-                    "写作过程报告.pdf"
+                    crate::lang::t("写作过程报告.pdf", "Writing process report.pdf")
                 } else {
-                    "写作过程与 AI 使用说明.pdf"
+                    crate::lang::t(
+                        "写作过程与 AI 使用说明.pdf",
+                        "Writing process and AI use.pdf",
+                    )
                 };
                 if let Some(path) = shell::one(hwnd, PickFile::Save(title))? {
-                    self.report_preview
-                        .save(Path::new(&path))
-                        .map_err(|e| format!("请换一个文件名，已有 PDF 不会被覆盖。{e}"))?;
+                    self.report_preview.save(Path::new(&path)).map_err(|e| {
+                        translated_format!(
+                            "请换一个文件名，已有 PDF 不会被覆盖。{e}",
+                            "Choose a new file name. Existing PDFs are kept. {e}"
+                        )
+                    })?;
                     self.close_panel();
                     self.close_panel();
-                    self.message("中英文 PDF 已保存。");
+                    self.message(crate::lang::t(
+                        "中英文 PDF 已保存。",
+                        "Chinese and English PDFs saved.",
+                    ));
                 }
             }
             Action::ReportLanguage(index) if index < 2 => {
@@ -658,7 +718,10 @@ impl App {
         }
     }
     pub fn sessions(&self) -> Vec<(String, String)> {
-        let mut items = vec![(String::new(), "全部会话".to_owned())];
+        let mut items = vec![(
+            String::new(),
+            crate::lang::t("全部会话", "All Sessions").to_owned(),
+        )];
         if let Some(p) = self.project() {
             for e in p
                 .events
@@ -746,10 +809,16 @@ impl App {
                     self.form.base = match i {
                         0 => -1,
                         1 => 0,
-                        _ => *ids.get(i - 2).ok_or("请重新选择版本。")?,
+                        _ => *ids.get(i - 2).ok_or(crate::lang::t(
+                            "请重新选择版本。",
+                            "Select the version again.",
+                        ))?,
                     };
                 } else {
-                    self.form.version = *ids.get(i).ok_or("请重新选择版本。")?;
+                    self.form.version = *ids.get(i).ok_or(crate::lang::t(
+                        "请重新选择版本。",
+                        "Select the version again.",
+                    ))?;
                     if self.form.base == self.form.version {
                         self.form.base = -1;
                     }

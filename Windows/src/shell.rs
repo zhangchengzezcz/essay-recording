@@ -51,13 +51,21 @@ fn show(owner: HWND, mode: PickFile) -> WinResult<Vec<String>> {
                 PickFile::Folder => options |= FOS_PICKFOLDERS,
                 PickFile::Files => options |= FOS_ALLOWMULTISELECT,
                 PickFile::Zip => dlg.SetFileTypes(&[COMDLG_FILTERSPEC {
-                    pszName: w!("项目归档"),
+                    pszName: if crate::lang::english() {
+                        w!("Project archive")
+                    } else {
+                        w!("项目归档")
+                    },
                     pszSpec: w!("*.zip"),
                 }])?,
                 PickFile::Chat => {
                     options |= FOS_ALLOWMULTISELECT;
                     dlg.SetFileTypes(&[COMDLG_FILTERSPEC {
-                        pszName: w!("聊天截图"),
+                        pszName: if crate::lang::english() {
+                            w!("Chat Screenshots")
+                        } else {
+                            w!("聊天截图")
+                        },
                         pszSpec: w!("*.png;*.jpg;*.jpeg"),
                     }])?;
                 }
@@ -67,7 +75,11 @@ fn show(owner: HWND, mode: PickFile) -> WinResult<Vec<String>> {
                 }])?,
                 PickFile::Photo(library) => {
                     dlg.SetFileTypes(&[COMDLG_FILTERSPEC {
-                        pszName: w!("图片"),
+                        pszName: if crate::lang::english() {
+                            w!("Pictures")
+                        } else {
+                            w!("图片")
+                        },
                         pszSpec: w!("*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff"),
                     }])?;
                     if library {
@@ -96,7 +108,10 @@ pub fn pick(hwnd: HWND, mode: PickFile) -> Result<Vec<String>, String> {
     match show(hwnd, mode) {
         Ok(items) => Ok(items),
         Err(e) if e.code().0 as u32 == 0x800704c7 => Ok(Vec::new()),
-        Err(e) => Err(format!("无法打开文件选择器。{e}")),
+        Err(e) => Err(translated_format!(
+            "无法打开文件选择器。{e}",
+            "Cannot open file picker. {e}"
+        )),
     }
 }
 pub fn one(hwnd: HWND, mode: PickFile) -> Result<Option<String>, String> {
@@ -110,7 +125,11 @@ pub fn expand(paths: Vec<String>, managed: bool) -> Result<Vec<PathBuf>, String>
     while let Some(item) = pending.pop() {
         visited += 1;
         if visited > 20000 || pending.len() > 20000 {
-            return Err("所选目录过大，请选择更具体的文件夹。".into());
+            return Err(crate::lang::t(
+                "所选目录过大，请选择更具体的文件夹。",
+                "Choose a smaller folder.",
+            )
+            .into());
         }
         let Some(meta) = fs::symlink_metadata(&item).ok() else {
             continue;
@@ -160,13 +179,21 @@ pub fn expand(paths: Vec<String>, managed: bool) -> Result<Vec<PathBuf>, String>
             {
                 files.push(item);
                 if files.len() > 200 {
-                    return Err("一次最多添加 200 个文件，请分批选择。".into());
+                    return Err(crate::lang::t(
+                        "一次最多添加 200 个文件，请分批选择。",
+                        "Add up to 200 files at a time.",
+                    )
+                    .into());
                 }
             }
         }
     }
     if files.is_empty() {
-        return Err("所选位置没有可添加的本地文档或图片。".into());
+        return Err(crate::lang::t(
+            "所选位置没有可添加的本地文档或图片。",
+            "No supported local documents or pictures found.",
+        )
+        .into());
     }
     files.sort();
     files.dedup();
@@ -174,7 +201,7 @@ pub fn expand(paths: Vec<String>, managed: bool) -> Result<Vec<PathBuf>, String>
 }
 pub fn folder(path: &Path, select: bool) -> Result<(), String> {
     if !path.is_absolute() || !path.exists() {
-        return Err("文件或文件夹不可用。".into());
+        return Err(crate::lang::t("文件或文件夹不可用。", "File or folder unavailable.").into());
     }
     let s = path.to_string_lossy();
     let s = s.strip_prefix(r"\\?\").unwrap_or(&s);
@@ -198,7 +225,11 @@ pub fn open(hwnd: HWND, link: &str) -> Result<(), String> {
         )
     };
     if res as isize <= 32 {
-        Err("无法打开，请检查系统默认应用。".into())
+        Err(crate::lang::t(
+            "无法打开，请检查系统默认应用。",
+            "Check the default application and try again.",
+        )
+        .into())
     } else {
         Ok(())
     }
@@ -227,5 +258,5 @@ pub fn clipboard(hwnd: HWND, text: &str) -> Result<(), String> {
             GlobalFree(memory);
         }
     }
-    Err("无法更新剪贴板。".into())
+    Err(crate::lang::t("无法更新剪贴板。", "Could not update clipboard.").into())
 }

@@ -7,6 +7,13 @@ nonisolated enum RecordingEvidence {
         return String(cString: p)
     }
     static func isGap(_ kind: String) -> Bool { essay_event_gap(kind) }
+    static func overview(_ project: WritingProject, entries: [HistoryItem]) -> String? {
+        let events = project.events.map { [$0.time.ISO8601Format(), $0.kind] } + entries.map { [$0.time, $0.kind] }
+        guard let data = try? JSONEncoder().encode(events),
+              let result = essay_coverage_overview(String(decoding: data, as: UTF8.self), !WritingProcessController.isChinese) else { return nil }
+        defer { essay_history_free(result) }
+        return String(cString: result)
+    }
 }
 
 nonisolated struct ProjectEvent: Codable, Equatable, Identifiable, Sendable {

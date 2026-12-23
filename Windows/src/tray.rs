@@ -54,10 +54,17 @@ impl Tray {
             GetModuleHandleW(null()),
             if app.paused { 1usize } else { 2usize } as _,
         );
-        let status = if app.paused { "已暂停" } else { "录制中" };
+        let status = if app.paused {
+            crate::lang::t("已暂停", "Paused")
+        } else {
+            crate::lang::t("录制中", "Recording")
+        };
         let label = format!(
             "essay recording · {status}\n{}",
-            state.1.unwrap_or("截图、前台应用与已授权网站")
+            state.1.unwrap_or(crate::lang::t(
+                "截图、前台应用与已授权网站",
+                "Screenshots, foreground apps and authorized sites"
+            ))
         );
         for (dest, src) in item.szTip.iter_mut().take(127).zip(label.encode_utf16()) {
             *dest = src;
@@ -102,25 +109,25 @@ pub unsafe fn event(hwnd: HWND, event: u32, paused: bool) {
             MF_STRING | MF_GRAYED,
             0,
             wide(if paused {
-                "录制已暂停"
+                crate::lang::t("录制已暂停", "Paused")
             } else {
-                "正在录制"
+                crate::lang::t("正在录制", "Recording")
             })
             .as_ptr(),
         );
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
         for (id, title) in [
-            (OPEN, "显示主窗口"),
+            (OPEN, crate::lang::t("显示主窗口", "Show window")),
             (
                 PAUSE,
                 if paused {
-                    "继续录制"
+                    crate::lang::t("继续录制", "Resumed")
                 } else {
-                    "暂停录制"
+                    crate::lang::t("暂停录制", "Pause")
                 },
             ),
-            (STOP, "停止录制"),
-            (QUIT, "停止并退出"),
+            (STOP, crate::lang::t("停止录制", "Stopped recording")),
+            (QUIT, crate::lang::t("停止并退出", "Stop and Quit")),
         ] {
             AppendMenuW(menu, MF_STRING, id, wide(title).as_ptr());
         }

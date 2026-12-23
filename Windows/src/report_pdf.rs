@@ -19,8 +19,11 @@ const AMBER: &str = "0.61 0.30 0.02";
 pub struct Fonts(Vec<(Vec<u8>, &'static str, bool)>);
 impl Fonts {
     pub fn load() -> Result<Self> {
-        let folder = PathBuf::from(std::env::var_os("SystemRoot").context("找不到系统字体。")?)
-            .join("Fonts");
+        let folder = PathBuf::from(std::env::var_os("SystemRoot").context(crate::lang::t(
+            "找不到系统字体。",
+            "System fonts not found.",
+        ))?)
+        .join("Fonts");
         let mut files = Vec::new();
         for (variants, bold) in [
             (&["segoeui.ttf", "arial.ttf"][..], false),
@@ -48,7 +51,13 @@ impl Fonts {
                 }
             }
         }
-        ensure!(!files.is_empty(), "未找到可以嵌入报告的系统字体。");
+        ensure!(
+            !files.is_empty(),
+            crate::lang::t(
+                "未找到可以嵌入报告的系统字体。",
+                "No embeddable system font available."
+            )
+        );
         Ok(Self(files))
     }
 }
@@ -77,8 +86,12 @@ impl<'a> Font<'a> {
         Some((cid, width as f32))
     }
     fn embed(&self, doc: &mut Document, index: usize) -> Result<ObjectId> {
-        let bytes = subsetter::subset(self.source, 0, &self.mapper)
-            .map_err(|_| anyhow::anyhow!("无法嵌入报告字体。"))?;
+        let bytes = subsetter::subset(self.source, 0, &self.mapper).map_err(|_| {
+            anyhow::anyhow!(crate::lang::t(
+                "无法嵌入报告字体。",
+                "Could not embed report font."
+            ))
+        })?;
         let file = doc.add_object(Stream::new(
             dictionary! {"Length1"=>bytes.len() as i64},
             bytes,
@@ -273,8 +286,9 @@ impl<'a> Writer<'a> {
                 }
             }
             let g = found.with_context(|| {
-                format!(
+                translated_format!(
                     "系统字体缺少字符 U+{:04X}。请安装对应语言的字体后再试。",
+                    "Missing glyph U+{:04X}. Install a font for this language.",
                     ch as u32
                 )
             })?;
@@ -438,7 +452,10 @@ impl<'a> Writer<'a> {
                 self.next()?
             }
             let rows = remain.min(((self.y - BOTTOM - 6.) / scale) as u32);
-            ensure!(rows > 0, "图片高度无效。");
+            ensure!(
+                rows > 0,
+                crate::lang::t("图片高度无效。", "Invalid image height.")
+            );
             let stride = img.width() as usize * 3;
             let rgb = &img.as_raw()[top as usize * stride..(top + rows) as usize * stride];
             let mut d = dictionary! {"Type"=>"XObject","Subtype"=>"Image","Width"=>i64::from(img.width()),"Height"=>i64::from(rows),
@@ -479,7 +496,10 @@ impl<'a> Writer<'a> {
     }
     pub fn finish(mut self) -> Result<Vec<u8>> {
         self.flush_page();
-        ensure!(!self.pages.is_empty(), "请先选择分享内容。");
+        ensure!(
+            !self.pages.is_empty(),
+            crate::lang::t("请先选择分享内容。", "Choose content to share first.")
+        );
         let mut resources = dictionary! {};
         for (i, font) in self.fonts.iter().enumerate() {
             if !font.chars.is_empty() {

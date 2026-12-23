@@ -33,7 +33,10 @@ impl Privacy {
         }
     }
     fn exclusion(&self, target: &str) -> Result<(), String> {
-        let area = Area::resolve(target).ok_or("无法确认录制范围")?;
+        let area = Area::resolve(target).ok_or(crate::lang::t(
+            "无法确认录制范围",
+            "Capture scope unavailable",
+        ))?;
         for app in visible_in(Some(area))? {
             if protected(&app) {
                 return Err("#protected".into());
@@ -64,7 +67,7 @@ impl Privacy {
             return Err(unsafe { read(error) });
         }
         if data.is_null() || len == 0 {
-            return Err("没有可用画面。".into());
+            return Err(crate::lang::t("没有可用画面。", "No capture target available.").into());
         }
         let check = self.exclusion(target);
         let bytes = if check.is_ok() {
@@ -171,12 +174,18 @@ fn visible_in(area: Option<Area>) -> Result<Vec<String>, String> {
     let mut names = std::collections::BTreeSet::new();
     unsafe {
         if EnumWindows(Some(collect_visible), &mut visible as *mut _ as isize) == 0 {
-            return Err("无法确认排除范围。".into());
+            return Err(
+                crate::lang::t("无法确认排除范围。", "Unable to confirm exclusions.").into(),
+            );
         }
 
         let list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if list == INVALID_HANDLE_VALUE {
-            return Err("无法确认应用列表。".into());
+            return Err(crate::lang::t(
+                "无法确认应用列表。",
+                "Unable to confirm the application list.",
+            )
+            .into());
         }
         let mut entry: PROCESSENTRY32W = std::mem::zeroed();
         entry.dwSize = std::mem::size_of_val(&entry) as u32;
@@ -195,7 +204,11 @@ fn visible_in(area: Option<Area>) -> Result<Vec<String>, String> {
         CloseHandle(list);
     }
     if !visible.pids.is_empty() {
-        return Err("应用列表已变化，请重新确认范围。".into());
+        return Err(crate::lang::t(
+            "应用列表已变化，请重新确认范围。",
+            "The application list changed. Review the capture scope again.",
+        )
+        .into());
     }
     Ok(names.into_iter().collect())
 }
@@ -222,7 +235,7 @@ impl Targets {
                 self.screens.push((
                     id,
                     if name.is_empty() {
-                        format!("显示器 {}", i + 1)
+                        translated_format!("显示器 {}", "Display {}", i + 1)
                     } else {
                         name
                     },
@@ -271,24 +284,30 @@ impl Targets {
                 .collect(),
         };
         if Vec::<String>::is_empty(&list) {
-            Err("录制目标不可用，请重新选择。".into())
+            Err(crate::lang::t(
+                "录制目标不可用，请重新选择。",
+                "Target unavailable. Select it again.",
+            )
+            .into())
         } else {
             Ok(list)
         }
     }
     pub fn label(&self) -> &str {
         match self.scope {
-            1 => "所有屏幕",
+            1 => crate::lang::t("所有屏幕", "All displays"),
             2 => self
                 .windows
                 .iter()
                 .find(|p| p.0 == self.window)
-                .map_or("选择窗口", |p| &p.1),
+                .map_or(crate::lang::t("选择窗口", "Choose Window"), |p| &p.1),
             _ => self
                 .screens
                 .iter()
                 .find(|p| p.0 == self.screen)
-                .map_or("选择显示器", |p| &p.1),
+                .map_or(crate::lang::t("选择显示器", "Choose Display"), |p| {
+                    &p.1
+                }),
         }
     }
 }
@@ -316,11 +335,18 @@ impl App {
                 .parse::<i32>()
                 .ok()
                 .filter(|n| (0..=100).contains(n))
-                .ok_or("请填写 0 至 100 的整数。")?;
+                .ok_or(crate::lang::t(
+                    "请填写 0 至 100 的整数。",
+                    "Enter an integer from 0 to 100.",
+                ))?;
         }
         let [x, y, w, h] = rect;
         if w == 0 || h == 0 || x + w > 100 || y + h > 100 {
-            return Err("遮挡区域不能超出画面，宽度和高度必须大于零。".into());
+            return Err(crate::lang::t(
+                "遮挡区域不能超出画面，宽度和高度必须大于零。",
+                "Keep the mask inside the image with positive width and height.",
+            )
+            .into());
         }
         self.form.options.rect = rect;
         Ok(())

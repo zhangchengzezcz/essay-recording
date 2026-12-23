@@ -15,14 +15,22 @@ use windows_sys::Win32::{
     System::{Com::*, LibraryLoader::GetModuleHandleW},
     UI::WindowsAndMessaging::*,
 };
+// Keep format literals visible to rustc so captures and types are checked in both languages.
+macro_rules! translated_format {
+    ($zh:literal, $en:literal $(, $arg:expr)* $(,)?) => {
+        if crate::lang::english(){format!($en $(,$arg)*)}else{format!($zh $(,$arg)*)}
+    };
+}
 mod actions;
 mod activity;
 mod activity_editor;
 mod appearance;
 mod chat_picture;
+mod consent;
 mod export;
 mod forms;
 mod history;
+mod lang;
 mod library;
 mod native;
 mod navigation;
@@ -54,6 +62,7 @@ fn wide(s: &str) -> Vec<u16> {
 
 #[derive(Default)]
 struct App {
+    gate: consent::Gate,
     projects: Vec<Project>,
     selected: usize,
     page: Page,
@@ -113,7 +122,8 @@ impl App {
         self.fields.insert(id, value.into());
     }
     fn busy(&self) -> bool {
-        self.history.busy()
+        self.gate.backup.is_some()
+            || self.history.busy()
             || self.editor.working()
             || self.export.is_some()
             || self.report_job.is_some()

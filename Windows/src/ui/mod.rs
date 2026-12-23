@@ -86,6 +86,7 @@ pub enum Zone {
 mod ai_statement;
 mod ai_views;
 mod capture;
+mod consent_view;
 mod controls;
 mod files;
 mod menus;
@@ -179,10 +180,18 @@ pub fn render(a: &App, d: &Canvas, mode: Mode, all: Rect, pointer: &Pointer) -> 
         zone: None,
         active: a.panel().is_none() && pointer.menu.is_none(),
     };
-    u.main_view();
+    if !a.gate.ready() {
+        u.setup();
+    } else {
+        u.main_view();
+    }
     if let Some(panel) = a.panel() {
         u.layer(pointer.menu.is_none());
-        u.sheet(panel);
+        if let Some(i) = a.gate.reading {
+            u.library_policy(i)
+        } else {
+            u.sheet(panel);
+        }
     }
     if a.history.archiving() || a.report_job.is_some() || a.editor.working() {
         u.layer(false);
@@ -192,11 +201,11 @@ pub fn render(a: &App, d: &Canvas, mode: Mode, all: Rect, pointer: &Pointer) -> 
         d.text(
             r,
             if a.editor.working() {
-                "正在处理说明…"
+                crate::lang::t("正在处理说明…", "Saving note…")
             } else if a.report_job.is_some() {
-                "正在生成报告…"
+                crate::lang::t("正在生成报告…", "Generating report…")
             } else {
-                "正在导出项目…"
+                crate::lang::t("正在导出项目…", "Exporting project…")
             },
             font(14).center().strong(),
             u.p.text,
@@ -225,7 +234,11 @@ pub fn render(a: &App, d: &Canvas, mode: Mode, all: Rect, pointer: &Pointer) -> 
             font(13).wrap(),
             u.p.text,
         );
-        u.primary(r.at(322., 146., 72., 28.), "好", Action::ClearError);
+        u.primary(
+            r.at(322., 146., 72., 28.),
+            crate::lang::t("好", "OK"),
+            Action::ClearError,
+        );
     } else if let Some(label) = &pointer.hint {
         if let Some(h) = u.scene.hit(pointer.pos).filter(|h| h.label == *label) {
             let width = (d.measure(label, font(12), 420.).0 + 22.).min(446.);

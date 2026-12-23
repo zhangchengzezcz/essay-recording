@@ -19,8 +19,9 @@ pub const PURPOSES: [&str; 9] = [
     "编程",
     "其他",
 ];
-pub const TEMPLATE: &str =
-    "## 我问了什么\n\n\n## 得到了什么回答\n\n\n## 我如何核实和取舍\n\n\n## 我在作品中改了什么\n\n";
+pub fn template() -> &'static str {
+    crate::lang::t("## 我问了什么\n\n\n## 得到了什么回答\n\n\n## 我如何核实和取舍\n\n\n## 我在作品中改了什么\n\n","## What I asked\n\n\n## What I received\n\n\n## How I checked the response\n\n\n## What I changed in my work\n\n")
+}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     Page(usize),
@@ -122,7 +123,7 @@ impl App {
     pub fn valid_statement(&self, include: bool) -> bool {
         let s = &self.editor.statement;
         let text = self.field(Field::AiMarkdown).trim();
-        if self.history.busy() || self.editor.working() || text == TEMPLATE.trim() {
+        if self.history.busy() || self.editor.working() || text == template().trim() {
             return false;
         }
         match s.status.as_str() {
@@ -142,13 +143,12 @@ impl App {
         if !self.editor.job.as_ref().is_some_and(|j| j.is_finished()) {
             return;
         }
-        let result = self
-            .editor
-            .job
-            .take()
-            .unwrap()
-            .join()
-            .unwrap_or_else(|_| Err(anyhow::anyhow!("无法读取材料。")));
+        let result = self.editor.job.take().unwrap().join().unwrap_or_else(|_| {
+            Err(anyhow::anyhow!(crate::lang::t(
+                "无法读取材料。",
+                "Could not read this material."
+            )))
+        });
         match result {
             Err(e) => self.fail(format!("{e:#}")),
             Ok(Ready::Begin(prior, s, pics)) => self.begin_editor(prior, s, pics),
@@ -170,7 +170,7 @@ impl App {
                     .map(|p| p.settings.data.len())
                     .sum::<usize>();
                 if total > 126 * 1024 * 1024 || self.editor.pictures.len() + pics.len() > 20 {
-                    self.fail("每条说明最多 20 张图片。请分次添加，原文件总计需小于 94 MB。");
+                    self.fail(crate::lang::t("每条说明最多 20 张图片。请分次添加，原文件总计需小于 94 MB。","Add up to 20 pictures per note, totaling under 94 MB. Try adding fewer at a time."));
                 } else {
                     if self.panel() == Some(Panel::AttachFrame) {
                         self.close_panel();
@@ -194,7 +194,7 @@ impl App {
                 .statuses()
                 .iter()
                 .enumerate()
-                .map(|(i, v)| (i, ai::label(v).into(), s.status == *v))
+                .map(|(i, v)| (i, crate::lang::status(v).into(), s.status == *v))
                 .collect(),
             Pick::AiPurpose => PURPOSES
                 .iter()
@@ -202,36 +202,49 @@ impl App {
                 .map(|(i, v)| {
                     (
                         i,
-                        if i == 0 { "未指定用途" } else { v }.to_string(),
+                        if i == 0 {
+                            crate::lang::t("未指定用途", "Purpose unspecified")
+                        } else {
+                            crate::lang::purpose(v)
+                        }
+                        .to_string(),
                         s.purpose == *v,
                     )
                 })
                 .collect(),
-            Pick::AiVersion => std::iter::once((0, "不关联文件".into(), s.version == 0))
-                .chain(
-                    self.history
-                        .state
-                        .entries
-                        .iter()
-                        .filter(|e| ai::is_version(e))
-                        .map(|e| {
-                            (
-                                e.id as usize,
-                                format!("{} · {}", file_title(&e.name), self.version_label(e.id)),
-                                s.version == e.id,
-                            )
-                        }),
-                )
-                .collect(),
-            Pick::AiSource => std::iter::once((0, "不关联资料".into(), s.source == 0))
-                .chain(
-                    self.history
-                        .state
-                        .sources
-                        .iter()
-                        .map(|a| (a.id as usize, a.formatted.clone(), s.source == a.id)),
-                )
-                .collect(),
+            Pick::AiVersion => std::iter::once((
+                0,
+                crate::lang::t("不关联文件", "No linked file").into(),
+                s.version == 0,
+            ))
+            .chain(
+                self.history
+                    .state
+                    .entries
+                    .iter()
+                    .filter(|e| ai::is_version(e))
+                    .map(|e| {
+                        (
+                            e.id as usize,
+                            format!("{} · {}", file_title(&e.name), self.version_label(e.id)),
+                            s.version == e.id,
+                        )
+                    }),
+            )
+            .collect(),
+            Pick::AiSource => std::iter::once((
+                0,
+                crate::lang::t("不关联资料", "No linked source").into(),
+                s.source == 0,
+            ))
+            .chain(
+                self.history
+                    .state
+                    .sources
+                    .iter()
+                    .map(|a| (a.id as usize, a.formatted.clone(), s.source == a.id)),
+            )
+            .collect(),
             _ => vec![],
         }
     }
@@ -264,7 +277,13 @@ impl App {
         } else {
             format!("{old}\n\n{content}")
         };
-        ensure!(text.len() <= id.limit(), "文字过长，请缩短后再试。");
+        ensure!(
+            text.len() <= id.limit(),
+            crate::lang::t(
+                "文字过长，请缩短后再试。",
+                "Shorten the text and try again."
+            )
+        );
         self.set_field(id, text);
         self.editor.preview = None;
         Ok(())
@@ -274,7 +293,10 @@ impl App {
     }
     fn execute_ai(&mut self, hwnd: HWND, cmd: Command) -> anyhow::Result<()> {
         use Command::*;
-        let dir = self.project().context("请先选择项目。")?.dir();
+        let dir = self
+            .project()
+            .context(crate::lang::t("请先选择项目。", "Select a project."))?
+            .dir();
         let activity = &self.history.state.activity;
         match cmd {
             Page(i) => {
@@ -284,10 +306,17 @@ impl App {
             Tool(i) => {
                 ensure!(
                     self.panel() == Some(Panel::Options),
-                    "请在录制设置中更改工具。"
+                    crate::lang::t(
+                        "请在录制设置中更改工具。",
+                        "Change tools in recording settings."
+                    )
                 );
                 let consent = &mut self.form.options_tools;
-                let name = &CATALOG.tools.get(i).context("未知工具")?.name;
+                let name = &CATALOG
+                    .tools
+                    .get(i)
+                    .context(crate::lang::t("未知工具", "Unknown tool"))?
+                    .name;
                 if !consent.excluded.remove(name) {
                     consent.excluded.insert(name.clone());
                 }
@@ -295,9 +324,15 @@ impl App {
             Folder => {
                 let path = std::env::current_exe()?
                     .parent()
-                    .context("无法定位应用")?
+                    .context(crate::lang::t("无法定位应用", "Application not found"))?
                     .join("Browser");
-                ensure!(path.is_dir(), "此构建未附带浏览器扩展。");
+                ensure!(
+                    path.is_dir(),
+                    crate::lang::t(
+                        "此构建未附带浏览器扩展。",
+                        "This build does not include the browser extension."
+                    )
+                );
                 shell::folder(&path, false).map_err(anyhow::Error::msg)?;
             }
             Expand(name) => {
@@ -312,7 +347,10 @@ impl App {
             Locate(id) => {
                 let name = activity
                     .visit(id)
-                    .context("找不到前台时段。")?
+                    .context(crate::lang::t(
+                        "找不到前台时段。",
+                        "Foreground interval not found.",
+                    ))?
                     .observation
                     .tool
                     .clone();
@@ -332,7 +370,10 @@ impl App {
                 vec![],
             ),
             Visit(id) => {
-                let visit = activity.visit(id).context("找不到前台时段。")?;
+                let visit = activity.visit(id).context(crate::lang::t(
+                    "找不到前台时段。",
+                    "Foreground interval not found.",
+                ))?;
                 if visit.note > 0 {
                     return self.execute_ai(hwnd, Edit(visit.note));
                 }
@@ -348,7 +389,10 @@ impl App {
                 );
             }
             Edit(id) => {
-                let note = activity.note(id).context("找不到说明。")?.clone();
+                let note = activity
+                    .note(id)
+                    .context(crate::lang::t("找不到说明。", "Note not found."))?
+                    .clone();
                 if note.images.is_empty() {
                     self.begin_editor(id, note.statement, vec![]);
                 } else {
@@ -375,28 +419,47 @@ impl App {
                 self.editor.page = i;
                 self.scroll_to(Zone::Modal, 0.);
             }
-            Outline => self.append_text(Field::AiMarkdown, TEMPLATE)?,
+            Outline => self.append_text(Field::AiMarkdown, template())?,
             Import => {
                 if let Some(path) =
                     shell::one(hwnd, PickFile::Markdown).map_err(anyhow::Error::msg)?
                 {
                     let bytes = chat_picture::local(Path::new(&path), 100_000)?;
                     let text = std::str::from_utf8(&bytes)
-                        .context("请选择 UTF-8 文件。")?
+                        .context(crate::lang::t(
+                            "请选择 UTF-8 文件。",
+                            "Choose a UTF-8 file.",
+                        ))?
                         .trim_start_matches('\u{feff}')
                         .replace("\r\n", "\n");
-                    ensure!(!text.contains('\0'), "文件含有无效字符。");
+                    ensure!(
+                        !text.contains('\0'),
+                        crate::lang::t(
+                            "文件含有无效字符。",
+                            "This file contains invalid characters."
+                        )
+                    );
                     self.append_text(Field::AiMarkdown, &text)?;
                 }
             }
             SaveMd => {
-                if let Some(path) = shell::one(hwnd, PickFile::Save("AI 使用说明.md"))
-                    .map_err(anyhow::Error::msg)?
+                if let Some(path) = shell::one(
+                    hwnd,
+                    PickFile::Save(crate::lang::t("AI 使用说明.md", "AI use note.md")),
+                )
+                .map_err(anyhow::Error::msg)?
                 {
                     let markdown = self.current_statement().markdown_document();
-                    report::save_new(Path::new(&path), markdown.as_bytes())
-                        .context("无法保存 Markdown。请使用新文件名。")?;
-                    self.message("已另存为 Markdown。");
+                    report::save_new(Path::new(&path), markdown.as_bytes()).context(
+                        crate::lang::t(
+                            "无法保存 Markdown。请使用新文件名。",
+                            "Could not save Markdown. Choose a new file name.",
+                        ),
+                    )?;
+                    self.message(crate::lang::t(
+                        "已另存为 Markdown。",
+                        "Markdown file saved.",
+                    ));
                 }
             }
             Preview => {
@@ -408,7 +471,13 @@ impl App {
                 self.scroll_to(Zone::Modal, 0.);
             }
             Save(include) => {
-                ensure!(self.valid_statement(include), "请先填写说明或添加截图。");
+                ensure!(
+                    self.valid_statement(include),
+                    crate::lang::t(
+                        "请先填写说明或添加截图。",
+                        "Add a note or screenshot first."
+                    )
+                );
                 let draft = Draft {
                     prior: self.editor.prior,
                     statement: self.current_statement(),
@@ -435,7 +504,10 @@ impl App {
                 }
                 ensure!(
                     paths.len() + self.editor.pictures.len() <= 20,
-                    "每条说明最多 20 张图片。"
+                    crate::lang::t(
+                        "每条说明最多 20 张图片。",
+                        "Add up to 20 pictures per note."
+                    )
                 );
                 let known: std::collections::HashSet<_> = self
                     .project()
@@ -450,7 +522,13 @@ impl App {
                     for path in paths {
                         let bytes = chat_picture::local(Path::new(&path), chat_picture::MAX_BYTES)?;
                         total += bytes.len();
-                        ensure!(total <= 94 * 1024 * 1024, "图片总大小超过 94 MB。");
+                        ensure!(
+                            total <= 94 * 1024 * 1024,
+                            crate::lang::t(
+                                "图片总大小超过 94 MB。",
+                                "Pictures exceed 94 MB in total."
+                            )
+                        );
                         let mut attachment = Attachment::from_file(&bytes)?;
                         let hash = essay_history::sha256(&bytes);
                         if known.contains(&hash) {
@@ -469,7 +547,11 @@ impl App {
             Frames => self.open_panel(Panel::AttachFrame),
             Frame(i) => {
                 let p = self.project().unwrap();
-                let item = p.frames.get(i).context("截图已变化。")?.clone();
+                let item = p
+                    .frames
+                    .get(i)
+                    .context(crate::lang::t("截图已变化。", "Screenshot changed."))?
+                    .clone();
                 self.editor.start(move || {
                     let data = report::frame_bytes(&dir, &item)?;
                     let mut copy = Attachment::from_file(&data)?;
@@ -482,12 +564,18 @@ impl App {
                 });
             }
             Move(i, j) => {
-                ensure!(i.max(j) < self.editor.pictures.len(), "请重新选择截图。");
+                ensure!(
+                    i.max(j) < self.editor.pictures.len(),
+                    crate::lang::t("请重新选择截图。", "Select the screenshot again.")
+                );
                 self.editor.pictures.swap(i, j);
                 self.editor.dirty = true;
             }
             Remove(i) => {
-                ensure!(i < self.editor.pictures.len(), "请重新选择截图。");
+                ensure!(
+                    i < self.editor.pictures.len(),
+                    crate::lang::t("请重新选择截图。", "Select the screenshot again.")
+                );
                 self.editor.pictures.remove(i);
                 self.editor.dirty = true;
                 self.reset_images = true;
@@ -497,14 +585,18 @@ impl App {
                     .editor
                     .pictures
                     .get(i)
-                    .context("截图不存在")?
+                    .context(crate::lang::t("截图不存在", "Screenshot missing"))?
                     .settings
                     .clone();
                 self.editor
                     .start(move || Ok(Ready::Edit(Editing::open(&dir, i, pic)?)));
             }
             Mask(_) | Undo | ResetCrop | Zoom | Apply => {
-                let edit = self.editor.picture.as_mut().context("请先选择截图。")?;
+                let edit = self
+                    .editor
+                    .picture
+                    .as_mut()
+                    .context(crate::lang::t("请先选择截图。", "Select a screenshot."))?;
                 match cmd {
                     Mask(masking) => edit.masking = masking,
                     Undo => {
@@ -533,7 +625,13 @@ impl App {
                         .filter(|l| !l.trim().is_empty())
                         .map(str::to_owned)
                         .collect();
-                    ensure!(!lines.is_empty(), "无法提取段落，请手动填写节选。");
+                    ensure!(
+                        !lines.is_empty(),
+                        crate::lang::t(
+                            "无法提取段落，请手动填写节选。",
+                            "No paragraphs found. Enter an excerpt manually."
+                        )
+                    );
                     Ok(Ready::Excerpts(lines))
                 });
             }
@@ -542,7 +640,7 @@ impl App {
                     .editor
                     .paragraphs
                     .get(i)
-                    .context("请选择段落。")?
+                    .context(crate::lang::t("请选择段落。", "Select a paragraph."))?
                     .clone();
                 self.append_text(Field::AiExcerpt, &text)?;
                 self.close_panel();

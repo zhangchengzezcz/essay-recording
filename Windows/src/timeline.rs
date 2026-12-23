@@ -51,9 +51,12 @@ impl Timeline {
                     return;
                 }
                 let title = match kind {
-                    "capture.saved" => "已保存截图",
-                    "capture.unselected" => "截图 · 已排除",
-                    "capture.removed" => "已删除截图 · 原截图时间",
+                    "capture.saved" => crate::lang::t("已保存截图", "Screenshot"),
+                    "capture.unselected" => crate::lang::t("截图 · 已排除", "Excluded screenshot"),
+                    "capture.removed" => crate::lang::t(
+                        "已删除截图 · 原截图时间",
+                        "Deleted screenshot · original capture time",
+                    ),
                     _ => history::label(kind),
                 };
                 let clock = display_time(time);
@@ -113,7 +116,7 @@ impl Timeline {
                 &e.time,
                 &e.kind,
                 if e.kind == "scope.changed" {
-                    essay_history::coverage::scope(&e.detail, false)
+                    essay_history::coverage::scope(&e.detail, crate::lang::english())
                 } else {
                     e.detail.clone()
                 },
@@ -133,8 +136,8 @@ impl Timeline {
                         format!(
                             "{} · {} · {}",
                             v.observation.tool,
-                            essay_history::report::interval(v),
-                            essay_history::ai::label(&v.status)
+                            crate::lang::interval(v),
+                            crate::lang::status(&v.status)
                         )
                     })
                     .unwrap_or_default()
@@ -145,7 +148,7 @@ impl Timeline {
                     .map(|n| {
                         [
                             n.statement.tool.as_str(),
-                            essay_history::ai::label(&n.statement.status),
+                            crate::lang::status(&n.statement.status),
                             n.statement.purpose.as_str(),
                             n.statement.markdown.as_str(),
                         ]
@@ -214,7 +217,7 @@ fn coalesce(mut rows: Vec<Row>, group: bool, eligible: &HashSet<Key>) -> Vec<Row
                     let Key::Entry(key) = rows[idx].key else {
                         continue;
                     };
-                    rows[i].title = "新增并保存".into();
+                    rows[i].title = crate::lang::t("新增并保存", "Added & saved").into();
                     rows[i].grouped.push(key);
                 }
             }
@@ -242,8 +245,14 @@ fn coalesce(mut rows: Vec<Row>, group: bool, eligible: &HashSet<Key>) -> Vec<Row
                 .map(|i| file_title(&rows[*i].detail))
                 .collect::<Vec<_>>()
                 .join("、");
-            rows[first].title = format!("新增 {} 个文件", indices.len());
-            rows[first].detail = detail + if indices.len() > 3 { " 等" } else { "" };
+            rows[first].title =
+                translated_format!("新增 {} 个文件", "Added {} files", indices.len());
+            rows[first].detail = detail
+                + if indices.len() > 3 {
+                    crate::lang::t(" 等", " and others")
+                } else {
+                    ""
+                };
             rows[first].grouped = indices
                 .iter()
                 .filter_map(|i| match rows[*i].key {

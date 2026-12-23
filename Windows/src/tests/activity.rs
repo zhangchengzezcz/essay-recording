@@ -20,6 +20,7 @@ fn screen(app: &App, name: &str, action: Action) {
         (1., ui::Mode::Light),
         (1.5, ui::Mode::Dark),
         (2., ui::Mode::Light),
+        (1.25, ui::Mode::HighContrast),
     ] {
         let (w, h) = ((960. * scale) as i32, (640. * scale) as i32);
         unsafe {
@@ -85,6 +86,10 @@ fn activity_studio() {
     p.save().unwrap();
     let dir = p.dir();
     let mut a = App {
+        gate: consent::Gate {
+            stage: consent::Stage::Ready,
+            ..Default::default()
+        },
         projects: vec![p],
         ..Default::default()
     };
@@ -92,6 +97,12 @@ fn activity_studio() {
     a.history.state = essay_history::run(&dir, "ai-visit", &sample.to_string()).unwrap();
     let visit = a.history.state.activity.visits[0].id;
     screen(&a, "capture", Action::Open(Panel::Activity));
+    lang::Language::English.apply();
+    screen(&a, "en-capture", Action::Open(Panel::Activity));
+    a.navigate(Page::Export);
+    screen(&a, "en-sharing", Action::Open(Panel::Report));
+    a.navigate(Page::Capture);
+    lang::Language::Chinese.apply();
     a.open_panel(Panel::Profile);
     screen(&a, "updates", Action::Update(updates::Command::Show));
     a.close_panel();
@@ -272,4 +283,131 @@ fn activity_studio() {
     unsafe {
         CoUninitialize();
     }
+}
+
+#[test]
+fn activity_studio_policy_upgrade_decline_languages_and_restart() {
+    use consent::{Command as C, Stage};
+    use lang::Language;
+    unsafe { assert!(CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) >= 0) }
+    let base = root().parent().unwrap().to_owned();
+    let act = |a: &mut App, c: C| a.perform(null_mut(), Action::Consent(c)).unwrap();
+    let mut a = App::default();
+    a.init();
+    assert_eq!(a.gate.stage, Stage::Review(0));
+    assert!(a.projects.is_empty() && a.background.is_none());
+    assert!(!Language::System.resolve(0x0804) && Language::System.resolve(0x0409));
+    act(&mut a, C::Language(Language::English));
+    screen(&a, "en-terms", Action::Consent(C::Agree(0)));
+    assert!(lang::english());
+    act(&mut a, C::Decline);
+    assert!(!a.gate.data());
+    screen(&a, "en-empty", Action::Consent(C::Review));
+    let settings = appearance::Author {
+        name: "My author".into(),
+        seen: "1.3.3".into(),
+        symbol: 3,
+        ..Default::default()
+    };
+    settings.save().unwrap();
+    let project = Project {
+        id: "existing".into(),
+        title: "My draft".into(),
+        ..Default::default()
+    };
+    project.save().unwrap();
+    let profile = base.join("Profile/profile.json");
+    let file = project.dir().join("project.json");
+    let before = (fs::read(&profile).unwrap(), fs::read(&file).unwrap());
+    let mut a = App::default();
+    a.init();
+    assert!(lang::english() && a.gate.data());
+    assert_eq!(a.gate.stage, Stage::Restricted);
+    for action in [
+        Action::Open(Panel::New),
+        Action::Start,
+        Action::Capture,
+        Action::Consent(C::Enter),
+        Action::Update(updates::Command::Show),
+    ] {
+        a.perform(null_mut(), action).unwrap();
+    }
+    a.tick();
+    assert!(a.panel().is_none() && !a.running && a.background.is_none() && a.projects.is_empty());
+    act(&mut a, C::Manage);
+    assert_eq!(a.gate.projects.len(), 1);
+    screen(&a, "en-manage", Action::Consent(C::Delete(0)));
+    act(&mut a, C::Return);
+    act(&mut a, C::Language(Language::Chinese));
+    screen(&a, "zh-restricted", Action::Consent(C::Review));
+    act(&mut a, C::Review);
+    act(&mut a, C::Agree(2));
+    assert_eq!(a.gate.stage, Stage::Review(0));
+    act(&mut a, C::Agree(0));
+    let accepted = consent::accepted(0).unwrap();
+    let mut a = App::default();
+    a.init();
+    assert_eq!(a.gate.stage, Stage::Restricted);
+    act(&mut a, C::Review);
+    assert!(!lang::english());
+    assert_eq!(a.gate.stage, Stage::Review(1));
+    screen(&a, "zh-privacy", Action::Consent(C::Agree(1)));
+    act(&mut a, C::Agree(1));
+    act(&mut a, C::Language(Language::English));
+    screen(&a, "en-recording", Action::Consent(C::Agree(2)));
+    act(&mut a, C::Agree(2));
+    assert_eq!(a.gate.stage, Stage::Permissions);
+    screen(&a, "en-permissions", Action::Consent(C::Enter));
+    assert_eq!(
+        before,
+        (fs::read(&profile).unwrap(), fs::read(file).unwrap())
+    );
+    act(&mut a, C::Enter);
+    assert!(a.gate.ready() && a.panel().is_none());
+    assert_eq!(a.author.name, settings.name);
+    assert_eq!(a.author.symbol, 3);
+    assert_eq!(a.project().unwrap().id, "existing");
+    a.open_panel(Panel::Profile);
+    screen(
+        &a,
+        "en-preferences",
+        Action::Consent(C::Language(Language::System)),
+    );
+    act(&mut a, C::Language(Language::Chinese));
+    act(&mut a, C::Read(1));
+    screen(&a, "zh-library", Action::Consent(C::Read(3)));
+    act(&mut a, C::Read(3));
+    ready(&mut a);
+    drop(a);
+    let mut a = App::default();
+    a.init();
+    assert!(!lang::english() && a.gate.ready() && a.panel().is_none());
+    assert_eq!(consent::accepted(0).unwrap(), accepted);
+    ready(&mut a);
+    drop(a);
+    let receipts = base.join("Agreements");
+    for item in fs::read_dir(receipts).unwrap().flatten() {
+        if item.file_name().to_string_lossy().starts_with("privacy-") {
+            fs::rename(item.path(), item.path().with_extension("old")).unwrap();
+        }
+    }
+    let mut changed = App::default();
+    changed.init();
+    assert_eq!(changed.gate.stage, Stage::Review(1));
+    assert_eq!(consent::accepted(0).unwrap(), accepted);
+    assert!(consent::accepted(2).is_some());
+    assert_eq!(before.0, fs::read(profile).unwrap());
+    unsafe { CoUninitialize() }
+}
+#[test]
+fn new_user_enters_onboarding_only_after_consent() {
+    let mut a = App::default();
+    a.init();
+    for i in 0..3 {
+        assert_eq!(a.gate.stage, consent::Stage::Review(i));
+        a.agreement(null_mut(), consent::Command::Agree(i)).unwrap();
+    }
+    a.agreement(null_mut(), consent::Command::Enter).unwrap();
+    assert_eq!(a.panel(), Some(Panel::Welcome(0)));
+    assert!(a.projects.is_empty());
 }

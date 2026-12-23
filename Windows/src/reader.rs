@@ -14,19 +14,23 @@ fn render_pdf(data: Arc<Vec<u8>>, page: u32, ocr: bool) -> anyhow::Result<PageDa
     use hayro::{
         hayro_syntax::Pdf, vello_cpu::color::palette::css::WHITE, PixmapSettings, RenderCache,
     };
-    let doc = Pdf::new(data).map_err(|_| anyhow::anyhow!("无法读取 PDF"))?;
+    let doc = Pdf::new(data)
+        .map_err(|_| anyhow::anyhow!(crate::lang::t("无法读取 PDF", "Cannot read PDF")))?;
     let total = u32::try_from(doc.pages().len())?;
-    anyhow::ensure!((1..=total).contains(&page), "页码超出范围");
+    anyhow::ensure!(
+        (1..=total).contains(&page),
+        crate::lang::t("页码超出范围", "Page out of range")
+    );
     let source = &doc.pages()[page as usize - 1];
     let (w, h) = source.render_dimensions();
     anyhow::ensure!(
         w.is_finite() && h.is_finite() && w > 0. && h > 0.,
-        "页面尺寸无效"
+        crate::lang::t("页面尺寸无效", "Invalid page size")
     );
     let scale = (1800. / w).min(2400. / h);
     anyhow::ensure!(
         scale.is_finite() && w * scale >= 1. && h * scale >= 1.,
-        "页面比例无效"
+        crate::lang::t("页面比例无效", "Invalid page scale")
     );
     let pix = hayro::render(
         source,
@@ -69,7 +73,7 @@ fn load_image(data: &[u8], total: u32, ocr: bool) -> anyhow::Result<PageData> {
             unsafe { RoUninitialize() }
         }
     }
-    anyhow::ensure!(!data.is_empty(), "页面无效");
+    anyhow::ensure!(!data.is_empty(), crate::lang::t("页面无效", "Invalid page"));
     unsafe { RoInitialize(RO_INIT_MULTITHREADED)? }
     let _apartment = Apartment;
     let input = InMemoryRandomAccessStream::new()?;
@@ -82,7 +86,10 @@ fn load_image(data: &[u8], total: u32, ocr: bool) -> anyhow::Result<PageData> {
     let w = decoder.PixelWidth()?;
     let h = decoder.PixelHeight()?;
     let count = u64::from(w) * u64::from(h);
-    anyhow::ensure!((1..=40_000_000).contains(&count), "图片过大");
+    anyhow::ensure!(
+        (1..=40_000_000).contains(&count),
+        crate::lang::t("图片过大", "Image too large")
+    );
     let format = BitmapPixelFormat::Bgra8;
     let alpha = BitmapAlphaMode::Premultiplied;
     if ocr {
@@ -111,7 +118,10 @@ fn load_image(data: &[u8], total: u32, ocr: bool) -> anyhow::Result<PageData> {
         )?
         .join()?
         .DetachPixelData()?;
-    anyhow::ensure!(pixels.len() as u64 == count * 4, "预览像素不完整");
+    anyhow::ensure!(
+        pixels.len() as u64 == count * 4,
+        crate::lang::t("预览像素不完整", "Incomplete preview")
+    );
     Ok(PageData {
         image: Some(Raster::new(w, h, pixels.to_vec())),
         total,
@@ -126,13 +136,21 @@ pub fn decode(data: &[u8]) -> Result<PageData, String> {
 fn read_result(result: anyhow::Result<PageData>, ocr: bool) -> Result<PageData, String> {
     let result = result.map_err(|e| {
         if ocr {
-            format!("无法识别，请检查系统 OCR 语言包。{e}")
+            translated_format!(
+                "无法识别，请检查系统 OCR 语言包。{e}",
+                "Recognition failed. Check installed OCR languages. {e}"
+            )
         } else {
-            format!("无法预览此文件。请确认文件格式受支持且未加密。{e}")
+            translated_format!(
+                "无法预览此文件。请确认文件格式受支持且未加密。{e}",
+                "Cannot preview this file. Check the format and encryption. {e}"
+            )
         }
     })?;
     if ocr && result.text.trim().is_empty() {
-        return Err("当前页没有识别到文字。".into());
+        return Err(
+            crate::lang::t("当前页没有识别到文字。", "No text recognized on this page.").into(),
+        );
     }
     Ok(result)
 }
@@ -154,9 +172,18 @@ pub fn extract(data: &[u8], id: i64) -> Result<Vec<Annotation>, String> {
             ..Default::default()
         },
     )
-    .map_err(|_| "此 PDF 没有可读取的文字层，请按页识别。")?;
+    .map_err(|_| {
+        crate::lang::t(
+            "此 PDF 没有可读取的文字层，请按页识别。",
+            "No readable text layer. Try recognizing individual pages.",
+        )
+    })?;
     if doc.is_encrypted() {
-        return Err("无法索引受密码保护的 PDF。".into());
+        return Err(crate::lang::t(
+            "无法索引受密码保护的 PDF。",
+            "Cannot index a password-protected PDF.",
+        )
+        .into());
     }
     let mut size = 0;
     let mut pages = vec![];
@@ -179,7 +206,11 @@ pub fn extract(data: &[u8], id: i64) -> Result<Vec<Annotation>, String> {
         }
     }
     if pages.is_empty() {
-        return Err("此 PDF 没有可索引的文字层，请在阅读时按页识别。".into());
+        return Err(crate::lang::t(
+            "此 PDF 没有可索引的文字层，请在阅读时按页识别。",
+            "No text layer to index. Try recognizing individual pages.",
+        )
+        .into());
     }
     Ok(pages)
 }
@@ -234,12 +265,17 @@ impl Reader {
 }
 impl App {
     pub fn read_item(&mut self, id: i64, page: u32) -> Result<(), String> {
-        let item = self.history.entry(id).ok_or("找不到资料。")?;
+        let item = self
+            .history
+            .entry(id)
+            .ok_or(crate::lang::t("找不到资料。", "Source not found."))?;
         if !readable(&item.name) {
             self.compare(id);
             return Ok(());
         }
-        let p = self.project().ok_or("请先打开项目。")?;
+        let p = self
+            .project()
+            .ok_or(crate::lang::t("请先打开项目。", "Open a project first."))?;
         let bytes = essay_history::contents(&p.dir(), id).map_err(|e| e.to_string())?;
         let pdf = item.name.to_lowercase().ends_with(".pdf");
         let reference = item.kind == "reference.added";
@@ -275,13 +311,9 @@ impl App {
         if !self.reader.job.as_ref().is_some_and(|j| j.is_finished()) {
             return;
         }
-        let result = self
-            .reader
-            .job
-            .take()
-            .unwrap()
-            .join()
-            .unwrap_or_else(|_| Err("无法读取页面。".into()));
+        let result = self.reader.job.take().unwrap().join().unwrap_or_else(|_| {
+            Err(crate::lang::t("无法读取页面。", "Could not load this page.").into())
+        });
         match result {
             Ok(page) => {
                 self.reader.total = page.total;
@@ -324,7 +356,11 @@ impl App {
         }
         .to_owned();
         if !self.reader.reference || content.is_empty() {
-            return Err("请先输入内容或识别当前页。".into());
+            return Err(crate::lang::t(
+                "请先输入内容或识别当前页。",
+                "Enter text or recognize the current page first.",
+            )
+            .into());
         }
         let annotation = Annotation {
             id,
@@ -350,7 +386,7 @@ impl App {
 impl Reader {
     pub fn report(bytes: Arc<Vec<u8>>) -> Self {
         let mut reader = Reader {
-            name: "老师收到的 PDF".into(),
+            name: crate::lang::t("老师收到的 PDF", "Teacher’s PDF Preview").into(),
             pdf: true,
             data: bytes,
             ..Default::default()

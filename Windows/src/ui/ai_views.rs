@@ -1,9 +1,9 @@
 use super::*;
+use crate::lang::{duration, interval, status as label};
 use activity_editor::Command as C;
 use essay_history::{
-    ai::{label, Total, Visit},
+    ai::{Total, Visit},
     catalog::CATALOG,
-    report::{duration, interval},
 };
 
 enum Row<'a> {
@@ -15,18 +15,30 @@ impl Studio<'_> {
     pub(super) fn ai_activity(&mut self, r: Rect) {
         let c = r.inset(22., 0.);
         let a = self.a;
-        self.d
-            .text(c.row(16., 31.), "活动统计", font(19).bold(), self.p.text);
+        self.d.text(
+            c.row(16., 31.),
+            crate::lang::t("活动统计", "Activity"),
+            font(19).bold(),
+            self.p.text,
+        );
         self.button(
             c.at(c.w - 215., 17., 130., 29.),
-            "手动添加说明…",
+            crate::lang::t("手动添加说明…", "Add note…"),
             Action::Ai(C::Manual),
         );
-        self.primary(c.at(c.w - 74., 17., 74., 29.), "完成", Action::Dismiss);
+        self.primary(
+            c.at(c.w - 74., 17., 74., 29.),
+            crate::lang::t("完成", "Done"),
+            Action::Dismiss,
+        );
         let legacy = a
             .project()
             .is_some_and(|p| !p.apps.is_empty() || p.counts.iter().any(|&v| v > 0));
-        let tabs = ["AI 使用", "学生声明", "其他活动"];
+        let tabs = [
+            crate::lang::t("AI 使用", "AI Use"),
+            crate::lang::t("学生声明", "Student notes"),
+            crate::lang::t("其他活动", "Other activity"),
+        ];
         self.segments(
             c.row(61., 30.),
             &tabs[..if legacy { 3 } else { 2 }],
@@ -42,9 +54,9 @@ impl Studio<'_> {
         self.d.text(
             c.row(c.h - 37., 21.),
             if a.ai.page == 3 {
-                "旧版仅保存汇总数据，无法推算每次停留。"
+                crate::lang::t("旧版仅保存汇总数据，无法推算每次停留。","Older versions saved totals only. Individual intervals are unknown.")
             } else {
-                "前台停留不能证明使用了 AI。你可以说明用途、标为只是浏览，或更正误判。"
+                crate::lang::t("前台停留不能证明使用了 AI。你可以说明用途、标为只是浏览，或更正误判。","Foreground time cannot prove AI use. Explain your purpose, mark browsing only or correct a mismatch.")
             },
             font(12),
             self.p.secondary,
@@ -58,8 +70,11 @@ impl Studio<'_> {
             self.empty(
                 view,
                 Icon::Clock,
-                "尚无前台活动",
-                "你可以在这里解释一次访问，也可以手动添加说明。",
+                crate::lang::t("尚无前台活动", "No foreground activity yet"),
+                crate::lang::t(
+                    "你可以在这里解释一次访问，也可以手动添加说明。",
+                    "You can explain a visit here or add a note manually.",
+                ),
             );
             return;
         }
@@ -110,12 +125,15 @@ impl Studio<'_> {
                             13.,
                             u.p.secondary,
                         );
-                        let channels = [(g.desktop, "桌面"), (g.web, "网页")]
-                            .into_iter()
-                            .filter(|(ms, _)| *ms > 0)
-                            .map(|(ms, name)| format!("{name} {}", duration(ms)))
-                            .collect::<Vec<_>>()
-                            .join("   ·   ");
+                        let channels = [
+                            (g.desktop, crate::lang::t("桌面", "Desktop")),
+                            (g.web, crate::lang::t("网页", "Web")),
+                        ]
+                        .into_iter()
+                        .filter(|(ms, _)| *ms > 0)
+                        .map(|(ms, name)| format!("{name} {}", duration(ms)))
+                        .collect::<Vec<_>>()
+                        .join("   ·   ");
                         u.d.text(
                             cell.at(34., 6., cell.w - 280., 22.),
                             &g.tool,
@@ -130,7 +148,7 @@ impl Studio<'_> {
                         );
                         u.d.text(
                             cell.at(cell.w - 231., 0., 73., 58.),
-                            &format!("{} 次", g.count),
+                            &translated_format!("{} 次", "× {}", g.count),
                             font(13).right(),
                             u.p.secondary,
                         );
@@ -144,7 +162,10 @@ impl Studio<'_> {
                     }
                     Row::Excluded => u.d.text(
                         cell.inset(12., 0.),
-                        "识别有误 · 不计入统计与报告",
+                        crate::lang::t(
+                            "识别有误 · 不计入统计与报告",
+                            "Incorrect match · Excluded from totals and report",
+                        ),
                         font(13).strong(),
                         u.p.secondary,
                     ),
@@ -154,7 +175,7 @@ impl Studio<'_> {
                         } else {
                             interval(v)
                         };
-                        let meta = [label(&v.status), &v.purpose]
+                        let meta = [label(&v.status), crate::lang::purpose(&v.purpose)]
                             .into_iter()
                             .filter(|s| !s.is_empty())
                             .collect::<Vec<_>>()
@@ -167,7 +188,10 @@ impl Studio<'_> {
                         );
                         let missing = essay_history::disclosure::needs_reason(v);
                         let meta = if missing {
-                            format!("{meta}    未说明理由")
+                            translated_format!(
+                                "{meta}    未说明理由",
+                                "{meta}    Reason not provided"
+                            )
                         } else {
                             meta
                         };
@@ -180,16 +204,16 @@ impl Studio<'_> {
                         if v.note > 0 {
                             u.link(
                                 cell.at(cell.w - 190., 15., 73., 28.),
-                                "时间线",
+                                crate::lang::t("时间线", "Timeline"),
                                 Action::Ai(C::Timeline(v.note)),
                             );
                         }
                         u.button(
                             cell.at(cell.w - 112., 15., 105., 28.),
                             if v.note == 0 {
-                                "添加说明…"
+                                crate::lang::t("添加说明…", "Add Note…")
                             } else {
-                                "查看与编辑…"
+                                crate::lang::t("查看与编辑…", "View and edit…")
                             },
                             Action::Ai(C::Visit(v.id)),
                         );
@@ -207,8 +231,11 @@ impl Studio<'_> {
             self.empty(
                 area,
                 Icon::Document,
-                "还没有学生说明",
-                "可以手动添加，也可以从一次前台时段开始。",
+                crate::lang::t("还没有学生说明", "No student notes yet"),
+                crate::lang::t(
+                    "可以手动添加，也可以从一次前台时段开始。",
+                    "Add a note manually or start from a foreground interval.",
+                ),
             );
             return;
         }
@@ -229,10 +256,15 @@ impl Studio<'_> {
                     } else {
                         &s.tool
                     };
-                    let stamp = format!(
+                    let stamp = translated_format!(
                         "{} · {}第 {} 稿",
+                        "{} · {}Revision {}",
                         display_time(&n.time),
-                        if n.current { "" } else { "旧稿 · " },
+                        if n.current {
+                            ""
+                        } else {
+                            crate::lang::t("旧稿 · ", "Previous revision · ")
+                        },
                         n.revision
                     );
                     u.d.text(
@@ -250,11 +282,11 @@ impl Studio<'_> {
                     let detail = format!(
                         "{}  {}  {}  {}",
                         label(&s.status),
-                        s.purpose,
+                        crate::lang::purpose(&s.purpose),
                         if n.images.is_empty() {
                             String::new()
                         } else {
-                            format!("{} 张截图", n.images.len())
+                            translated_format!("{} 张截图", "{} images", n.images.len())
                         },
                         essay_history::report::markdown(&s.markdown)
                             .split_whitespace()
@@ -270,18 +302,18 @@ impl Studio<'_> {
                     );
                     u.link(
                         r.at(0., 74., 107., 26.),
-                        "查看与编辑…",
+                        crate::lang::t("查看与编辑…", "View and edit…"),
                         Action::Ai(C::Edit(n.id)),
                     );
                     u.link(
                         r.at(113., 74., 72., 26.),
-                        "时间线",
+                        crate::lang::t("时间线", "Timeline"),
                         Action::Ai(C::Timeline(n.id)),
                     );
                     if s.visit > 0 {
                         u.link(
                             r.at(193., 74., 115., 26.),
-                            "查看前台时段",
+                            crate::lang::t("查看前台时段", "View activity"),
                             Action::Ai(C::Locate(s.visit)),
                         );
                     }
@@ -289,9 +321,9 @@ impl Studio<'_> {
                         u.check(
                             r.at(r.w - 125., 74., 125., 26.),
                             if included {
-                                "已加入报告"
+                                crate::lang::t("已加入报告", "In report")
                             } else {
-                                "加入报告"
+                                crate::lang::t("加入报告", "Add to Report")
                             },
                             included,
                             Action::Ai(C::Include(n.id, !included)).when(!a.history.busy()),
@@ -304,15 +336,19 @@ impl Studio<'_> {
     }
     pub(super) fn tool_settings(&mut self, r: Rect) {
         let a = self.a;
-        self.field(r.at(0., 1., r.w - 146., 29.), Field::AiQuery, "搜索工具");
+        self.field(
+            r.at(0., 1., r.w - 146., 29.),
+            Field::AiQuery,
+            crate::lang::t("搜索工具", "Search tools"),
+        );
         self.button(
             r.at(r.w - 132., 1., 132., 29.),
-            "浏览器扩展…",
+            crate::lang::t("浏览器扩展…", "Browser Extension…"),
             Action::Ai(C::Folder),
         );
         self.d.text(
             r.row(36., 36.),
-            "网站需单独授权。仅识别获准的前台标签页。关闭工具计时后，屏幕仍会按录制范围截图。",
+            crate::lang::t("网站需单独授权。仅识别获准的前台标签页。关闭工具计时后，屏幕仍会按录制范围截图。","Site access is required separately. Only the active, permitted tab can report a tool. Turning off a tool stops its timer, not screen capture."),
             font(12).wrap(),
             self.p.secondary,
         );
@@ -327,7 +363,12 @@ impl Studio<'_> {
             .collect();
         let list = r.row(78., r.h - 78.);
         if tools.is_empty() {
-            self.empty(list, Icon::Search, "没有匹配的工具", "仍可手动添加说明。");
+            self.empty(
+                list,
+                Icon::Search,
+                crate::lang::t("没有匹配的工具", "No matching tools"),
+                crate::lang::t("仍可手动添加说明。", "You can still add a note manually."),
+            );
             return;
         }
         self.scroll(list, Zone::Modal, 41. * tools.len() as f32, |u, start| {
@@ -337,10 +378,10 @@ impl Studio<'_> {
                     continue;
                 }
                 let source = match (!t.windows.is_empty(), !t.web.is_empty()) {
-                    (true, true) => "桌面 · 网页",
-                    (true, false) => "桌面",
-                    (false, true) => "网页",
-                    _ => "手动补记",
+                    (true, true) => crate::lang::t("桌面 · 网页", "Desktop · Web"),
+                    (true, false) => crate::lang::t("桌面", "Desktop"),
+                    (false, true) => crate::lang::t("网页", "Web"),
+                    _ => crate::lang::t("手动补记", "Manual"),
                 };
                 if t.windows.is_empty() && t.web.is_empty() {
                     u.d.text(
@@ -360,7 +401,7 @@ impl Studio<'_> {
                 if t.category == "multi" {
                     u.d.text(
                         row.at(row.w - 222., 0., 110., 39.),
-                        "多用途工具",
+                        crate::lang::t("多用途工具", "Multi-purpose"),
                         font(12),
                         u.p.secondary,
                     );
@@ -382,21 +423,25 @@ impl Studio<'_> {
         let [keys, clicks, scroll, distance] = p.counts;
         self.d.text(
             r.row(3., 24.),
-            "旧版输入统计 · 已停止采集",
+            crate::lang::t(
+                "旧版输入统计 · 已停止采集",
+                "Legacy input totals · No longer collected",
+            ),
             font(14).bold(),
             self.p.text,
         );
         self.d.text(
             r.row(34., 24.),
-            &format!(
-                "按键 {keys} 次    点击 {clicks} 次    滚动 {scroll} 次    移动 {distance} px"
+            &translated_format!(
+                "按键 {keys} 次    点击 {clicks} 次    滚动 {scroll} 次    移动 {distance} px",
+                "Keys {keys}    Clicks {clicks}    Scrolls {scroll}    Distance {distance} px"
             ),
             font(13),
             self.p.secondary,
         );
         self.d.text(
             r.row(80., 24.),
-            "应用使用时长 · 汇总",
+            crate::lang::t("应用使用时长 · 汇总", "App time · Totals"),
             font(14).bold(),
             self.p.text,
         );

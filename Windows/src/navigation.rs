@@ -86,7 +86,10 @@ impl Summary {
     }
 }
 impl App {
-    pub fn init(&mut self) {
+    pub fn open_projects(&mut self) {
+        if !self.gate.ready() {
+            return;
+        }
         self.author = appearance::Author::load();
         self.targets.refresh(true);
         if let Ok(entries) = fs::read_dir(root()) {
@@ -108,7 +111,11 @@ impl App {
             .sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(b.id.cmp(&a.id)));
         let selected = self.projects.iter().position(|p| !p.archived).unwrap_or(0);
         self.activate(selected);
-        if self.author.seen.is_empty() {
+        if self.author.seen.is_empty()
+            && self.author.name.is_empty()
+            && !self.author.has_picture
+            && self.projects.is_empty()
+        {
             self.prepare_author();
             self.panels.push(Panel::Welcome(0));
         }
@@ -223,7 +230,10 @@ impl App {
         if let Some(p) = self.projects.get_mut(self.selected) {
             p.updated_at = Some(now());
             if let Err(e) = p.save() {
-                self.fail(format!("项目保存失败。{e}"))
+                self.fail(translated_format!(
+                    "项目保存失败。{e}",
+                    "Could not save project. {e}"
+                ))
             }
         }
         self.timeline_rows();
@@ -231,7 +241,11 @@ impl App {
     }
     pub fn create(&mut self, title: &str, interval: u64) -> Result<(), String> {
         if title.trim().is_empty() || self.locked() {
-            return Err("请先结束录制和后台操作，并填写项目名称。".into());
+            return Err(crate::lang::t(
+                "请先结束录制和后台操作，并填写项目名称。",
+                "Stop recording, wait for background work and enter a project name.",
+            )
+            .into());
         }
         let mut p = Project {
             id: stamp(),
@@ -248,9 +262,16 @@ impl App {
     }
     pub fn archive(&mut self, index: usize) -> Result<(), String> {
         if self.locked() {
-            return Err("请先停止录制并等待后台操作完成。".into());
+            return Err(crate::lang::t(
+                "请先停止录制并等待后台操作完成。",
+                "Stop recording and wait for background work to finish.",
+            )
+            .into());
         }
-        let p = self.projects.get_mut(index).ok_or("找不到项目。")?;
+        let p = self
+            .projects
+            .get_mut(index)
+            .ok_or(crate::lang::t("找不到项目。", "Project not found."))?;
         let mut updated = p.clone();
         updated.archived = !p.archived;
         updated.events.push(ProjectEvent {
@@ -281,12 +302,24 @@ impl App {
     }
     pub fn delete_project(&mut self, index: usize) -> Result<(), String> {
         if self.locked() {
-            return Err("请先停止录制并等待后台操作完成。".into());
+            return Err(crate::lang::t(
+                "请先停止录制并等待后台操作完成。",
+                "Stop recording and wait for background work to finish.",
+            )
+            .into());
         }
-        let dir = self.projects.get(index).ok_or("项目不存在")?.dir();
+        let dir = self
+            .projects
+            .get(index)
+            .ok_or(crate::lang::t("项目不存在", "Project not found"))?
+            .dir();
         let folder = dir.join("Managed");
         if folder.exists() && !fs::read_dir(&folder).is_ok_and(|mut items| items.next().is_none()) {
-            return Err("请先移出托管文件，再删除项目。".into());
+            return Err(crate::lang::t(
+                "请先移出托管文件，再删除项目。",
+                "Move managed documents before deleting this project.",
+            )
+            .into());
         }
         fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
         self.projects.remove(index);
@@ -296,7 +329,11 @@ impl App {
     }
     pub fn import(&mut self, file: &str) -> Result<(), String> {
         if self.locked() {
-            return Err("请先停止录制，再导入归档。".into());
+            return Err(crate::lang::t(
+                "请先停止录制，再导入归档。",
+                "Stop recording before importing an archive.",
+            )
+            .into());
         }
         fs::create_dir_all(root()).map_err(|e| e.to_string())?;
         let state =
@@ -309,7 +346,10 @@ impl App {
         self.projects.insert(0, project);
         self.activate(0);
         if has_heic {
-            self.message("已保留 HEIC 原件。部分设备需要安装系统 HEIF 扩展才能预览。")
+            self.message(crate::lang::t(
+                "已保留 HEIC 原件。部分设备需要安装系统 HEIF 扩展才能预览。",
+                "HEIC originals retained. Previewing may require the system HEIF extension.",
+            ))
         }
         Ok(())
     }

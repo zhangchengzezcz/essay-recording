@@ -70,3 +70,25 @@ for (const [url,answer] of [
   assert(!/SECRET|PRIVATE|https:|tabId|windowId/.test(JSON.stringify(sent)));
   console.log("Verified browser manifests, origin, "+catalog.routes.length+" routes, exclusions, focus, switching, revoke and privacy");
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// Bulk permission is explicit and bounded by the shipping catalog. Merely
+// opening the popup does not request any site permissions.
+(async function() {
+  const elements = new Map();
+  const node = () => ({append(){}, replaceChildren(){}, style:{}, value:"", textContent:""});
+  const get = key => { if(!elements.has(key)) elements.set(key,node()); return elements.get(key); };
+  const document = {documentElement:{},querySelector:get,querySelectorAll:()=>[],createDocumentFragment:node,createElement:node};
+  let requested = [], granted = [];
+  const browser = {i18n:{getUILanguage:()=>"en-US"}, permissions:{
+    getAll:async()=>({origins:granted}), request:async v=>{ requested.push([...v.origins]); granted=[...v.origins]; return true; },
+    remove:async()=>true,
+  }};
+  vm.runInNewContext(read("chromium","catalog.js")+"\n"+read("chromium","popup.js"),{document,browser});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(requested.length,0,"opening popup must not request permissions");
+  await get("#grant-all").onclick();
+  assert.equal(requested.length,1);
+  assert.deepEqual(requested[0].sort(),manifest.optional_host_permissions.slice().sort());
+  assert(get("#grant-all").disabled);
+  console.log("Explicit catalog-wide grant and initial permission boundary verified");
+})().catch(error=>{console.error(error);process.exitCode=1;});

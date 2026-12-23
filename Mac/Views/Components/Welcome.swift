@@ -96,6 +96,8 @@ struct WelcomeView: View {
     @AppStorage("local.portrait") private var portrait: Data?
     @AppStorage("local.symbol") private var symbol = "person.fill"
     @State private var step = 0
+    @State private var policies = false
+    @State private var permissions = false
     @State private var picked: PhotosPickerItem?
     @State private var draft = ""
     @State private var selectedImage: Data?
@@ -321,8 +323,10 @@ struct WelcomeView: View {
             }
             Divider()
             HStack {
-                Text(L10n.text("Your data stays on this device."))
-                    .font(.caption).foregroundStyle(.secondary)
+                Button(L10n.text("Agreements")) { policies = true }.buttonStyle(.borderless)
+                    .sheet(isPresented: $policies) { AgreementLibrary(gate: .shared) }
+                Button(L10n.text("Permissions")) { permissions = true }.buttonStyle(.borderless)
+                    .sheet(isPresented: $permissions) { PermissionGuide(manage: true) { permissions = false } }
                 Spacer()
                 Button(L10n.text("Cancel")) { finish(save: false) }.keyboardShortcut(.cancelAction)
                 Button(L10n.text("Save")) { finish(save: true) }

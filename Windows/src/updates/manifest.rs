@@ -6,7 +6,12 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 const PUBLIC_KEY: &str = "iSXdJHdy0W6/o6ex7EUFYxXp1ngqtV1OXO4WaekZdcE=";
-const INVALID: &str = "无法验证更新。未安装任何内容，请稍后重试。";
+fn invalid() -> &'static str {
+    crate::lang::t(
+        "无法验证更新。未安装任何内容，请稍后重试。",
+        "Update could not be verified. Nothing was installed. Try again later.",
+    )
+}
 pub const RELEASES: &str = "/zhangchengzezcz/essay-recording/releases/";
 pub const FEED: &str =
     "/zhangchengzezcz/essay-recording/releases/latest/download/windows-update.json";
@@ -37,14 +42,14 @@ fn version(value: &str) -> Result<[u32; 3], String> {
     let mut numbers = [0; 3];
     let mut parts = value.split('.');
     for field in &mut numbers {
-        let part = parts.next().ok_or(INVALID)?;
-        *field = part.parse::<u32>().map_err(|_| INVALID)?;
+        let part = parts.next().ok_or(invalid())?;
+        *field = part.parse::<u32>().map_err(|_| invalid())?;
         if field.to_string() != part {
-            return Err(INVALID.into());
+            return Err(invalid().into());
         }
     }
     if parts.next().is_some() {
-        return Err(INVALID.into());
+        return Err(invalid().into());
     }
     Ok(numbers)
 }
@@ -57,26 +62,26 @@ pub(super) fn obsolete(value: &str) -> bool {
 fn verify(data: &[u8], signature: &str) -> Result<(), String> {
     let key: [u8; 32] = STANDARD
         .decode(PUBLIC_KEY)
-        .map_err(|_| INVALID)?
+        .map_err(|_| invalid())?
         .try_into()
-        .map_err(|_| INVALID)?;
-    let bytes = STANDARD.decode(signature).map_err(|_| INVALID)?;
-    let signature = Signature::from_slice(&bytes).map_err(|_| INVALID)?;
+        .map_err(|_| invalid())?;
+    let bytes = STANDARD.decode(signature).map_err(|_| invalid())?;
+    let signature = Signature::from_slice(&bytes).map_err(|_| invalid())?;
     VerifyingKey::from_bytes(&key)
-        .map_err(|_| INVALID)?
+        .map_err(|_| invalid())?
         .verify_strict(data, &signature)
-        .map_err(|_| INVALID.into())
+        .map_err(|_| invalid().into())
 }
 
 impl Manifest {
     pub fn read(raw: &[u8]) -> Result<Self, String> {
         if raw.len() > MAX_FEED {
-            return Err(INVALID.into());
+            return Err(invalid().into());
         }
-        let envelope: Envelope = serde_json::from_slice(raw).map_err(|_| INVALID)?;
-        let payload = STANDARD.decode(envelope.payload).map_err(|_| INVALID)?;
+        let envelope: Envelope = serde_json::from_slice(raw).map_err(|_| invalid())?;
+        let payload = STANDARD.decode(envelope.payload).map_err(|_| invalid())?;
         verify(&payload, &envelope.signature)?;
-        let data: Self = serde_json::from_slice(&payload).map_err(|_| INVALID)?;
+        let data: Self = serde_json::from_slice(&payload).map_err(|_| invalid())?;
         if data.schema != 1
             || data.product != "com.zhangchengze.essayrecording"
             || data.platform != "windows-x64"
@@ -84,7 +89,7 @@ impl Manifest {
             || data.sha256.len() != 64
             || data.notes.chars().count() > 400
         {
-            return Err(INVALID.into());
+            return Err(invalid().into());
         }
         version(&data.version)?;
         Ok(data)
@@ -103,7 +108,7 @@ impl Manifest {
             || !bytes.starts_with(b"MZ")
             || format!("{:x}", Sha256::digest(bytes)) != self.sha256
         {
-            return Err(INVALID.into());
+            return Err(invalid().into());
         }
         verify(bytes, &self.installer_signature)
     }

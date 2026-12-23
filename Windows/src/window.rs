@@ -699,7 +699,7 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
                 win.tray.sync(hwnd, &win.app);
                 if !win.tray.available() {
                     win.app.event("capture.hidden", "");
-                    win.app.pause("系统托盘不可用，录制已暂停。");
+                    win.app.pause(crate::lang::t("系统托盘不可用，录制已暂停。","System tray unavailable. Recording paused."));
                 }
                 win.invalidate()
             }
@@ -719,6 +719,7 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
                 win.invalidate()
             }
             WM_THEMECHANGED | WM_SYSCOLORCHANGE | WM_SETTINGCHANGE => {
+                win.app.gate.language.apply();
                 win.mode = Mode::system();
                 win.mode.apply(hwnd);
                 win.invalidate()
@@ -789,7 +790,7 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
                 {
                     if !win.app.paused {
                         win.app.event("capture.hidden", "");
-                        win.app.pause("系统托盘不可用，录制已暂停。");
+                        win.app.pause(crate::lang::t("系统托盘不可用，录制已暂停。","System tray unavailable. Recording paused."));
                     }
                     tray::show(hwnd);
                 }
@@ -847,13 +848,13 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
                         ShowWindow(hwnd, SW_HIDE);
                     } else {
                         win.app
-                            .pause("无法显示系统托盘，录制已暂停。请先停止录制再关闭窗口。");
+                            .pause(crate::lang::t("无法显示系统托盘，录制已暂停。请先停止录制再关闭窗口。","Tray unavailable. Recording paused. Stop recording before closing this window."));
                         win.invalidate();
                     }
                     return Some(0);
                 }
                 if win.app.busy() {
-                    win.app.fail("正在处理项目，请等当前操作完成后再关闭。");
+                    win.app.fail(crate::lang::t("正在处理项目，请等当前操作完成后再关闭。","Wait for the current task to finish before closing."));
                     win.invalidate();
                     return Some(0);
                 }
@@ -864,7 +865,7 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
                     if win.app.panel() == Some(Panel::Statement) {
                         win.app.open_panel(Panel::Confirm(Confirm::DiscardNote));
                     } else if win.app.panel() != Some(Panel::Confirm(Confirm::DiscardNote)) {
-                        win.app.fail("请先完成或取消当前说明的编辑。");
+                        win.app.fail(crate::lang::t("请先完成或取消当前说明的编辑。","Finish or cancel your note first."));
                     }
                     win.invalidate();
                     return Some(0);
@@ -872,7 +873,9 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: usize, l: isize) -> 
                 win.app.stop();
                 win.tray.remove(hwnd);
                 win.edit = None;
-                let _ = fs::remove_file(appearance::draft());
+                if win.app.gate.ready() {
+                    let _ = fs::remove_file(appearance::draft());
+                }
                 DestroyWindow(hwnd);
             }
             _ => return None,
@@ -949,10 +952,15 @@ unsafe fn open() -> Result<(), String> {
     );
     let mode = Mode::system();
     mode.apply(hwnd);
-    let canvas = Canvas::new().map_err(|e| format!("无法初始化 Direct2D。{e}"))?;
+    let canvas = Canvas::new().map_err(|e| {
+        translated_format!(
+            "无法初始化 Direct2D。{e}",
+            "Cannot initialize Direct2D. {e}"
+        )
+    })?;
     let mut app = App::default();
     app.init();
-    app.updates = updates::Manager::load();
+
     let win = Window {
         hwnd,
         app,
@@ -1011,7 +1019,11 @@ pub fn run() -> Result<(), String> {
         }
         let init = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
         if init < 0 {
-            return Err("无法初始化 Windows COM。".into());
+            return Err(crate::lang::t(
+                "无法初始化 Windows COM。",
+                "Cannot initialize Windows COM.",
+            )
+            .into());
         }
         let result = open();
         CoUninitialize();

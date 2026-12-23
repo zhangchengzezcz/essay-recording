@@ -1,6 +1,6 @@
 use super::*;
 use essay_history::{Entry, Source};
-use menus::METHODS;
+use menus::methods;
 
 fn doc_icon(name: &str) -> Icon {
     if name.starts_with("http://") || name.starts_with("https://") {
@@ -24,30 +24,36 @@ impl Studio<'_> {
                 .icon(block.row(0., 52.), Icon::FolderAdd, 49., self.p.accent);
             self.d.text(
                 block.row(65., 27.),
-                "从写作文件夹开始",
+                crate::lang::t("从写作文件夹开始", "Start with a writing folder"),
                 font(18).strong().center(),
                 self.p.text,
             );
             self.d.text(
                 block.row(103., 19.),
-                "继续在 Word、Pages 或 WPS 中写作。",
+                crate::lang::t(
+                    "继续在 Word、Pages 或 WPS 中写作。",
+                    "Keep writing in Word, Pages or WPS.",
+                ),
                 font(13).center(),
                 self.p.secondary,
             );
             self.d.text(
                 block.row(125., 19.),
-                "在这里对比已保存的版本，原件留在原处。",
+                crate::lang::t(
+                    "在这里对比已保存的版本，原件留在原处。",
+                    "Compare saved versions here. Originals stay in place.",
+                ),
                 font(13).center(),
                 self.p.secondary,
             );
             self.primary(
                 rect(block.cx() - 147., block.y + 166., 145., 31.),
-                "关联本地文件夹…",
+                crate::lang::t("关联本地文件夹…", "Link folder…"),
                 Action::Bind.when(ready && !a.running),
             );
             self.button(
                 rect(block.cx() + 10., block.y + 166., 137., 31.),
-                "使用托管文件夹",
+                crate::lang::t("使用托管文件夹", "Managed folder"),
                 Action::Open(Panel::Confirm(Confirm::Managed)).when(ready && !a.running),
             );
             return;
@@ -56,7 +62,7 @@ impl Studio<'_> {
         if research {
             self.d.text(
                 bar.at(0., 0., 49., 28.),
-                "资料库",
+                crate::lang::t("资料库", "Research"),
                 font(14).strong(),
                 self.p.text,
             );
@@ -69,18 +75,18 @@ impl Studio<'_> {
             self.field(
                 bar.at(bar.w - 318., 0., 190., 28.),
                 Field::Query,
-                "搜索资料与正文",
+                crate::lang::t("搜索资料与正文", "Search sources and text"),
             );
             self.popup(
                 bar.at(bar.w - 116., 1., 116., 26.),
-                "添加资料",
+                crate::lang::t("添加资料", "Add sources"),
                 Some(Icon::Plus),
                 Popup::Add,
                 ready,
             );
         } else {
             let root = if unbound {
-                "关联文件夹"
+                crate::lang::t("关联文件夹", "Link Folder")
             } else {
                 file_title(&state.root)
             };
@@ -96,9 +102,9 @@ impl Studio<'_> {
                 self.control(
                     bar.at(168., 1., 108., 26.),
                     if a.library.all {
-                        "当前文件"
+                        crate::lang::t("当前文件", "Current Files")
                     } else {
-                        "全部历史"
+                        crate::lang::t("全部历史", "All Versions")
                     },
                     Some(if a.library.all {
                         Icon::Folder
@@ -121,11 +127,15 @@ impl Studio<'_> {
                     .last_mut()
                     .filter(|h| matches!(h.action, Action::Run("rescan", _)))
                 {
-                    hit.label = "重新检查全部文件".into()
+                    hit.label = crate::lang::t("重新检查全部文件", "Recheck files").into()
                 }
             }
             let w = (right - 336.).clamp(102., 190.);
-            self.field(bar.at(right - w, 0., w, 28.), Field::Query, "搜索文件")
+            self.field(
+                bar.at(right - w, 0., w, 28.),
+                Field::Query,
+                crate::lang::t("搜索文件", "Search files"),
+            )
         }
         self.divider(r.x, r.y + 54., r.w);
         let mut area = r.row(55., r.h - 55.);
@@ -139,7 +149,7 @@ impl Studio<'_> {
             );
             self.button(
                 warning.at(warning.w - 104., 10., 104., 28.),
-                "重新检查",
+                crate::lang::t("重新检查", "Recheck"),
                 Action::Run("rescan", a.session.clone().unwrap_or_default()).when(ready),
             );
             self.divider(area.x, area.y + 48., area.w);
@@ -162,20 +172,30 @@ impl Studio<'_> {
                 self.empty(
                     r,
                     Icon::Folder,
-                    "文件夹中暂无可记录的文件",
-                    "将文档保存到所选文件夹，录制时会自动检查。",
+                    crate::lang::t("文件夹中暂无可记录的文件","No supported files in this folder"),
+                    crate::lang::t("将文档存入所选文件夹，未录制时也会按设置检查。","Save a document in this folder. Changes are checked even when recording is off."),
                 )
             } else {
-                self.empty(r, Icon::Folder, "没有匹配的文件", "请尝试其他文件名。")
+                self.empty(
+                    r,
+                    Icon::Folder,
+                    crate::lang::t("没有匹配的文件", "No matching files"),
+                    crate::lang::t("请尝试其他文件名。", "Try another file name."),
+                )
             }
             return;
         }
         let w = (r.w * 0.45).clamp(308., 410.);
         let left = r.at(0., 0., r.w - w - 1., r.h);
         let detail = r.at(r.w - w, 0., w, r.h);
-        let title = format!(
+        let title = translated_format!(
             "{} · {} 个文件",
-            if h.managed { "托管" } else { "关联" },
+            "{} · {} files",
+            if h.managed {
+                crate::lang::t("托管", "Managed")
+            } else {
+                crate::lang::t("关联", "Linked")
+            },
             list.len()
         );
         self.d.text(
@@ -194,11 +214,11 @@ impl Studio<'_> {
                 }
                 let f = &h.files[i];
                 let subtitle = if f.pending {
-                    "等待快照".into()
+                    crate::lang::t("等待快照", "Snapshot pending").into()
                 } else if f.hash.is_empty() {
-                    "仅索引".into()
+                    crate::lang::t("仅索引", "Index only").into()
                 } else {
-                    format!("{} 个版本", f.versions)
+                    translated_format!("{} 个版本", "{} versions", f.versions)
                 };
                 let selected = f.resource == a.library.resource;
                 u.document_row(
@@ -266,7 +286,12 @@ impl Studio<'_> {
             .filter(|e| library::is_version(e) && e.name.to_lowercase().contains(&query))
             .collect();
         if versions.is_empty() {
-            self.empty(r, Icon::Clock, "暂无已保存版本", "");
+            self.empty(
+                r,
+                Icon::Clock,
+                crate::lang::t("暂无已保存版本", "No saved versions yet"),
+                "",
+            );
             return;
         }
         self.scroll(r, Zone::Main, versions.len() as f32 * 60. + 20., |u, y| {
@@ -303,7 +328,7 @@ impl Studio<'_> {
                 u.icon_button(
                     row.at(row.w - 50., 14., 38., 30.),
                     Icon::Menu,
-                    "版本操作",
+                    crate::lang::t("版本操作", "Version actions"),
                     Action::Menu(Popup::Version(e.id)),
                 );
                 u.divider(row.x + 46., row.bottom(), row.w - 58.);
@@ -328,7 +353,7 @@ impl Studio<'_> {
         self.icon_button(
             c.at(c.w - 28., 12., 28., 25.),
             Icon::Folder,
-            "在资源管理器中显示",
+            crate::lang::t("在资源管理器中显示", "Show in Explorer"),
             Action::Reveal(index),
         );
         let mut y = 45.;
@@ -339,13 +364,13 @@ impl Studio<'_> {
         }
         self.picker(
             c.at(0., y, 113., 26.),
-            METHODS[a.file_mode()],
+            methods()[a.file_mode()],
             Pick::FileMode,
             ready,
         );
         self.d.text(
             c.at(119., y, c.w - 119., 26.),
-            &format!("{} 个版本", versions.len()),
+            &translated_format!("{} 个版本", "{} versions", versions.len()),
             font(11).right(),
             self.p.secondary,
         );
@@ -359,11 +384,11 @@ impl Studio<'_> {
         else {
             self.d.text(
                 c.row(y, 22.),
-                "没有已保存的版本",
+                crate::lang::t("没有已保存的版本", "No versions saved"),
                 font(14).strong(),
                 self.p.text,
             );
-            self.d.text(c.row(y+34.,100.),"仅索引会记录文件名、大小和变动时间。切换为「保存版本」后，这里将直接显示修改摘要和差异预览。",font(13).wrap(),self.p.secondary);
+            self.d.text(c.row(y+34.,100.),crate::lang::t("仅索引会记录文件名、大小和变动时间。切换为「保存版本」后，这里将直接显示修改摘要和差异预览。","Index Only tracks names, sizes and modification times. Switch to Save Versions for summaries and a preview of changes."),font(13).wrap(),self.p.secondary);
             return;
         };
         let label = a.version_label(e.id);
@@ -372,7 +397,7 @@ impl Studio<'_> {
         self.icon_button(
             c.at(width + 8., y, 30., 26.),
             Icon::Menu,
-            "版本操作",
+            crate::lang::t("版本操作", "Version actions"),
             Action::Menu(Popup::Version(e.id)),
         );
         y += 38.;
@@ -404,11 +429,15 @@ impl Studio<'_> {
         );
         self.d.text(
             detail.at(19., 0., 160., 24.),
-            "校验与详情",
+            crate::lang::t("校验与详情", "Details"),
             font(12),
             self.p.secondary,
         );
-        self.hit(detail, "校验与详情", Action::Toggle(Toggle::Details));
+        self.hit(
+            detail,
+            crate::lang::t("校验与详情", "Details"),
+            Action::Toggle(Toggle::Details),
+        );
         if a.library.details {
             self.d.text(
                 detail.row(25., 18.),
@@ -424,18 +453,18 @@ impl Studio<'_> {
             );
             self.hit(
                 detail.row(44., 18.),
-                "复制 SHA-256",
+                crate::lang::t("复制 SHA-256", "Copy SHA-256"),
                 Action::Copy(e.hash.clone()),
             );
         }
         self.button(
             c.at(0., r.h - 44., 99., 27.),
-            "完整对比…",
+            crate::lang::t("完整对比…", "Compare…"),
             Action::Compare(e.id),
         );
         self.control(
             c.at(c.w - 104., r.h - 44., 104., 27.),
-            "恢复副本…",
+            crate::lang::t("恢复副本…", "Restore Copy…"),
             None,
             Style::Quiet,
             Action::Restore(e.id).when(ready),
@@ -452,9 +481,9 @@ impl Studio<'_> {
             self.d.text(
                 block.row(61., 27.),
                 if first {
-                    "收集写作资料"
+                    crate::lang::t("收集写作资料", "Collect your sources")
                 } else {
-                    "没有匹配的资料"
+                    crate::lang::t("没有匹配的资料", "No matching sources")
                 },
                 font(18).strong().center(),
                 self.p.text,
@@ -462,18 +491,18 @@ impl Studio<'_> {
             if first {
                 self.d.text(
                     block.row(99., 21.),
-                    "保存文章、图片和网页链接，将引用关联到写作版本。",
+                    crate::lang::t("保存文章、图片和网页链接，将引用关联到写作版本。","Save articles, pictures and links. Link citations to versions of your work."),
                     font(13).center(),
                     self.p.secondary,
                 );
                 self.primary(
                     rect(r.cx() - 145., block.y + 136., 172., 30.),
-                    "添加文件夹或文件…",
+                    crate::lang::t("添加文件夹或文件…", "Add files…"),
                     Action::Menu(Popup::Add).when(!a.history.busy()),
                 );
                 self.button(
                     rect(r.cx() + 37., block.y + 136., 108., 30.),
-                    "添加链接…",
+                    crate::lang::t("添加链接…", "Add Link…"),
                     Action::Open(Panel::Note(Prompt::Link)).when(!a.history.busy()),
                 );
             }
@@ -497,7 +526,12 @@ impl Studio<'_> {
                     u.document_row(
                         row,
                         name,
-                        &format!("{} 条笔记 · {} 个关联", source.notes, source.related.len()),
+                        &translated_format!(
+                            "{} 条笔记 · {} 个关联",
+                            "{} notes · {} links",
+                            source.notes,
+                            source.related.len()
+                        ),
                         &date.get(..10).unwrap_or("").replace('-', "/"),
                         source.id == a.library.source,
                     );
@@ -595,11 +629,15 @@ impl Studio<'_> {
             );
             y += citation_h + 14.;
             if e.hash.is_empty() {
-                u.link(rect(c.x, y, 78., 26.), "访问网页", Action::Visit(e.id))
+                u.link(
+                    rect(c.x, y, 78., 26.),
+                    crate::lang::t("访问网页", "Open Website"),
+                    Action::Visit(e.id),
+                )
             } else {
                 u.control(
                     rect(c.x, y, 78., 26.),
-                    "阅读",
+                    crate::lang::t("阅读", "Read"),
                     None,
                     Style::Primary,
                     Action::Read(e.id, 1),
@@ -607,7 +645,7 @@ impl Studio<'_> {
             }
             u.button(
                 rect(c.x + 87., y, 87., 26.),
-                "复制引用",
+                crate::lang::t("复制引用", "Copy Citation"),
                 Action::Copy(src.formatted.clone()),
             );
             u.popup(
@@ -621,7 +659,7 @@ impl Studio<'_> {
             if src.pages > 0 {
                 u.d.text(
                     row(y, 19.),
-                    &format!("已索引 {} 页", src.pages),
+                    &translated_format!("已索引 {} 页", "Indexed {} pages", src.pages),
                     font(11),
                     p.secondary,
                 );
@@ -629,17 +667,25 @@ impl Studio<'_> {
             }
             u.divider(c.x, y, c.w);
             y += 11.;
-            u.d.text(row(y, 25.), "关联版本", font(14).strong(), p.text);
+            u.d.text(
+                row(y, 25.),
+                crate::lang::t("关联版本", "Linked Versions"),
+                font(14).strong(),
+                p.text,
+            );
             u.link(
                 rect(c.end() - 65., y, 65., 25.),
-                "关联…",
+                crate::lang::t("关联…", "Link…"),
                 Action::Open(Panel::Associate(src.id)).when(!h.busy()),
             );
             y += 33.;
             if linked.is_empty() {
                 u.d.text(
                     row(y, 22.),
-                    "可将资料关联到引用它的文档版本。",
+                    crate::lang::t(
+                        "可将资料关联到引用它的文档版本。",
+                        "Link this source to a version that cites it.",
+                    ),
                     font(12),
                     p.secondary,
                 );
@@ -668,32 +714,41 @@ impl Studio<'_> {
                 u.icon_button(
                     rect(c.end() - 33., y + 7., 33., 28.),
                     Icon::Close,
-                    "解除关联",
+                    crate::lang::t("解除关联", "Unlink"),
                     Action::Run("detach", format!("{}\n{}", src.id, v.id)).when(!h.busy()),
                 );
                 y += 48.;
             }
             u.divider(c.x, y + 8., c.w);
             y += 20.;
-            u.d.text(row(y, 25.), "笔记与批注", font(14).strong(), p.text);
+            u.d.text(
+                row(y, 25.),
+                crate::lang::t("笔记与批注", "Notes and Annotations"),
+                font(14).strong(),
+                p.text,
+            );
             u.link(
                 rect(c.end() - 78., y, 78., 25.),
-                "新建笔记",
+                crate::lang::t("新建笔记", "New Note"),
                 Action::Open(Panel::Note(Prompt::Note(src.id))).when(!h.busy()),
             );
             y += 34.;
             if notes.is_empty() {
                 u.d.text(
                     row(y, 20.),
-                    "阅读时可记录页码、摘录和想法。",
+                    crate::lang::t(
+                        "阅读时可记录页码、摘录和想法。",
+                        "Save page numbers, excerpts and ideas as you read.",
+                    ),
                     font(12),
                     p.secondary,
                 );
             }
             for (text, height, annotation, clock) in notes {
                 if let Some(ann) = annotation {
-                    let label = format!(
+                    let label = translated_format!(
                         "第 {} 页{}",
+                        "Page {}{}",
                         ann.page,
                         if ann.source == "ocr" { " · OCR" } else { "" }
                     );
@@ -705,7 +760,11 @@ impl Studio<'_> {
                     y += 24.;
                 }
                 u.d.text(row(y, height), &text, font(13).wrap(), p.text);
-                u.hit(row(y, height), "复制笔记", Action::Copy(text));
+                u.hit(
+                    row(y, height),
+                    crate::lang::t("复制笔记", "Copy note"),
+                    Action::Copy(text),
+                );
                 y += height + 5.;
                 u.d.text(row(y, 18.), &clock, font(11), p.secondary);
                 y += 33.;

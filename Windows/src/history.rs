@@ -2,46 +2,46 @@ use super::*;
 use essay_history::State;
 
 pub(super) fn label(kind: &str) -> &str {
-    if let Some(label) = essay_history::coverage::label(kind, false) {
+    if let Some(label) = essay_history::coverage::label(kind, crate::lang::english()) {
         return label;
     }
     match kind {
-        "file.added" => "新增文件",
-        "file.deleted" => "移除文件",
-        "file.renamed" => "重命名",
-        "file.moved" => "移动文件",
-        "version.saved" => "保存版本",
-        "version.restoredCopy" => "已恢复副本",
-        "reference.added" => "添加资料",
-        "reference.link" => "网页资料",
-        "reference.note" => "资料笔记",
-        "ai.declared" | "ai.note" => "AI 使用说明",
-        "ai.visit" => "AI 工具前台时段",
-        "ai.gap" => "网站识别中断",
-        "ai.resumed" => "网站识别恢复",
-        "workspace.bound" => "关联工作空间",
-        "workspace.unbound" => "解除关联",
-        "file.modified" => "更新文件索引",
-        "version.expired" => "已清理旧版本",
-        "storage.cleaned" => "清理存储空间",
-        "workspace.policy" => "更新记录范围",
-        "reference.citation" => "编辑引用",
-        "reference.associated" => "关联文档版本",
-        "reference.detached" => "取消版本关联",
-        "reference.removed" => "已移除资料",
-        "reference.annotation" => "页面批注",
-        "coverage.gap" => "记录缺口",
-        "coverage.resumed" => "已恢复记录",
-        "session.started" => "开始录制",
-        "session.ended" => "停止录制",
-        "session.paused" => "已暂停",
-        "session.resumed" => "继续录制",
-        "session.interrupted" => "上次会话意外中断",
-        "project.archived" => "已归档",
-        "project.restored" => "取消归档",
-        "capture.skipped" => "跳过相似画面",
-        "capture.excluded" => "隐私保护 · 跳过画面",
-        "capture.failed" => "截图失败",
+        "file.added" => crate::lang::t("新增文件", "File added"),
+        "file.deleted" => crate::lang::t("移除文件", "File removed"),
+        "file.renamed" => crate::lang::t("重命名", "Rename"),
+        "file.moved" => crate::lang::t("移动文件", "File moved"),
+        "version.saved" => crate::lang::t("保存版本", "Save versions"),
+        "version.restoredCopy" => crate::lang::t("已恢复副本", "Copy restored"),
+        "reference.added" => crate::lang::t("添加资料", "Add sources"),
+        "reference.link" => crate::lang::t("网页资料", "Web source"),
+        "reference.note" => crate::lang::t("资料笔记", "Source note"),
+        "ai.declared" | "ai.note" => crate::lang::t("AI 使用说明", "AI notes"),
+        "ai.visit" => crate::lang::t("AI 工具前台时段", "AI tool in foreground"),
+        "ai.gap" => crate::lang::t("网站识别中断", "Website detection interrupted"),
+        "ai.resumed" => crate::lang::t("网站识别恢复", "Website detection resumed"),
+        "workspace.bound" => crate::lang::t("关联工作空间", "Link workspace"),
+        "workspace.unbound" => crate::lang::t("解除关联", "Unlink"),
+        "file.modified" => crate::lang::t("更新文件索引", "File index updated"),
+        "version.expired" => crate::lang::t("已清理旧版本", "Older versions removed"),
+        "storage.cleaned" => crate::lang::t("清理存储空间", "Storage cleanup"),
+        "workspace.policy" => crate::lang::t("更新记录范围", "Tracking settings changed"),
+        "reference.citation" => crate::lang::t("编辑引用", "Edit citation"),
+        "reference.associated" => crate::lang::t("关联文档版本", "Linked document version"),
+        "reference.detached" => crate::lang::t("取消版本关联", "Unlinked version"),
+        "reference.removed" => crate::lang::t("已移除资料", "Source removed"),
+        "reference.annotation" => crate::lang::t("页面批注", "Page annotation"),
+        "coverage.gap" => crate::lang::t("记录缺口", "Gaps"),
+        "coverage.resumed" => crate::lang::t("已恢复记录", "Recording restored"),
+        "session.started" => crate::lang::t("开始录制", "Started recording"),
+        "session.ended" => crate::lang::t("停止录制", "Stopped recording"),
+        "session.paused" => crate::lang::t("已暂停", "Paused"),
+        "session.resumed" => crate::lang::t("继续录制", "Resumed"),
+        "session.interrupted" => crate::lang::t("上次会话意外中断", "Previous session interrupted"),
+        "project.archived" => crate::lang::t("已归档", "Archived"),
+        "project.restored" => crate::lang::t("取消归档", "Restore"),
+        "capture.skipped" => crate::lang::t("跳过相似画面", "Similar image skipped"),
+        "capture.excluded" => crate::lang::t("隐私保护 · 跳过画面", "Private image skipped"),
+        "capture.failed" => crate::lang::t("截图失败", "Capture failed"),
         _ => kind,
     }
 }
@@ -120,7 +120,10 @@ impl App {
         if self.history.busy() {
             if !matches!(op, "search" | "scan" | "batch") {
                 if self.history.archiving() {
-                    self.message("请等待归档完成。");
+                    self.message(crate::lang::t(
+                        "请等待归档完成。",
+                        "Wait for archiving to finish.",
+                    ));
                     return;
                 }
                 self.history.pending.push_back((op, arg));
@@ -129,10 +132,16 @@ impl App {
         }
         if op == "archive" {
             if self.running || self.capture_worker.pending() {
-                self.fail("请先停止录制并等待截图完成。");
+                self.fail(crate::lang::t(
+                    "请先停止录制并等待截图完成。",
+                    "Stop recording and wait for the screenshot to finish.",
+                ));
                 return;
             }
-            self.message("正在导出项目归档…");
+            self.message(crate::lang::t(
+                "正在导出项目归档…",
+                "Exporting project archive…",
+            ));
         }
         self.history.operation = op;
         self.history.argument = if op == "search" {
@@ -148,7 +157,10 @@ impl App {
     }
     pub fn add_batch(&mut self, managed: bool, paths: Vec<PathBuf>) {
         if self.busy() {
-            self.fail("请等待当前操作完成。");
+            self.fail(crate::lang::t(
+                "请等待当前操作完成。",
+                "Wait for the current task to finish.",
+            ));
             return;
         }
         let Some(p) = self.project() else { return };
@@ -172,13 +184,26 @@ impl App {
             let Some(mut state) = last else {
                 return Err(errors.join("\n"));
             };
-            state.message = format!("已添加 {} 个文件。", count - errors.len());
+            state.message = translated_format!(
+                "已添加 {} 个文件。",
+                "Files added: {}.",
+                count - errors.len()
+            );
             if !errors.is_empty() {
-                state.message += &format!("另有 {} 个未添加。{}", errors.len(), errors[0])
+                state.message += &translated_format!(
+                    "另有 {} 个未添加。{}",
+                    " Skipped: {}. {}",
+                    errors.len(),
+                    errors[0]
+                )
             }
             Ok(state)
         }));
-        self.message(format!("正在添加 {} 个文件…", self.history.batch_count));
+        self.message(translated_format!(
+            "正在添加 {} 个文件…",
+            "Adding {} files…",
+            self.history.batch_count
+        ));
     }
     fn complete(&mut self, op: &str, state: State) {
         if op == "ai-note" && self.panel() == Some(Panel::Statement) {
@@ -220,7 +245,10 @@ impl App {
                 self.form.token = state.token.clone();
                 self.open_panel(Panel::Confirm(Confirm::Prune));
             } else {
-                self.message("当前策略下没有可清理的版本。")
+                self.message(crate::lang::t(
+                    "当前策略下没有可清理的版本。",
+                    "There are no versions to remove with these settings.",
+                ))
             }
         }
         let more = state.more
@@ -255,7 +283,10 @@ impl App {
                 .into_iter()
                 .filter(|(id, _)| previous.iter().any(|(old, _)| id == old))
                 .collect();
-            self.message("活动已更新，请核对新的时段。");
+            self.message(crate::lang::t(
+                "活动已更新，请核对新的时段。",
+                "Activity changed. Review the updated intervals.",
+            ));
         }
         self.history.state = state;
         if changed {
@@ -280,7 +311,9 @@ impl App {
             if Some(tag) == self.history.diff_for {
                 self.history.diff = job
                     .join()
-                    .unwrap_or_else(|_| Err("对比中断".into()))
+                    .unwrap_or_else(|_| {
+                        Err(crate::lang::t("对比中断", "Comparison interrupted").into())
+                    })
                     .unwrap_or_else(|e| State {
                         preview: e,
                         ..Default::default()
@@ -291,13 +324,9 @@ impl App {
             self.changed()
         }
         if self.history.job.as_ref().is_some_and(|j| j.is_finished()) {
-            let result = self
-                .history
-                .job
-                .take()
-                .unwrap()
-                .join()
-                .unwrap_or_else(|_| Err("历史操作异常中断。".into()));
+            let result = self.history.job.take().unwrap().join().unwrap_or_else(|_| {
+                Err(crate::lang::t("历史操作异常中断。", "History operation interrupted.").into())
+            });
             let op = self.history.operation;
             if op == "ai-note" {
                 self.editor.saving = false;
@@ -396,9 +425,16 @@ impl App {
 impl App {
     pub fn index_pdf(&mut self, id: i64) -> Result<(), String> {
         if self.history.busy() {
-            return Err("请等待当前操作完成。".into());
+            return Err(crate::lang::t(
+                "请等待当前操作完成。",
+                "Wait for the current task to finish.",
+            )
+            .into());
         }
-        let dir = self.project().ok_or("请先打开项目。")?.dir();
+        let dir = self
+            .project()
+            .ok_or(crate::lang::t("请先打开项目。", "Open a project first."))?
+            .dir();
         self.history.operation = "pages";
         self.history.job = Some(std::thread::spawn(move || {
             let bytes = essay_history::contents(&dir, id).map_err(|e| e.to_string())?;

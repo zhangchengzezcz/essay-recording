@@ -5,7 +5,11 @@ impl Studio<'_> {
     pub(super) fn update_banner(&mut self) {
         let r = self.all.row(0., 24.).center(316., 24.);
         self.d.fill(r, 9., self.p.primary);
-        let message = format!("{}   ·   查看更新", self.a.updates.title());
+        let message = translated_format!(
+            "{}   ·   查看更新",
+            "{}   ·   View update",
+            self.a.updates.title()
+        );
         self.d.text(
             r.inset(10., 0.),
             &message,
@@ -27,35 +31,38 @@ impl Studio<'_> {
         {
             let last = checked
                 .with_timezone(&Local)
-                .format("上次检查时间 %m 月 %d 日 %H:%M")
+                .format(crate::lang::t(
+                    "上次检查时间 %m 月 %d 日 %H:%M",
+                    "Last checked %b %d %H:%M",
+                ))
                 .to_string();
             self.d.text(r.row(35., 18.), &last, font(11), p.secondary);
         }
         self.button(
             r.at(r.w - 107., 15., 107., 28.),
             if state.active() {
-                "查看更新…"
+                crate::lang::t("查看更新…", "Show update")
             } else {
-                "检查更新…"
+                crate::lang::t("检查更新…", "Check now…")
             },
             Action::Update(Command::Show),
         );
         self.check(
             r.row(59., 23.),
-            "自动检查更新",
+            crate::lang::t("自动检查更新", "Automatically check for updates"),
             prefs.automatic,
             Action::Update(Command::ToggleChecks),
         );
         self.check(
             r.row(85., 23.),
-            "自动下载更新",
+            crate::lang::t("自动下载更新", "Download updates automatically"),
             prefs.downloads,
             Action::Update(Command::ToggleDownloads).when(prefs.automatic),
         );
         let detail = if prefs.automatic {
-            "应用运行时每 5 分钟向 GitHub 检查一次。下载完成后会提示你，安装前需确认。"
+            crate::lang::t("应用运行时每 5 分钟向 GitHub 检查一次。下载完成后会提示你，安装前需确认。","Checks GitHub every 5 minutes while running. Downloads are announced and installation needs confirmation.")
         } else {
-            "仍可手动检查更新。"
+            crate::lang::t("仍可手动检查更新。", "You can still check manually.")
         };
         self.d
             .text(r.row(113., 35.), detail, font(11).wrap(), p.secondary);
@@ -94,18 +101,21 @@ impl Studio<'_> {
             Phase::Available => {
                 self.d.text(
                     c.row(168., 32.),
-                    "下载后会检查安装包签名。安装时间由你决定。",
+                    crate::lang::t(
+                        "下载后会检查安装包签名。安装时间由你决定。",
+                        "Downloaded installers are verified. Choose when to install.",
+                    ),
                     font(12),
                     p.secondary,
                 );
                 self.button(
                     row.at(row.w - 244., 0., 115., 30.),
-                    "明天提醒我",
+                    crate::lang::t("明天提醒我", "Tomorrow"),
                     action(Command::Later),
                 );
                 self.primary(
                     row.at(row.w - 118., 0., 118., 30.),
-                    "下载更新",
+                    crate::lang::t("下载更新", "Download"),
                     action(Command::Download),
                 );
             }
@@ -121,35 +131,45 @@ impl Studio<'_> {
                         );
                     }
                 }
-                self.button(row.at(0., 0., 86., 30.), "取消", action(Command::Cancel));
+                self.button(
+                    row.at(0., 0., 86., 30.),
+                    crate::lang::t("取消", "Cancel"),
+                    action(Command::Cancel),
+                );
                 self.button(
                     row.at(row.w - 84., 0., 84., 30.),
-                    "隐藏",
+                    crate::lang::t("隐藏", "Hide"),
                     action(Command::Hide),
                 );
             }
             Phase::Ready => {
                 let detail = if enabled {
-                    "安装包签名已验证。启动安装程序后将退出应用。"
+                    crate::lang::t(
+                        "安装包签名已验证。启动安装程序后将退出应用。",
+                        "Installer signature verified. The app will quit after launching setup.",
+                    )
                 } else {
-                    "请先结束记录，等待保存或导出完成，并关闭编辑窗口。"
+                    crate::lang::t(
+                        "请先结束记录，等待保存或导出完成，并关闭编辑窗口。",
+                        "Stop recording, finish saving or exporting and close any editors.",
+                    )
                 };
                 self.d
                     .text(c.row(168., 36.), detail, font(12).wrap(), p.secondary);
                 self.link(
                     row.at(0., 0., 80., 30.),
-                    "取消更新",
+                    crate::lang::t("取消更新", "Cancel Update"),
                     action(Command::Cancel),
                 );
                 self.button(
                     row.at(row.w - 220., 0., 88., 30.),
-                    "稍后",
+                    crate::lang::t("稍后", "Later"),
                     action(Command::Hide),
                 );
                 // Never treat a stray Enter key as permission to exit and install.
                 self.control(
                     row.at(row.w - 122., 0., 122., 30.),
-                    "退出并安装",
+                    crate::lang::t("退出并安装", "Quit and install"),
                     None,
                     super::controls::Style::Primary,
                     action(Command::Install).when(enabled),
@@ -159,13 +179,13 @@ impl Studio<'_> {
                 if state.phase == Phase::Failed {
                     self.button(
                         row.at(row.w - 190., 0., 94., 30.),
-                        "重新检查",
+                        crate::lang::t("重新检查", "Recheck"),
                         action(Command::Show),
                     );
                 }
                 self.primary(
                     row.at(row.w - 84., 0., 84., 30.),
-                    "完成",
+                    crate::lang::t("完成", "Done"),
                     action(Command::Hide),
                 );
             }

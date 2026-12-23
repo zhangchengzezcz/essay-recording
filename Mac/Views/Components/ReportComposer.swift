@@ -235,6 +235,9 @@ struct ReportComposer: View {
                     Text(L10n.text("%@ recording sessions, %@ gap notices", project.events.filter { $0.kind == "session.started" }.count, gaps))
                     if !options.sessions || !options.includeApps { Text(L10n.text("Some details excluded")).foregroundStyle(.orange) }
                 }.font(.callout)
+                if let overview = RecordingEvidence.overview(project, entries: store.snapshot.entries) {
+                    Text(overview).font(.callout.monospacedDigit()).fixedSize(horizontal: false, vertical: true)
+                }
                 Text(L10n.text("Foreground time is context only. An unrecorded interval says nothing about AI use. Private drafts stay local."))
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }.padding(4).frame(maxWidth: .infinity, alignment: .leading)

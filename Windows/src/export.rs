@@ -90,7 +90,11 @@ pub fn run(
                     rows as i32,
                 )
             } {
-                return Err("无法生成分镜页，请检查图片文件。".into());
+                return Err(crate::lang::t(
+                    "无法生成分镜页，请检查图片文件。",
+                    "Could not create the storyboard. Check the image files.",
+                )
+                .into());
             }
             pages.push(file);
         }
@@ -162,7 +166,7 @@ fn deliver(
 ) -> Result<PathBuf, String> {
     let generated = run(project, kind, options)?;
     if kind == ID_EXPORT_PNG {
-        let mut dir = dest.join(format!("分镜-{}", stamp()));
+        let mut dir = dest.join(translated_format!("分镜-{}", "Storyboard-{}", stamp()));
         fs::create_dir(&dir).map_err(|e| e.to_string())?;
         for entry in fs::read_dir(&generated)
             .map_err(|e| e.to_string())?
@@ -190,7 +194,7 @@ fn deliver(
         .create_new(true)
         .write(true)
         .open(&dest)
-        .map_err(|e| format!("请选择新的文件名。{e}"))?;
+        .map_err(|e| translated_format!("请选择新的文件名。{e}", "Choose a new file name. {e}"))?;
     if let Err(e) = std::io::copy(&mut src, &mut out).and_then(|_| out.sync_all()) {
         drop(out);
         let _ = fs::remove_file(&dest);
@@ -207,9 +211,11 @@ impl App {
         if self.export.is_some() {
             return Ok(());
         }
-        let p = self.project().ok_or("请先打开项目。")?;
+        let p = self
+            .project()
+            .ok_or(crate::lang::t("请先打开项目。", "Open a project first."))?;
         if p.selected_count() == 0 {
-            return Err("请先选择截图。".into());
+            return Err(crate::lang::t("请先选择截图。", "Select a screenshot.").into());
         }
         let f = &self.form;
         let (kind, mode) = if panel == Panel::Video {
@@ -221,7 +227,11 @@ impl App {
         };
         if let Some(dest) = shell::one(hwnd, mode)? {
             if kind != ID_EXPORT_PNG && Path::new(&dest).exists() {
-                return Err("此文件已经存在，请使用新名称。".into());
+                return Err(crate::lang::t(
+                    "此文件已经存在，请使用新名称。",
+                    "This file already exists. Choose a new name.",
+                )
+                .into());
             }
             let options = (f.resolution, f.duration, f.marks, f.grid, f.language == 0);
             let project = p.clone();
@@ -237,13 +247,20 @@ impl App {
     }
     pub fn review_report(&mut self, review: bool) -> Result<(), String> {
         if self.report_job.is_some() || self.history.busy() {
-            return Err("请先等待当前操作完成。".into());
+            return Err(crate::lang::t(
+                "请先等待当前操作完成。",
+                "Wait for the current task to finish.",
+            )
+            .into());
         }
         let mut options = self.form.report.clone();
         options.alias = self.field(Field::Alias).trim().to_owned();
         options.author = self.field(Field::Byline).trim().to_owned();
         options.redactions = self.field(Field::Redactions).to_owned();
-        let project = self.project().ok_or("请先打开项目。")?.clone();
+        let project = self
+            .project()
+            .ok_or(crate::lang::t("请先打开项目。", "Open a project first."))?
+            .clone();
         let history = self.history.state.clone();
         for (i, row) in options.omissions.iter().enumerate() {
             options.reasons.insert(
@@ -262,7 +279,11 @@ impl App {
         });
         if review && rows.is_empty() {
             self.form.report.omissions.clear();
-            self.notice = "所有可分享的记录都已包含。".into();
+            self.notice = crate::lang::t(
+                "所有可分享的记录都已包含。",
+                "All shareable evidence is included.",
+            )
+            .into();
             return Ok(());
         }
         if let Some(first) = missing.or_else(|| review.then_some(0)) {
@@ -295,23 +316,19 @@ impl App {
                 .take()
                 .unwrap()
                 .join()
-                .unwrap_or_else(|_| Err("导出中断。".into()))
+                .unwrap_or_else(|_| Err(crate::lang::t("导出中断。", "Export interrupted.").into()))
             {
                 Ok(path) => {
                     self.form.output = Some(path);
-                    self.message("导出完成。")
+                    self.message(crate::lang::t("导出完成。", "Export complete."))
                 }
                 Err(e) => self.fail(e),
             }
         }
         if self.report_job.as_ref().is_some_and(|j| j.is_finished()) {
-            match self
-                .report_job
-                .take()
-                .unwrap()
-                .join()
-                .unwrap_or_else(|_| Err("报告生成失败。".into()))
-            {
+            match self.report_job.take().unwrap().join().unwrap_or_else(|_| {
+                Err(crate::lang::t("报告生成失败。", "Report generation failed.").into())
+            }) {
                 Ok(bytes) => {
                     self.report_language = 0;
                     self.reader = reader::Reader::report(bytes.documents[0].clone());

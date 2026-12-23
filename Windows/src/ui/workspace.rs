@@ -3,7 +3,10 @@ use timeline::{Key, Row};
 
 fn date_label(date: &str) -> String {
     chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
-        .map(|d| d.format("%Y年%-m月%-d日").to_string())
+        .map(|d| {
+            d.format(crate::lang::t("%Y年%-m月%-d日", "%b %-d, %Y"))
+                .to_string()
+        })
         .unwrap_or_else(|_| date.into())
 }
 fn row_icon(row: &Row) -> Icon {
@@ -71,9 +74,24 @@ impl Studio<'_> {
             counts[2] += c.removed;
         }
         for (value, label, color, unit) in [
-            (counts[0], "新增", self.p.add, "字"),
-            (counts[1], "修改", self.p.secondary, "处"),
-            (counts[2], "删除", self.p.remove, "字"),
+            (
+                counts[0],
+                crate::lang::t("新增", "Added"),
+                self.p.add,
+                crate::lang::t("字", "chars"),
+            ),
+            (
+                counts[1],
+                crate::lang::t("修改", "Edited"),
+                self.p.secondary,
+                crate::lang::t("处", "places"),
+            ),
+            (
+                counts[2],
+                crate::lang::t("删除", "Delete"),
+                self.p.remove,
+                crate::lang::t("字", "chars"),
+            ),
         ] {
             if value == 0 {
                 continue;
@@ -91,7 +109,12 @@ impl Studio<'_> {
             x += w + 10.;
         }
         if x == 0. {
-            self.d.text(r, "段落间距变化", font(12), self.p.secondary)
+            self.d.text(
+                r,
+                crate::lang::t("段落间距变化", "Paragraph spacing changed"),
+                font(12),
+                self.p.secondary,
+            )
         }
     }
 
@@ -103,16 +126,19 @@ impl Studio<'_> {
             .sessions()
             .into_iter()
             .find(|(k, _)| *k == timeline.session)
-            .map_or_else(|| "全部会话".into(), |(_, label)| label);
+            .map_or_else(
+                || crate::lang::t("全部会话", "All Sessions").into(),
+                |(_, label)| label,
+            );
         let left = bar.w - 422.;
         self.field(
             bar.at(0., 0., left - 15., 27.),
             Field::Find,
-            "搜索事件和备注",
+            crate::lang::t("搜索事件和备注", "Search events and notes"),
         );
         self.picker(
             bar.at(left, 0., 103., 26.),
-            menus::CATEGORIES[timeline.filter],
+            menus::categories()[timeline.filter],
             Pick::Category,
             true,
         );
@@ -124,19 +150,24 @@ impl Studio<'_> {
         );
         self.check(
             bar.at(left + 275., 0., 63., 26.),
-            "含索引",
+            crate::lang::t("含索引", "Include index entries"),
             timeline.index,
             Action::Toggle(Toggle::Index),
         );
         self.button(
             bar.at(left + 344., 0., 78., 26.),
-            "AI 活动…",
+            crate::lang::t("AI 活动…", "AI activity…"),
             Action::Open(Panel::Activity),
         );
         self.divider(r.x, r.y + 49., r.w);
         let view = r.row(50., r.h - 50.);
         if timeline.rows.is_empty() {
-            self.empty(view, Icon::Clock, "暂无记录", "");
+            self.empty(
+                view,
+                Icon::Clock,
+                crate::lang::t("暂无记录", "No events"),
+                "",
+            );
             return;
         }
         let mut height: f32 = 0.;
@@ -243,7 +274,7 @@ impl Studio<'_> {
                 if more {
                     u.link(
                         rect(view.x + 25., y + height + 10., 160., 29.),
-                        "载入更早的记录",
+                        crate::lang::t("载入更早的记录", "Load Earlier Events"),
                         Action::Older,
                     );
                 }
@@ -309,7 +340,7 @@ impl Studio<'_> {
                             if library::is_version(v) {
                                 u.link(
                                     cell.at(cell.w - 89., 2., 89., 26.),
-                                    "查看版本",
+                                    crate::lang::t("查看版本", "Show Version"),
                                     Action::Compare(key),
                                 )
                             }
@@ -318,15 +349,19 @@ impl Studio<'_> {
                 },
             );
         } else if e.kind.starts_with("reference.") {
-            self.button(body.at(0., 0., 89., 27.), "查看资料", Action::Source(id));
+            self.button(
+                body.at(0., 0., 89., 27.),
+                crate::lang::t("查看资料", "Show Source"),
+                Action::Source(id),
+            );
         } else if matches!(e.kind.as_str(), "ai.visit" | "ai.note" | "ai.declared") {
             let visit = e.kind == "ai.visit";
             self.button(
                 body.at(0., 0., 122., 27.),
                 if visit {
-                    "查看前台时段…"
+                    crate::lang::t("查看前台时段…", "Foreground activity…")
                 } else {
-                    "查看与修订…"
+                    crate::lang::t("查看与修订…", "Edit…")
                 },
                 Action::Ai(if visit {
                     activity_editor::Command::Locate(id)
@@ -345,12 +380,12 @@ impl Studio<'_> {
             );
             self.button(
                 body.at(0., body.h - 27., 95., 27.),
-                "比较版本…",
+                crate::lang::t("比较版本…", "Compare…"),
                 Action::Compare(id),
             );
             self.button(
                 body.at(105., body.h - 27., 112., 27.),
-                "恢复为副本…",
+                crate::lang::t("恢复为副本…", "Restore a Copy…"),
                 Action::Restore(id).when(ready),
             );
         }
@@ -364,14 +399,18 @@ impl Studio<'_> {
         more: Option<i64>,
     ) {
         let Some(state) = preview else {
-            self.d
-                .text(r, "正在对比…", font(13).center(), self.p.secondary);
+            self.d.text(
+                r,
+                crate::lang::t("正在对比…", "Comparing…"),
+                font(13).center(),
+                self.p.secondary,
+            );
             return;
         };
         let changes = &state.changes;
         if changes.is_empty() {
             let s = if state.preview.is_empty() {
-                "暂无可显示的正文差异"
+                crate::lang::t("暂无可显示的正文差异", "No text changes to show")
             } else {
                 &state.preview
             };
@@ -410,7 +449,11 @@ impl Studio<'_> {
             let (text, marks) = paragraph_text(c, mode, full, self.p);
             let blank = text.is_empty();
             let layout = self.d.paragraph(
-                if blank { "空段落".to_owned() } else { text },
+                if blank {
+                    crate::lang::t("空段落", "Empty paragraph").to_owned()
+                } else {
+                    text
+                },
                 marks,
                 width,
                 self.p.mode == Mode::HighContrast,
@@ -418,7 +461,10 @@ impl Studio<'_> {
             let Ok(layout) = layout else {
                 self.d.text(
                     r,
-                    "此段暂时无法排版，请恢复副本查看。",
+                    crate::lang::t(
+                        "此段暂时无法排版，请恢复副本查看。",
+                        "Cannot display this paragraph. Restore a copy to view it.",
+                    ),
                     font(13).wrap(),
                     self.p.secondary,
                 );
@@ -432,9 +478,15 @@ impl Studio<'_> {
             self.d.text(
                 r,
                 if mode == ChangeView::Before {
-                    "这些段落是本次新增的。"
+                    crate::lang::t(
+                        "这些段落是本次新增的。",
+                        "These paragraphs were added in this version.",
+                    )
                 } else {
-                    "这些段落已在此版删除。"
+                    crate::lang::t(
+                        "这些段落已在此版删除。",
+                        "These paragraphs were removed in this version.",
+                    )
                 },
                 font(13).center(),
                 self.p.secondary,
@@ -467,7 +519,11 @@ impl Studio<'_> {
                 if let Some(id) = footer {
                     u.link(
                         rect(r.x, y + height, r.w, 28.),
-                        &format!("查看全部 {} 段", changes.len()),
+                        &translated_format!(
+                            "查看全部 {} 段",
+                            "Show all {} paragraphs",
+                            changes.len()
+                        ),
                         Action::Compare(id),
                     );
                 }
@@ -478,10 +534,18 @@ impl Studio<'_> {
         let a = self.a;
         let f = &a.form;
         let body = r.inset(22., 22.);
-        self.primary(body.at(body.w - 62., 0., 62., 28.), "完成", Action::Dismiss);
+        self.primary(
+            body.at(body.w - 62., 0., 62., 28.),
+            crate::lang::t("完成", "Done"),
+            Action::Dismiss,
+        );
         let Some(e) = a.history.entry(f.version) else {
-            self.d
-                .text(body, "此版本已移除。", font(14).center(), self.p.secondary);
+            self.d.text(
+                body,
+                crate::lang::t("此版本已移除。", "This version was removed."),
+                font(14).center(),
+                self.p.secondary,
+            );
             return;
         };
         let version = library::is_version(e);
@@ -503,19 +567,23 @@ impl Studio<'_> {
             self.control(
                 body.at(body.w - 180., 0., 107., 28.),
                 if e.pinned {
-                    "取消固定"
+                    crate::lang::t("取消固定", "Unpin")
                 } else {
-                    "固定版本"
+                    crate::lang::t("固定版本", "Pin")
                 },
                 Some(Icon::Pin),
                 Style::Regular,
                 Action::Run(if e.pinned { "unpin" } else { "pin" }, e.id.to_string()).when(ready),
             );
-            self.d
-                .text(body.at(0., 43., 39., 27.), "基准", font(13), self.p.text);
+            self.d.text(
+                body.at(0., 43., 39., 27.),
+                crate::lang::t("基准", "Compare with"),
+                font(13),
+                self.p.text,
+            );
             let base = match f.base {
-                -1 => "上一版".into(),
-                0 => "显示全部正文".into(),
+                -1 => crate::lang::t("上一版", "Previous Version").into(),
+                0 => crate::lang::t("显示全部正文", "Show All Text").into(),
                 id => a.version_label(id),
             };
             self.picker(body.at(42., 43., 260., 27.), &base, Pick::Base, true);
@@ -525,8 +593,12 @@ impl Studio<'_> {
                 15.,
                 self.p.secondary,
             );
-            self.d
-                .text(body.at(368., 43., 40., 27.), "查看", font(13), self.p.text);
+            self.d.text(
+                body.at(368., 43., 40., 27.),
+                crate::lang::t("查看", "View"),
+                font(13),
+                self.p.text,
+            );
             self.picker(
                 body.at(412., 43., body.w - 412., 27.),
                 &a.version_label(e.id),
@@ -541,7 +613,11 @@ impl Studio<'_> {
             let modes = [ChangeView::Edits, ChangeView::Before, ChangeView::After];
             self.segments(
                 body.at(0., top, 178., 27.),
-                &["改动", "改前", "改后"],
+                &[
+                    crate::lang::t("改动", "Changes"),
+                    crate::lang::t("改前", "Before"),
+                    crate::lang::t("改后", "After"),
+                ],
                 f.change_view as usize,
                 |i| Action::ShowChanges(modes[i]),
             );
@@ -554,7 +630,7 @@ impl Studio<'_> {
             {
                 self.check(
                     body.at(body.w - 103., top, 103., 27.),
-                    "完整段落",
+                    crate::lang::t("完整段落", "Full text"),
                     f.full_paragraphs,
                     Action::Toggle(Toggle::FullParagraphs),
                 );
@@ -570,7 +646,7 @@ impl Studio<'_> {
         if read {
             self.button(
                 content.at(0., h + 11., 111., 28.),
-                "打开此版预览",
+                crate::lang::t("打开此版预览", "Preview this version"),
                 Action::Read(e.id, 1),
             )
         }
@@ -578,15 +654,21 @@ impl Studio<'_> {
         if e.name.to_lowercase().ends_with(".docx") {
             self.d.text(
                 foot.at(0., 0., 421., 17.),
-                "仅比较正文和表格，忽略已删除修订、页眉、批注和样式。",
+                crate::lang::t("仅比较正文和表格，忽略已删除修订、页眉、批注和样式。","Compares body text and tables. Skips tracked deletions, headers, comments and formatting."),
                 font(11),
                 self.p.secondary,
             );
         }
-        if state.is_some_and(|s| s.preview.contains("预览已截断")) {
+        if state.is_some_and(|s| {
+            s.preview
+                .contains(crate::lang::t("预览已截断", "Partial preview"))
+        }) {
             self.d.text(
                 foot.at(0., 17., 421., 17.),
-                "预览已截断，可另存完整原件。",
+                crate::lang::t(
+                    "预览已截断，可另存完整原件。",
+                    "Partial preview. Save a copy to see the complete original.",
+                ),
                 font(11),
                 self.p.secondary,
             );
@@ -598,17 +680,21 @@ impl Studio<'_> {
             font(11).mono(),
             self.p.secondary,
         );
-        self.hit(hash, "复制 SHA-256", Action::Copy(e.hash.clone()));
+        self.hit(
+            hash,
+            crate::lang::t("复制 SHA-256", "Copy SHA-256"),
+            Action::Copy(e.hash.clone()),
+        );
         if version {
             self.button(
                 foot.at(foot.w - 216., 19., 92., 29.),
-                "加入资料库",
+                crate::lang::t("加入资料库", "Add to Research"),
                 Action::Run("collect", e.id.to_string()).when(ready),
             )
         }
         self.control(
             foot.at(foot.w - 113., 19., 113., 29.),
-            "恢复为副本…",
+            crate::lang::t("恢复为副本…", "Restore a Copy…"),
             None,
             Style::Primary,
             Action::Restore(e.id).when(ready),

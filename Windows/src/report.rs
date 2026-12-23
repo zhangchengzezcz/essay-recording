@@ -219,7 +219,10 @@ impl Options {
         };
         ensure!(
             p.frames.len() == self.frames.len(),
-            "截图列表已变化，请重新打开项目报告。"
+            crate::lang::t(
+                "截图列表已变化，请重新打开项目报告。",
+                "Screenshots changed. Reopen the project report."
+            )
         );
         result.audit = Some(essay_history::disclosure::Audit {
             apps: self.apps,
@@ -227,7 +230,9 @@ impl Options {
             signals: p
                 .events
                 .iter()
-                .filter(|e| essay_history::coverage::label(&e.kind, false).is_some())
+                .filter(|e| {
+                    essay_history::coverage::label(&e.kind, crate::lang::english()).is_some()
+                })
                 .map(|e| {
                     (
                         e.time.clone(),
@@ -254,14 +259,20 @@ impl Options {
                 Item::Version(id) => result.versions.push(id),
                 Item::Source(id) => result.sources.push(id),
                 Item::Picture(i) => {
-                    let current = p.frames.get(i).context("写作截图已变化，请重新选择。")?;
+                    let current = p.frames.get(i).context(crate::lang::t(
+                        "写作截图已变化，请重新选择。",
+                        "Screenshot changed. Choose it again.",
+                    ))?;
                     ensure!(
                         self.frames
                             .get(i)
                             .is_some_and(|(time, file, hash)| *time == current.time
                                 && *file == current.file
                                 && *hash == current.sha256),
-                        "截图列表已变化，请重新打开项目报告。"
+                        crate::lang::t(
+                            "截图列表已变化，请重新打开项目报告。",
+                            "Screenshots changed. Reopen the project report."
+                        )
                     );
                     frames.push(i);
                 }
@@ -295,7 +306,10 @@ impl Options {
         }
         ensure!(
             result.notes.len() == self.note_ids().len(),
-            "说明已变化，请重新预览。"
+            crate::lang::t(
+                "说明已变化，请重新预览。",
+                "Notes changed. Refresh the preview."
+            )
         );
         Ok((result, frames))
     }
@@ -410,20 +424,26 @@ impl Pair {
 }
 pub fn frame_bytes(dir: &Path, frame: &Frame) -> anyhow::Result<Vec<u8>> {
     use std::os::windows::fs::MetadataExt;
-    ensure!(frame.valid_paths(), "截图名称无效。");
+    ensure!(
+        frame.valid_paths(),
+        crate::lang::t("截图名称无效。", "Invalid screenshot name.")
+    );
     let read = |name: &str| -> anyhow::Result<Vec<u8>> {
         let file = dir.join(name);
         let attr = file.symlink_metadata()?;
         ensure!(
             attr.is_file() && attr.file_attributes() & 0x400 == 0 && attr.len() <= 64 * 1024 * 1024,
-            "请选择普通本地图片，大小不超过 64 MB。"
+            crate::lang::t(
+                "请选择普通本地图片，大小不超过 64 MB。",
+                "Choose a local image up to 64 MB."
+            )
         );
         Ok(fs::read(file)?)
     };
     let data = read(&frame.file)?;
     ensure!(
         frame.sha256.is_empty() || essay_history::sha256(&data) == frame.sha256,
-        "所选画面校验失败。"
+        crate::lang::t("所选画面校验失败。", "Screenshot integrity check failed.")
     );
     if let Some(name) = &frame.preview {
         return read(name);
@@ -444,7 +464,10 @@ fn pair(p: &Project, state: &State, o: &Options) -> anyhow::Result<Pair> {
             .iter()
             .map(|x| x.id)
             .eq(en.pictures.iter().map(|x| x.id)),
-        "中英文的附图不一致。"
+        crate::lang::t(
+            "中英文的附图不一致。",
+            "Attachments differ between languages."
+        )
     );
     let fonts = Fonts::load()?;
     let (mut a, mut b) = (Writer::new(&fonts, false), Writer::new(&fonts, true));
@@ -458,7 +481,10 @@ fn pair(p: &Project, state: &State, o: &Options) -> anyhow::Result<Pair> {
         } else {
             frame_bytes(
                 &p.dir(),
-                &p.frames[frames.next().context("缺少所选截图。")?],
+                &p.frames[frames.next().context(crate::lang::t(
+                    "缺少所选截图。",
+                    "Selected screenshot missing.",
+                ))?],
             )?
         };
         let image = essay_history::evidence::decode(&data)?;

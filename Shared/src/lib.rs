@@ -1,3 +1,4 @@
+pub mod agreements;
 pub mod ai;
 pub mod browser;
 pub mod catalog;

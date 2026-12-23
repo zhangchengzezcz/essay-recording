@@ -1021,6 +1021,142 @@
         }
       }
     },
+    "Agree and Continue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agree and Continue"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同意并继续"
+          }
+        }
+      }
+    },
+    "Agree to %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agree to %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同意《%@》"
+          }
+        }
+      }
+    },
+    "Agreed on %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agreed on %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同意时间　%@"
+          }
+        }
+      }
+    },
+    "Agreement %@ of 3" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agreement %@ of 3"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %@ 份协议，共 3 份"
+          }
+        }
+      }
+    },
+    "Agreements" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agreements"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "协议"
+          }
+        }
+      }
+    },
+    "Agreements and device permissions are separate. Project data stays local. Update checks connect to GitHub." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agreements and device permissions are separate. Project data stays local. Update checks connect to GitHub."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同意协议不会授予系统或浏览器权限。项目数据保存在本机，检查更新时会连接 GitHub。"
+          }
+        }
+      }
+    },
+    "Agreements could not be loaded." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agreements could not be loaded."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取协议，请检查本机存储。"
+          }
+        }
+      }
+    },
+    "Agreements not accepted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agreements not accepted"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "协议尚未同意"
+          }
+        }
+      }
+    },
     "All" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1187,6 +1323,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "允许输入监控以记录键盘次数…"
+          }
+        }
+      }
+    },
+    "Allowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allowed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已允许"
           }
         }
       }
@@ -1408,6 +1561,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "返回概览"
+          }
+        }
+      }
+    },
+    "Backup failed. Use a new name outside the project folder and check available space." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup failed. Use a new name outside the project folder and check available space."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备份失败。请选择项目目录以外的新文件名，并检查可用空间。"
           }
         }
       }
@@ -2602,6 +2772,23 @@
         }
       }
     },
+    "Consent could not be saved. Check local storage." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consent could not be saved. Check local storage."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法保存同意记录，请检查本机存储。"
+          }
+        }
+      }
+    },
     "Continue" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2972,6 +3159,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "日期或年份"
+          }
+        }
+      }
+    },
+    "Decline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decline"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不同意"
           }
         }
       }
@@ -4043,6 +4247,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "导出语言"
+          }
+        }
+      }
+    },
+    "Export My Data…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export My Data…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出我的数据…"
           }
         }
       }
@@ -9351,6 +9572,40 @@
         }
       }
     },
+    "Local backup saved." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local backup saved."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地备份已保存。"
+          }
+        }
+      }
+    },
+    "Local profile removed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local profile removed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已移除本地资料。"
+          }
+        }
+      }
+    },
     "Main Display" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9364,6 +9619,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "主显示器"
+          }
+        }
+      }
+    },
+    "Manage Local Data…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage Local Data…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "管理本地数据…"
+          }
+        }
+      }
+    },
+    "Manage Permissions…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage Permissions…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "管理权限…"
           }
         }
       }
@@ -9398,6 +9687,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "管理存储空间…"
+          }
+        }
+      }
+    },
+    "Manage local data" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage local data"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "管理本地数据"
           }
         }
       }
@@ -9619,6 +9925,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请先移出托管文件，再删除项目。"
+          }
+        }
+      }
+    },
+    "Move this project to Trash?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move this project to Trash?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将这个项目移到废纸篓？"
+          }
+        }
+      }
+    },
+    "Move to Trash" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Trash"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移到废纸篓"
+          }
+        }
+      }
+    },
+    "Move to Trash…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Trash…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移到废纸篓…"
           }
         }
       }
@@ -10201,6 +10558,23 @@
         }
       }
     },
+    "Not allowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not allowed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未允许"
+          }
+        }
+      }
+    },
     "Note: Selected %@ of %@ captured frames. Unselected and deleted timestamps will be clearly listed in the Storyboard audit section." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10371,6 +10745,23 @@
         }
       }
     },
+    "Only the local project goes to Trash. Linked originals are left in place." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the local project goes to Trash. Linked originals are left in place."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只将本地项目移到废纸篓。关联的原始文件会保留在原处。"
+          }
+        }
+      }
+    },
     "Only the tool, source and foreground times are stored. Websites require extension access. Detection doesn’t read conversations or input. Screen capture has separate privacy settings." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10537,6 +10928,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在访达中打开"
+          }
+        }
+      }
+    },
+    "Open the extension and allow the AI sites together. The browser confirms the request. Unavailable access is reported as a gap." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the extension and allow the AI sites together. The browser confirms the request. Unavailable access is reported as a gap."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开扩展可一次请求目录内的 AI 网站权限，由浏览器确认授权。录制时无法覆盖的范围将标为缺口。"
           }
         }
       }
@@ -10949,6 +11357,23 @@
         }
       }
     },
+    "Permissions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permissions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "权限"
+          }
+        }
+      }
+    },
     "Photo Library" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11217,6 +11642,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "遮挡区域"
+          }
+        }
+      }
+    },
+    "Private local backup including original screenshots. Keep this unencrypted ZIP private." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private local backup including original screenshots. Keep this unencrypted ZIP private."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本机备份包含原始截图。请妥善保管这份未加密的 ZIP 文件。"
           }
         }
       }
@@ -11510,6 +11952,23 @@
         }
       }
     },
+    "Quit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出软件"
+          }
+        }
+      }
+    },
     "Read" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11765,6 +12224,23 @@
         }
       }
     },
+    "Recording permissions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording permissions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录制权限"
+          }
+        }
+      }
+    },
     "Recording settings" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11952,6 +12428,23 @@
         }
       }
     },
+    "Remove Local Profile…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Local Profile…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除本地个人资料…"
+          }
+        }
+      }
+    },
     "Remove Source…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12050,6 +12543,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移除这条资料与批注？"
+          }
+        }
+      }
+    },
+    "Remove your byline and picture from this device?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove your byline and picture from this device?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除这台设备上的署名和头像？"
           }
         }
       }
@@ -12390,6 +12900,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "按会话查看截图、文件保存与参考资料，自动合并重复记录。"
+          }
+        }
+      }
+    },
+    "Review the Three Agreements" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review the Three Agreements"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新阅读并同意三份协议"
           }
         }
       }
@@ -12747,6 +13274,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "屏幕 %@"
+          }
+        }
+      }
+    },
+    "Screen Recording" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen Recording"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "屏幕录制"
           }
         }
       }
@@ -14366,6 +14910,23 @@
         }
       }
     },
+    "There is no local data to export." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is no local data to export."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无可导出的本地数据。"
+          }
+        }
+      }
+    },
     "There’s nothing to export." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14872,6 +15433,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭某项后，该工具不再计时。5 分钟没有系统操作后暂停。识别与截图排除分别设置。"
+          }
+        }
+      }
+    },
+    "Turn off screen access in System Settings. In each browser, remove site access or disable the extension." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off screen access in System Settings. In each browser, remove site access or disable the extension."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在系统设置中撤回屏幕录制权限。在浏览器里移除网站权限或停用扩展。"
           }
         }
       }
@@ -15926,6 +16504,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "资料仅存于此设备。"
+          }
+        }
+      }
+    },
+    "Your local data is still available. Recording and file checks are off." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your local data is still available. Recording and file checks are off."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仍可管理已有的本地数据。录制和文件检查已停止。"
           }
         }
       }

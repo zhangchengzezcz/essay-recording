@@ -80,7 +80,13 @@ impl Preferences {
             fs::write(&tmp, serde_json::to_vec(self)?)?;
             fs::rename(tmp, dir.join("preferences.json"))
         };
-        persist().map_err(|_| "无法保存更新设置，请检查可用空间和目录权限。".into())
+        persist().map_err(|_| {
+            crate::lang::t(
+                "无法保存更新设置，请检查可用空间和目录权限。",
+                "Could not save update settings. Check storage and permissions.",
+            )
+            .into()
+        })
     }
 }
 
@@ -160,13 +166,22 @@ fn save_download(folder: &Path, info: &Manifest, bytes: &[u8]) -> Result<PathBuf
         }
         result.map(|_| output)
     };
-    save().map_err(|_| "无法保存安装包，请检查可用空间。".into())
+    save().map_err(|_| {
+        crate::lang::t(
+            "无法保存安装包，请检查可用空间。",
+            "Could not save installer. Check available space.",
+        )
+        .into()
+    })
 }
 
 // Hold a read-only file handle that denies replacement through verification
 // and CreateProcess. Re-check the persisted bytes even after a valid download.
 fn verified_file(file: &Path, info: &Manifest) -> Result<fs::File, String> {
-    let missing = "安装包已移动或无法读取，请重新下载。";
+    let missing = crate::lang::t(
+        "安装包已移动或无法读取，请重新下载。",
+        "Installer moved or unreadable. Download it again.",
+    );
     let handle = fs::OpenOptions::new()
         .read(true)
         .share_mode(FILE_SHARE_READ)
@@ -218,13 +233,19 @@ impl Manager {
             .map(|f| f.version.as_str())
             .unwrap_or("");
         match self.phase {
-            Phase::Idle => "软件更新".into(),
-            Phase::Checking => "正在检查更新…".into(),
-            Phase::Current => "已是最新版本".into(),
-            Phase::Available => format!("发现新版本 {version}"),
-            Phase::Downloading => format!("正在下载版本 {version} · {}%", self.progress),
-            Phase::Ready => format!("版本 {version} 已就绪"),
-            Phase::Failed => "更新失败".into(),
+            Phase::Idle => crate::lang::t("软件更新", "Software Update").into(),
+            Phase::Checking => crate::lang::t("正在检查更新…", "Checking for updates…").into(),
+            Phase::Current => crate::lang::t("已是最新版本", "You’re up to date").into(),
+            Phase::Available => {
+                translated_format!("发现新版本 {version}", "Version {version} available")
+            }
+            Phase::Downloading => translated_format!(
+                "正在下载版本 {version} · {}%",
+                "Downloading {version} · {}%",
+                self.progress
+            ),
+            Phase::Ready => translated_format!("版本 {version} 已就绪", "Version {version} ready"),
+            Phase::Failed => crate::lang::t("更新失败", "Unable to update").into(),
         }
     }
     pub fn notes(&self) -> &str {
@@ -277,7 +298,7 @@ impl Manager {
             }
             let bytes = network::get(&info.path(), info.size, stop, progress)?;
             if stop.load(Ordering::Relaxed) {
-                return Err("下载已取消".into());
+                return Err(crate::lang::t("下载已取消", "Download canceled").into());
             }
             save_download(&folder, &info, &bytes).map(ResultItem::Installer)
         });
@@ -332,7 +353,9 @@ impl Manager {
             let result = job
                 .work
                 .join()
-                .unwrap_or_else(|_| Err("更新任务已中断。".into()))
+                .unwrap_or_else(|_| {
+                    Err(crate::lang::t("更新任务已中断。", "Update interrupted.").into())
+                })
                 .and_then(|r| self.received(r, appearance::VERSION));
             if let Err(reason) = result {
                 self.schedule.failures = (self.schedule.failures + 1).min(4);
@@ -371,19 +394,24 @@ impl Manager {
     }
     fn install(&self) -> Result<(), String> {
         let (Some(info), Some(path)) = (&self.manifest, &self.file) else {
-            return Err("请重新检查更新。".into());
+            return Err(crate::lang::t("请重新检查更新。", "Check for updates again.").into());
         };
         if self.phase != Phase::Ready
             || !info.newer(appearance::VERSION)?
             || *path != directory().join(info.filename())
         {
-            return Err("安装包版本不匹配。".into());
+            return Err(crate::lang::t("安装包版本不匹配。", "Installer version mismatch.").into());
         }
         let _verified = verified_file(path, info)?;
         std::process::Command::new(path)
             .current_dir(directory())
             .spawn()
-            .map_err(|_| "未能启动安装程序。请重试或从 GitHub 下载。")?;
+            .map_err(|_| {
+                crate::lang::t(
+                    "未能启动安装程序。请重试或从 GitHub 下载。",
+                    "Could not start setup. Try again or download from GitHub.",
+                )
+            })?;
         Ok(())
     }
 }
@@ -401,6 +429,9 @@ impl App {
     }
 
     pub fn poll_updates(&mut self, hwnd: HWND, foreground: bool, wake: bool, interacting: bool) {
+        if !self.gate.ready() {
+            return;
+        }
         if self.updates.poll(foreground, wake) {
             self.changed();
         }
@@ -492,7 +523,11 @@ impl App {
             }
             Command::Install => {
                 if !self.can_install_update() {
-                    return Err("请先结束记录，等待保存或导出完成，并关闭编辑窗口。".into());
+                    return Err(crate::lang::t(
+                        "请先结束记录，等待保存或导出完成，并关闭编辑窗口。",
+                        "Stop recording, finish saving or exporting and close any editors.",
+                    )
+                    .into());
                 }
                 if let Err(error) = self.updates.install() {
                     self.updates.phase = Phase::Failed;
