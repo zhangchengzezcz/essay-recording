@@ -417,14 +417,18 @@ impl Canvas {
             } else {
                 DWRITE_WORD_WRAPPING_NO_WRAP
             })?;
-            let marks = self.dw.CreateEllipsisTrimmingSign(&fmt)?;
-            fmt.SetTrimming(
-                &DWRITE_TRIMMING {
-                    granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER,
-                    ..Default::default()
-                },
-                &marks,
-            )?;
+            // Wrapping body text must never be ellipsis-trimmed mid-paragraph;
+            // callers size boxes with measure(). Only single-line labels trim.
+            if !f.wrap {
+                let marks = self.dw.CreateEllipsisTrimmingSign(&fmt)?;
+                fmt.SetTrimming(
+                    &DWRITE_TRIMMING {
+                        granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER,
+                        ..Default::default()
+                    },
+                    &marks,
+                )?;
+            }
             self.formats.borrow_mut().insert(f, fmt.clone());
             Ok(fmt)
         }

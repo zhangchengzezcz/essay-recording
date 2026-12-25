@@ -194,6 +194,10 @@ pub fn render(a: &App, d: &Canvas, mode: Mode, all: Rect, pointer: &Pointer) -> 
             u.sheet(panel);
         }
     }
+    if a.gate.browser_setup {
+        u.layer(pointer.menu.is_none());
+        u.browser_setup_modal();
+    }
     if a.history.archiving() || a.report_job.is_some() || a.editor.working() {
         u.layer(false);
         u.dim();

@@ -19,6 +19,20 @@ document.querySelector("#intro").textContent = zh
   : "Click below anytime to grant all catalogued AI sites at once (no active recording needed). Grants stay until you revoke them and can be managed per site under Advanced settings.";
 document.querySelector("#intro").textContent += "\n\n" + scopeNotice + (isSafari ? "\n\n" + safariNotice : "");
 search.placeholder = zh ? "搜索工具或网站" : "Find a tool or website";
+const isEdge = /\bEdg\//.test(navigator.userAgent);
+document.querySelector("#setup-title").textContent = zh ? "首次加载步骤与常见误区" : "First-time loading steps";
+const stepsEl = document.querySelector("#steps");
+if (isSafari) {
+  stepsEl.textContent = zh
+    ? "1. 在 Safari → 设置 → 扩展 中勾选启用本扩展。\n2. 网站权限提示选择「始终允许」。\n3. 回到 App 权限页点「刷新」。"
+    : "1. Enable the extension in Safari → Settings → Extensions.\n2. Choose Always Allow for website access.\n3. Click Refresh in the app permissions page.";
+} else {
+  const folderHint = isEdge ? "edge" : "chromium";
+  stepsEl.textContent = zh
+    ? `1. 在扩展管理页右上角开启「开发者模式」。\n2. 点「加载已解压的扩展程序 / Load unpacked」，选择 App 内「浏览器扩展检测与配置」给出的 ${folderHint} 文件夹（含 manifest.json）。\n注意：不要直接把文件夹拖进扩展页，Chrome/Edge 对拖入文件夹经常会忽略或报错。\n3. 加载后点上方「一键授权全部目录内 AI 网站」，再回 App 点「刷新」。`
+    : `1. Turn on Developer mode at the top right of the extensions page.\n2. Click Load unpacked and select the ${folderHint} folder shown in the app's Browser extension setup (it contains manifest.json).\nNote: do not drag folders into the page — Chrome/Edge often ignore or reject folder drops.\n3. After loading, click Allow all catalogued AI sites above, then click Refresh in the app.`;
+}
+document.querySelector("#setup").open = true;
 
 const sites = new Map();
 for (const [route, name] of rules.routes) {

@@ -170,7 +170,7 @@ struct CaptureSettings: View {
                 }
                 Divider()
                 Toggle(L10n.text("Smart capture · Skip similar screenshots"), isOn: $draft.smart)
-                Text(L10n.text("Screen pixels are read only during recording. Known browsers and password managers are excluded."))
+                Text(L10n.text("Screen pixels are read only during recording. Browsers are recorded; only password managers are excluded."))
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if !controller.hasScreenPermission {
                     Button(L10n.text("Open Screen Recording settings")) { controller.openScreenRecordingSettings() }

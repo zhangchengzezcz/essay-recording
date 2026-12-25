@@ -252,6 +252,12 @@ impl App {
         if let Action::Consent(cmd) = action {
             return self.agreement(hwnd, cmd);
         }
+        if self.gate.browser_setup {
+            if action == Action::Dismiss {
+                self.gate.browser_setup = false;
+            }
+            return Ok(());
+        }
         if action == Action::ClearError {
             self.error.clear();
             return Ok(());

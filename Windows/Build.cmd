@@ -17,7 +17,7 @@ copy /Y "..\Browser\Connect.cmd" "dist\Browser\Connect.cmd" || exit /b 1
 
 rem Read package version from Cargo.toml for the installer filename.
 for /f "tokens=2 delims== " %%V in ('findstr /r /c:"^version *=" Cargo.toml') do set "APP_VER=%%~V"
-if not defined APP_VER set "APP_VER=1.3.5"
+if not defined APP_VER set "APP_VER=1.3.6"
 
 rem Build Inno Setup installer when ISCC.exe is available.
 set "ISCC="

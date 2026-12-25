@@ -76,6 +76,12 @@ fn configure(name: &str, enable: bool) -> Result<()> {
     let path = dir.join(format!("{HOST}.json"));
     let raw_exe = env::current_exe()?;
     let exe = fs::canonicalize(&raw_exe).unwrap_or(raw_exe);
+    // Chrome/Edge cannot spawn Windows verbatim paths like \\?\C:\... from a manifest.
+    #[cfg(windows)]
+    let exe = {
+        let s = exe.to_string_lossy();
+        PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(&s))
+    };
     let mut descriptor = json!({"name":HOST,"description":"essay recording local activity","path":exe,"type":"stdio"});
     if name == "firefox" {
         descriptor["allowed_extensions"] = json!([FIREFOX]);
@@ -115,30 +121,47 @@ fn configure(name: &str, enable: bool) -> Result<()> {
 /// disappear when a DMG is ejected or the app bundle is moved/replaced. Updates
 /// files atomically so a loaded unpacked extension never reads half a file.
 fn sync_stable_extension(exe: &std::path::Path, name: &str) -> Result<Option<PathBuf>> {
-    let sub = if name == "firefox" { "firefox" } else { "chromium" };
+    // Keep Chrome's existing chromium folder in place; give Edge its own visible
+    // edge folder (same bundle and key, so extension ID stays CHROMIUM).
+    let source_sub = if name == "firefox" { "firefox" } else { "chromium" };
+    let subs: &[&str] = match name {
+        "chrome" => &["chromium"],
+        "edge" => &["chromium", "edge"],
+        "firefox" => &["firefox"],
+        _ => return Ok(None),
+    };
+    let primary = if name == "edge" { "edge" } else { subs[0] };
     let Some(dir) = exe.parent() else { return Ok(None) };
     let candidates = [
-        dir.join("../Resources/Browser").join(sub),
-        dir.join("Browser").join(sub),
+        dir.join("../Resources/Browser").join(source_sub),
+        dir.join("Browser").join(source_sub),
     ];
     let Some(source) = candidates.iter().find(|p| p.join("manifest.json").is_file()) else {
         return Ok(None);
     };
     #[cfg(windows)]
-    let base = browser::folder().context("App data unavailable")?;
+    let base = browser::folder()
+        .and_then(|p| p.parent().map(PathBuf::from))
+        .context("App data unavailable")?;
     #[cfg(not(windows))]
     let base = PathBuf::from(env::var_os("HOME").context("Home unavailable")?)
         .join("Library/Application Support/essay recording");
-    let target = base.join("Extension").join(sub);
-    fs::create_dir_all(&target)?;
-    for file in ["background.js", "match.js", "popup.js", "popup.html", "app.png", "catalog.js", "manifest.json"] {
-        let src = source.join(file);
-        if !src.is_file() { continue; }
-        let tmp = target.join(format!(".{file}.tmp-{}", std::process::id()));
-        fs::copy(&src, &tmp)?;
-        fs::rename(&tmp, target.join(file))?;
+    let mut primary_path = None;
+    for sub in subs {
+        let target = base.join("Extension").join(sub);
+        fs::create_dir_all(&target)?;
+        for file in ["background.js", "match.js", "popup.js", "popup.html", "app.png", "catalog.js", "manifest.json"] {
+            let src = source.join(file);
+            if !src.is_file() { continue; }
+            let tmp = target.join(format!(".{file}.tmp-{}", std::process::id()));
+            fs::copy(&src, &tmp)?;
+            fs::rename(&tmp, target.join(file))?;
+        }
+        if *sub == primary {
+            primary_path = Some(target);
+        }
     }
-    Ok(Some(target))
+    Ok(primary_path)
 }
 
 fn main() -> Result<()> {

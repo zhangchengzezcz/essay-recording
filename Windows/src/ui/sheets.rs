@@ -621,7 +621,7 @@ impl Studio<'_> {
             o.smart,
             Action::Toggle(Toggle::Smart),
         );
-        self.d.text(c.row(y+47.,43.), crate::lang::t("只在录制中读取画面。已知浏览器和密码管理器出现在范围内时跳过截图。请先遮挡其他敏感内容。","Screenshots are taken only during capture. Known browsers and password managers block a shot. Mask other sensitive areas first."),font(12).wrap(),self.p.secondary);
+        self.d.text(c.row(y+47.,43.), crate::lang::t("只在录制中读取画面。浏览器正常录制，仅密码管理器或凭据窗口出现在范围内时跳过截图。请先遮挡其他敏感内容。","Screenshots are taken only during capture. Browsers are recorded; only password managers or credential prompts block a shot. Mask other sensitive areas first."),font(12).wrap(),self.p.secondary);
         self.actions(r, crate::lang::t("应用", "Apply"), true);
     }
 }

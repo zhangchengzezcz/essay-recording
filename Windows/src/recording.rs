@@ -351,7 +351,7 @@ impl App {
         if self.confirmed_scope == key {
             return true;
         }
-        let body=translated_format!("{}\n\n录制时同时保存所选范围的定时截图、前台应用切换和已授权的 AI 网站时段。网站识别需要启用扩展并授权网站。不读取输入或后台标签。范围内出现已知浏览器或密码管理器时会跳过截图。请先遮挡其他敏感内容。关闭主窗口后托盘继续录制，退出应用即停止。已关联文件单独对账。\n\n分享前可预览中英文 PDF，缺口与排除项会列出。前台活动不能判定是否使用 AI。\n\n本机保存位置\n{}\n\n确定开始记录？","{}\n\nRecording saves periodic screenshots, foreground app changes and authorized AI site intervals in the selected area. Sites require the extension and your browser’s permission. It does not read typed input or background tabs. Screenshots are skipped when a known browser or password manager is in view. Mask other sensitive content before recording. Closing the window keeps recording in the tray. Quit to stop. Linked files are checked separately.\n\nReview both PDFs before sharing. Gaps and exclusions are listed. Foreground activity cannot prove AI use.\n\nLocal storage\n{}\n\nStart recording?",essay_history::coverage::scope(flags,crate::lang::english()),p.dir().display());
+        let body=translated_format!("{}\n\n录制时同时保存所选范围的定时截图、前台应用切换和已授权的 AI 网站时段。网站识别需要启用扩展并授权网站。不读取输入或后台标签。浏览器会正常截图记录，仅范围内出现密码管理器或凭据窗口时跳过截图。请先遮挡其他敏感内容。关闭主窗口后托盘继续录制，退出应用即停止。已关联文件单独对账。\n\n分享前可预览中英文 PDF，缺口与排除项会列出。前台活动不能判定是否使用 AI。\n\n本机保存位置\n{}\n\n确定开始记录？","{}\n\nRecording saves periodic screenshots, foreground app changes and authorized AI site intervals in the selected area. Sites require the extension and your browser’s permission. It does not read typed input or background tabs. Browsers are captured in screenshots; screenshots are skipped only when a password manager or credential prompt is in view. Mask other sensitive content before recording. Closing the window keeps recording in the tray. Quit to stop. Linked files are checked separately.\n\nReview both PDFs before sharing. Gaps and exclusions are listed. Foreground activity cannot prove AI use.\n\nLocal storage\n{}\n\nStart recording?",essay_history::coverage::scope(flags,crate::lang::english()),p.dir().display());
         if unsafe {
             MessageBoxW(
                 windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow(),
@@ -381,6 +381,15 @@ impl App {
         let resume = self.running && self.paused;
         if self.running && !resume {
             return Ok(());
+        }
+        let gate_missing = self.browser_gate_blockers();
+        if !gate_missing.is_empty() {
+            self.event("capture.browser_gate", &gate_missing.join(", "));
+            return Err(translated_format!(
+                "浏览器 AI 监控未就绪（{}）。请打开「浏览器扩展」检测与配置，启用并连接扩展、一键授齐目录网站后再开始录制。",
+                "Browser AI monitoring is not ready ({}). Open Browser Extensions to enable, connect and grant all catalogued sites before recording.",
+                gate_missing.join(", ")
+            ));
         }
         self.targets()?;
         let flags = self.scope_flags();

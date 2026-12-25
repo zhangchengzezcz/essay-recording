@@ -25,6 +25,7 @@ mod actions;
 mod activity;
 mod activity_editor;
 mod appearance;
+mod browser_gate;
 mod chat_picture;
 mod consent;
 mod export;
@@ -64,6 +65,7 @@ fn wide(s: &str) -> Vec<u16> {
 #[derive(Default)]
 struct App {
     gate: consent::Gate,
+    browser_gate_test_enforce: bool,
     projects: Vec<Project>,
     selected: usize,
     page: Page,

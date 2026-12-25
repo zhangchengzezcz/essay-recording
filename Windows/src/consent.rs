@@ -30,8 +30,11 @@ pub enum Command {
     Delete(usize),
     ForgetAuthor,
     Revoke,
-    System,
     Browser,
+    SetupBrowser(crate::browser_gate::BrowserKind),
+    SetupAllBrowsers,
+    OpenExtensionFolder,
+    CloseBrowserSetup,
     Refresh,
     Read(usize),
 }
@@ -45,6 +48,8 @@ pub struct Gate {
     pub status: String,
     pub backup: Option<JoinHandle<bool>>,
     pub reading: Option<usize>,
+    pub browser_setup: bool,
+    pub browser_msg: String,
 }
 fn receipts() -> PathBuf {
     root().with_file_name("Agreements")
@@ -230,7 +235,16 @@ impl App {
                     .unwrap_or(Permissions);
             }
             Enter if stage == Permissions => {
-                self.enter_workspace();
+                let blockers = self.browser_gate_blockers();
+                if blockers.is_empty() {
+                    self.enter_workspace();
+                } else {
+                    self.gate.status = translated_format!(
+                        "为防止漏记浏览器 AI 使用，所有已安装浏览器扩展就绪后才能继续。未就绪：{}。请点「浏览器扩展检测与配置」完成设置后刷新。",
+                        "All installed browser extensions must be ready before continuing. Not ready: {}. Use Browser extension setup below, then Refresh.",
+                        blockers.join(", ")
+                    );
+                }
             }
             Manage if stage == Restricted => self.gate.stage = Stage::Manage,
             Revoke if stage == Restricted => self.gate.stage = Stage::Revoke,
@@ -291,14 +305,23 @@ impl App {
                     self.gate.inspect();
                 }
             }
-            System if matches!(stage, Stage::Revoke | Permissions | Ready) => {
-                shell::open(hwnd, "ms-settings:privacy-graphicscaptureprogrammatic")?
-            }
             Browser if matches!(stage, Stage::Revoke | Permissions | Ready) => {
-                let dir = std::env::current_exe()
-                    .map_err(|_| err)?
-                    .with_file_name("Browser");
-                shell::folder(&dir, false)?;
+                self.gate.browser_setup = true;
+                self.gate.browser_msg.clear();
+            }
+            CloseBrowserSetup => {
+                self.gate.browser_setup = false;
+            }
+            SetupBrowser(kind) => {
+                self.gate.browser_msg = crate::browser_gate::setup(hwnd, Some(kind))
+                    .unwrap_or_else(|e| e);
+            }
+            SetupAllBrowsers => {
+                self.gate.browser_msg = crate::browser_gate::setup(hwnd, None)
+                    .unwrap_or_else(|e| e);
+            }
+            OpenExtensionFolder => {
+                crate::browser_gate::open_extension_root()?;
             }
             Refresh => self.changed(),
             Read(i) if stage == Ready && self.panel() == Some(Panel::Profile) => {

@@ -411,3 +411,47 @@ fn new_user_enters_onboarding_only_after_consent() {
     assert_eq!(a.panel(), Some(Panel::Welcome(0)));
     assert!(a.projects.is_empty());
 }
+
+#[test]
+fn browser_setup_and_third_agreement_views_render_without_overlap() {
+    unsafe { assert!(CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) >= 0) }
+    use consent::Command as C;
+    let mut a = App::default();
+    for (lang, tag) in [(lang::Language::Chinese, "zh"), (lang::Language::English, "en")] {
+        lang.apply();
+        a.gate.stage = consent::Stage::Review(2);
+        a.gate.browser_setup = false;
+        a.gate.browser_msg.clear();
+        screen(&a, &format!("{tag}-third-agreement"), Action::Consent(C::Agree(2)));
+        a.gate.stage = consent::Stage::Permissions;
+        a.gate.browser_setup = false;
+        screen(&a, &format!("{tag}-browser-gate"), Action::Consent(C::Enter));
+        a.browser_gate_test_enforce = true;
+        if !a.browser_gate_blockers().is_empty() {
+            // On machines with unready browsers, Continue must not be an actionable hit.
+            unsafe {
+                let mut info: BITMAPINFO = std::mem::zeroed();
+                info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+                info.bmiHeader.biWidth = 960; info.bmiHeader.biHeight = -640;
+                info.bmiHeader.biPlanes = 1; info.bmiHeader.biBitCount = 32;
+                let dc = CreateCompatibleDC(null_mut());
+                let mut pixels = null_mut();
+                let bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut pixels, null_mut(), 0);
+                let old = SelectObject(dc, bmp);
+                let mut d = ui::Canvas::new().unwrap();
+                d.begin(dc, 960, 640, 1., ui::Mode::Light.colors().canvas).unwrap();
+                let scene = ui::render(&a, &d, ui::Mode::Light, ui::rect(0., 0., 960., 640.), &ui::Pointer::default());
+                d.end().unwrap();
+                assert!(scene.find(&Action::Consent(C::Enter)).is_none(), "locked Continue must not be clickable");
+                SelectObject(dc, old);
+                DeleteObject(bmp); DeleteDC(dc);
+            }
+        }
+        a.browser_gate_test_enforce = false;
+        screen(&a, &format!("{tag}-permissions-open-setup"), Action::Consent(C::Browser));
+        a.gate.browser_setup = true;
+        screen(&a, &format!("{tag}-browser-modal"), Action::Consent(C::CloseBrowserSetup));
+        a.gate.browser_setup = false;
+    }
+    unsafe { CoUninitialize() }
+}

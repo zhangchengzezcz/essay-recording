@@ -12349,13 +12349,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "During recording, periodic screenshots of your selection, foreground app changes and approved AI sites are recorded together. Website identification needs an enabled extension and site permission. Known browsers and password managers are filtered. Mask sensitive content before starting. Recording continues in the menu bar when you close the window. Quit to stop. Linked files sync separately. Review both PDFs and any gaps before sharing. Foreground time cannot establish AI use."
+            "value" : "During recording, periodic screenshots of your selection, foreground app changes and approved AI sites are recorded together. Website identification needs an enabled extension and site permission. Browsers are recorded in screenshots; password managers are filtered. Mask sensitive content before starting. Recording continues in the menu bar when you close the window. Quit to stop. Linked files sync separately. Review both PDFs and any gaps before sharing. Foreground time cannot establish AI use."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "录制时同时保存所选范围的定时截图、前台应用切换和已授权的 AI 网站活动。网站识别需要启用扩展并授权网站。已知浏览器和密码管理器窗口会被过滤。开始前请遮挡敏感内容。关闭窗口后菜单栏会继续录制，退出应用即停止。已关联文件单独对账。分享前可预览双语 PDF 和记录缺口。前台活动无法判定是否使用了 AI。"
+            "value" : "录制时同时保存所选范围的定时截图、前台应用切换和已授权的 AI 网站活动。网站识别需要启用扩展并授权网站。浏览器正常截图录制，密码管理器与凭据窗口仍会被过滤。开始前请遮挡敏感内容。关闭窗口后菜单栏会继续录制，退出应用即停止。已关联文件单独对账。分享前可预览双语 PDF 和记录缺口。前台活动无法判定是否使用了 AI。"
           }
         }
       }
@@ -13516,19 +13516,19 @@
         }
       }
     },
-    "Screen pixels are read only during recording. Known browsers and password managers are excluded." : {
+    "Screen pixels are read only during recording. Browsers are recorded; only password managers are excluded." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Screen pixels are read only during recording. Known browsers and password managers are excluded."
+            "value" : "Screen pixels are read only during recording. Browsers are recorded; only password managers are excluded."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "仅在录制时读取画面。已知浏览器和密码管理器窗口会被排除。"
+            "value" : "仅在录制时读取画面。浏览器正常录制，仅密码管理器与凭据窗口会被排除。"
           }
         }
       }

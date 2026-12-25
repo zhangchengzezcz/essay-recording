@@ -83,25 +83,36 @@ impl Privacy {
     }
 }
 pub fn protected(exe: &str) -> bool {
+    // Browsers are recorded like other apps; keep password managers and system
+    // credential prompts out of screenshots and window picks.
     matches!(
         exe.to_ascii_lowercase().as_str(),
-        "chrome.exe"
-            | "msedge.exe"
-            | "firefox.exe"
-            | "brave.exe"
-            | "opera.exe"
-            | "vivaldi.exe"
-            | "arc.exe"
-            | "chromium.exe"
-            | "duckduckgo.exe"
-            | "zen.exe"
-            | "1password.exe"
+        "1password.exe"
             | "bitwarden.exe"
             | "keepass.exe"
             | "keepassxc.exe"
             | "credentialuibroker.exe"
             | "logonui.exe"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn browsers_are_recorded_password_managers_protected() {
+        for browser in [
+            "chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe",
+            "arc.exe", "chromium.exe", "duckduckgo.exe", "zen.exe",
+        ] {
+            assert!(!super::protected(browser), "browser must be recorded: {browser}");
+        }
+        for secret in [
+            "1password.exe", "bitwarden.exe", "KeePass.exe", "keepassxc.exe",
+            "CredentialUIBroker.exe", "LogonUI.exe",
+        ] {
+            assert!(super::protected(secret), "credential app must stay protected: {secret}");
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

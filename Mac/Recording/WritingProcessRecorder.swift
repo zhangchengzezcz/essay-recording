@@ -394,11 +394,10 @@ final class WritingProcessController {
     }
 
     static func protectedApplication(_ bundle: String) -> Bool {
+        // Browsers are part of normal recording; only credential stores and password managers stay excluded.
         let lower = bundle.lowercased()
-        return ["com.apple.safari", "com.apple.passwords", "com.apple.keychainaccess", "com.apple.securityagent",
-                "com.google.chrome", "org.mozilla.firefox", "com.microsoft.edgemac", "com.brave.browser",
-                "com.operasoftware.opera", "com.vivaldi.vivaldi", "company.thebrowser.browser", "com.duckduckgo.macos",
-                "org.chromium.chromium", "app.zen-browser.zen", "com.agilebits", "com.1password", "com.bitwarden"].contains { lower.hasPrefix($0) }
+        return ["com.apple.passwords", "com.apple.keychainaccess", "com.apple.securityagent",
+                "com.agilebits", "com.1password", "com.bitwarden"].contains { lower.hasPrefix($0) }
     }
 
     var currentScope: String {
@@ -510,7 +509,7 @@ final class WritingProcessController {
         let bundle = front?.bundleIdentifier ?? ""
         var issue = ""
         if let front, !bundle.isEmpty {
-            if bundle == blockedBundle || (Self.protectedApplication(bundle) && !Self.isBrowser(bundle)) || aiConsent.excluded.contains(where: { excluded in
+            if bundle == blockedBundle || Self.protectedApplication(bundle) || aiConsent.excluded.contains(where: { excluded in
                 AIToolCatalog.shared.tools.contains { tool in tool.name == excluded && tool.mac?.contains { $0.first == bundle } == true }
             }) {
                 issue = "activity.excluded"
@@ -526,7 +525,7 @@ final class WritingProcessController {
             foregroundIssue = issue
             recordEvent(id, issue.isEmpty ? "activity.resumed" : issue)
         }
-        // Browser identity is handled separately by an authorized extension.
+        // Browsers are recorded as foreground apps; the extension adds AI site detail.
         let displayName = appTime && issue.isEmpty && !Self.protectedApplication(bundle) && AIObserver.idleTime() < 300_000 ?
             front?.localizedName?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
         if currentForegroundAppName != displayName {
@@ -807,8 +806,8 @@ final class WritingProcessController {
                     lastError = L10n.text("The display was disconnected. Choose a display again.")
                     return
                 }
-                // Screens have no dependable public "private tab" bit. Keep known
-                // browser windows and credential managers out of screen pixels.
+                // Browsers are recorded in display captures; only credential
+                // managers and the user's excluded app are filtered out.
                 let excluded = content.applications.filter {
                     Self.protectedApplication($0.bundleIdentifier) || (!blockedBundle.isEmpty && $0.bundleIdentifier == blockedBundle)
                 }

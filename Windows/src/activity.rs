@@ -174,11 +174,7 @@ impl Observer {
         };
         let issue = if executable.is_empty() {
             "activity.unavailable"
-        } else if (privacy::protected(executable)
-            && !matches!(
-                executable.to_ascii_lowercase().as_str(),
-                "chrome.exe" | "msedge.exe" | "firefox.exe"
-            ))
+        } else if privacy::protected(executable)
             || executable.eq_ignore_ascii_case(excluded)
             || catalog::windows(executable, product)
                 .is_some_and(|name| self.consent.excluded.contains(name))
