@@ -12,7 +12,7 @@ assert.equal(crypto.createHash("sha256").update(Buffer.from(manifest.key,"base64
   .slice(0,32).replace(/./g, c => String.fromCharCode(97+parseInt(c,16))), "lhllfjcgpjegnlfckembmlnaedcgpdco");
 for (const type of ["chromium","firefox","safari"]) {
   const m = JSON.parse(read(type,"manifest.json")), rules = readCatalog(type);
-  assert.deepEqual(m.permissions, ["nativeMessaging"]);
+  assert.deepEqual(m.permissions, ["alarms","nativeMessaging"]);
   assert(!m.host_permissions && !m.content_scripts);
   assert(!m.optional_host_permissions.some(h => h.includes("<all_urls>") || h.includes("*.")));
   for (const [route, tool] of rules.routes) {
@@ -91,42 +91,123 @@ for (const [url,answer] of [
   console.log("Verified browser manifests, origin, "+catalog.routes.length+" routes, ordinary-site privacy, permission vs unverified states, zero-grant heartbeat and privacy");
 })().catch(e=>{console.error(e);process.exitCode=1});
 
-// Bulk permission requires an explicit click AND a fresh visible recording session.
+// Bulk permission needs only an explicit user click, never an active recording session.
 (async function() {
-  const elements = new Map();
-  const node = () => ({append(){}, replaceChildren(){}, style:{}, value:"", textContent:"", classList:{toggle(){}}, disabled:false, checked:false});
-  const get = key => { if(!elements.has(key)) elements.set(key,node()); return elements.get(key); };
-  const document = {documentElement:{},querySelector:get,querySelectorAll:()=>[],createDocumentFragment:node,createElement:node};
-  let requested = [], granted = [], tick = null;
-  let session = {reachable:true, sessionActive:false};
-  const browser = {
-    i18n:{getUILanguage:()=>"en-US"},
-    permissions:{
-      getAll:async()=>({origins:granted}),
-      request:async v=>{ requested.push([...v.origins]); granted=[...v.origins]; return true; },
-      remove:async()=>true,
-      onAdded:{addListener(){}}, onRemoved:{addListener(){}}
-    },
-    runtime:{lastError:null, sendMessage:(msg,cb)=>{ if(msg?.type==="status") cb(session); }}
-  };
-  vm.runInNewContext(["catalog.js","match.js","popup.js"].map(f=>read("chromium",f)).join("\n"),
-    {document,browser,setInterval:(f)=>{tick=f;return 1},clearInterval:()=>{},setTimeout,clearTimeout,Date});
-  await new Promise(resolve=>setImmediate(resolve));
-  await get("#grant-all").onclick();
-  assert.equal(requested.length,0,"outside a visible recording session bulk grant is refused");
+  async function runPopup(browserType, lang = "en-US") {
+    const elements = new Map();
+    const node = () => ({append(){}, replaceChildren(){}, style:{}, value:"", textContent:"", classList:{toggle(){}}, disabled:false, checked:false});
+    const get = key => { if(!elements.has(key)) elements.set(key,node()); return elements.get(key); };
+    const document = {documentElement:{},querySelector:get,querySelectorAll:()=>[],createDocumentFragment:node,createElement:node};
+    let requested = [], granted = [], tick = null, removedHook = null;
+    let session = {reachable:true, sessionActive:false};
+    const browser = {
+      i18n:{getUILanguage:()=>lang},
+      permissions:{
+        getAll:async()=>({origins:granted}),
+        request:async v=>{ requested.push([...v.origins]); granted=[...v.origins]; return true; },
+        remove:async v=>{ granted = granted.filter(o=>!v.origins.includes(o)); return true; },
+        onAdded:{addListener(){}}, onRemoved:{addListener(fn){removedHook = fn;}}
+      },
+      runtime:{lastError:null, sendMessage:(msg,cb)=>{ if(msg?.type==="status") cb(session); }}
+    };
+    vm.runInNewContext(["catalog.js","match.js","popup.js"].map(f=>read(browserType,f)).join("\n"),
+      {document,browser,setInterval:(f)=>{tick=f;return 1},clearInterval:()=>{},setTimeout,clearTimeout,Date});
+    await new Promise(resolve=>setImmediate(resolve));
+    return {get, tick:async()=>{await tick();await new Promise(r=>setImmediate(r));}, fireRemoved:async()=>{removedHook?.();await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));}, setSession:v=>{session=v}, requested:()=>requested, setGranted:g=>{granted=[...g]}};
+  }
 
-  session = {reachable:true,sessionActive:true};
-  await tick();
-  assert.equal(get("#grant-all").disabled,false,"session-active refresh enables bulk grant");
-  await get("#grant-all").onclick();
-  assert.equal(requested.length,1);
-  assert.deepEqual(requested[0].sort(),manifest.optional_host_permissions.slice().sort());
-  assert.equal(get("#grant-all").disabled,true);
+  const en = await runPopup("chromium");
+  assert.equal(en.get("#grant-all").disabled,false,"bulk grant is enabled outside a recording session");
+  await en.get("#grant-all").onclick();
+  assert.equal(en.requested().length,1,"one click requests all catalog origins");
+  assert.deepEqual(en.requested()[0].sort(),manifest.optional_host_permissions.slice().sort());
+  assert.equal(en.get("#grant-all").disabled,true,"all granted -> button disabled");
+  assert(en.get("#intro").textContent.includes("other websites are never identified or recorded"));
+  assert(en.get("#intro").textContent.includes("URLs, page titles and conversations stay in this browser"));
 
-  // Session ends -> button disabled again even though host grants remain in browser.
-  session = {reachable:true,sessionActive:false};
-  await tick();
-  assert.equal(get("#grant-all").disabled,true);
-  assert.equal(requested.length,1,"button does not re-request without user click");
-  console.log("Session-gated explicit catalog-wide grant, collapsed advanced settings and grant retention verified");
+  // Partial revocation (or legacy per-site grants) outside recording -> button re-enables without session.
+  en.setGranted(["https://chatgpt.com/*"]);
+  await en.fireRemoved();
+  assert.equal(en.get("#grant-all").disabled,false,"partially granted catalog enables bulk grant outside session");
+
+  // Safari variant carries Safari enablement guidance and Chinese scope notice.
+  const zhSafari = await runPopup("safari", "zh-CN");
+  assert(zhSafari.get("#intro").textContent.includes("其他网站不会被识别或记录"));
+  assert(zhSafari.get("#intro").textContent.includes("Safari → 设置 → 扩展"));
+  assert.equal(zhSafari.get("#grant-all").disabled,false);
+  console.log("Session-independent one-click catalog grant, privacy scope notice, partial-grant recovery and Safari guidance verified");
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// Chromium persistent native port: serialized sends, reconnect resilience and revision reload.
+(async function() {
+  const sent = [];
+  let messageHook, disconnectHook, portCount = 0, reloads = 0;
+  let outstanding = 0, maxOutstanding = 0, respondDelayMs = 30;
+  function makePort() {
+    const listeners = { message:[], disconnect:[] };
+    portCount++;
+    return {
+      onMessage:{ addListener(fn){ listeners.message.push(fn); } },
+      onDisconnect:{ addListener(fn){ listeners.disconnect.push(fn); disconnectHook = fn; } },
+      postMessage(msg) {
+        assert.equal(outstanding, 0, "never posts a new native message while one is awaiting reply");
+        outstanding++;
+        maxOutstanding = Math.max(maxOutstanding, outstanding);
+        sent.push(msg);
+        setTimeout(() => {
+          outstanding--;
+          const reply = {enabled:true, token:"tok"};
+          if (lastReplyOverride) lastReplyOverride(reply);
+          for (const fn of listeners.message) fn(reply);
+        }, respondDelayMs);
+      },
+      disconnect() { for (const fn of listeners.disconnect) fn(); }
+    };
+  }
+  let lastReplyOverride = null;
+  let interval = null;
+  const hooks = {};
+  const event = k => ({ addListener(fn) { hooks[k] = fn; } });
+  const api = {
+    permissions:{
+      getAll:async()=>({origins:manifest.optional_host_permissions}),
+      contains:async()=>true,
+      onAdded:event("permAdd"), onRemoved:event("permRem")
+    },
+    windows:{getLastFocused:async()=>({id:1,focused:true,type:"normal",incognito:false}),onFocusChanged:event("focus")},
+    tabs:{
+      query:async()=>[{id:1,windowId:1,incognito:false,active:true,url:"https://chatgpt.com/codex"}],
+      onActivated:event("tab"), onUpdated:event("update")
+    },
+    runtime:{
+      lastError:null,
+      reload(){ reloads++; },
+      onStartup:event("start"), onInstalled:event("install"),
+      connectNative(name){ assert.equal(name, "com.zhangchengze.essayrecording.activity"); return makePort(); }
+    },
+    alarms:{ create(){}, onAlarm:{addListener(fn){hooks.alarm = fn;}} }
+  };
+  vm.runInNewContext(["catalog.js","match.js","background.js"].map(f=>read("chromium",f)).join("\n"), {
+    chrome:api, URL, navigator:{userAgent:"Chrome/151"}, console,
+    setInterval:(fn)=>{ interval = fn; return 1; }, clearInterval:()=>{},
+    setTimeout, clearTimeout
+  });
+  const sleep = ms => new Promise(r=>setTimeout(r, ms));
+  await sleep(20);
+  // Hammer tab switches and alarm wakeups concurrently while native replies are slow.
+  for (let i=0;i<12;i++) { hooks.tab(); if (hooks.alarm) hooks.alarm({name:"essay-recording-sample"}); }
+  await sleep(700);
+  assert.equal(outstanding, 0, "all serialized native messages completed");
+  assert.equal(portCount, 1, "persistent native port never disconnected during normal traffic");
+  assert.equal(maxOutstanding, 1);
+  assert(sent.some(m=>m.state==="match" || m.state==="other" || m.tool==="Codex"), "activity samples were reported");
+
+  // Host catalog revision differs -> extension reloads itself from disk once.
+  reloads = 0;
+  lastReplyOverride = r => { r.revision = "future-revision"; };
+  hooks.tab();
+  await sleep(120);
+  assert(reloads >= 1, "catalog revision mismatch triggers extension self-reload");
+  lastReplyOverride = null;
+  console.log("Persistent Chromium native messaging serialization, single-port stability, alarm wakeup and auto-reload verified");
+})().catch(e => { console.error(e); process.exitCode = 1; });

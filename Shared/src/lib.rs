@@ -381,10 +381,15 @@ pub fn run(dir: &Path, action: &str, arg: &str) -> Result<State> {
             full = true;
         }
         "clear-cache" => {
-            tx.execute_batch("DELETE FROM search; DELETE FROM diff_cache;")?;
+            let (orphan_count, orphan_bytes) = storage::clean_orphans(&tx)?;
+            let stale_files = browser::clean_stale_files() as i64;
             compact = true;
             full = true;
-            state.message = "已清除搜索与差异缓存".into();
+            state.message = format!(
+                "已清理 {} 个孤儿快照、搜索/差异缓存与失效连接文件，回收约 {} 字节并压实数据库",
+                orphan_count + stale_files,
+                orphan_bytes
+            );
         }
         "estimate" | "prune" => {
             let (count, bytes, token) = storage::retention(&tx, arg, action == "prune")?;

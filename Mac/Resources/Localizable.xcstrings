@@ -16830,6 +16830,193 @@
           }
         }
       }
+    },
+    "%@: not installed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: not installed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 未安装"
+          }
+        }
+      }
+    },
+    "%@: extension disabled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: extension disabled"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 扩展已停用"
+          }
+        }
+      }
+    },
+    "%@: extension not connected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: extension not connected"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 扩展未连接"
+          }
+        }
+      }
+    },
+    "%@: site permissions %@/%@ (grant all in extension)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: site permissions %@/%@ (grant all in extension)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 网站权限 %@/%@（请在扩展中全部授权）"
+          }
+        }
+      }
+    },
+    "%@: connected · %@/%@ allowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: connected · %@/%@ allowed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 已连接 · %@/%@ 已授权"
+          }
+        }
+      }
+    },
+    "Browser AI monitoring is not ready (%@). Enable/install each browser extension, connect the native helper and grant all catalogued AI sites before recording." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Browser AI monitoring is not ready (%@). Enable/install each browser extension, connect the native helper and grant all catalogued AI sites before recording."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浏览器 AI 监测尚未就绪（%@）。开始录制前，请为每个已安装的浏览器启用并连接扩展，并授权全部目录内 AI 网站。"
+          }
+        }
+      }
+    },
+    "To prevent AI use from going unrecorded, Continue stays locked until every installed browser has its extension enabled, connected and all catalogued AI sites granted. Not ready: %@. Use Browser Extension… below for Chrome/Edge/Firefox and Safari Settings for Safari, then click Refresh." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To prevent AI use from going unrecorded, Continue stays locked until every installed browser has its extension enabled, connected and all catalogued AI sites granted. Not ready: %@. Use Browser Extension… below for Chrome/Edge/Firefox and Safari Settings for Safari, then click Refresh."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为防止 AI 使用绕过记录，只有所有已安装浏览器都启用扩展、保持连接并授齐全部目录内 AI 网站权限后才能点击「继续」。未就绪：%@。可点击下方「Browser Extension…」处理 Chrome/Edge/Firefox，点「Safari Settings…」处理 Safari，然后点「刷新」。"
+          }
+        }
+      }
+    },
+    "All installed browsers are ready. Browser grants persist; the extension only matches specific catalogued AI sites during visible recording and never records other websites, URLs or conversations." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All installed browsers are ready. Browser grants persist; the extension only matches specific catalogued AI sites during visible recording and never records other websites, URLs or conversations."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有已安装浏览器均已就绪。浏览器授权会保留；扩展只在可见录制会话中匹配目录内特定 AI 网站，绝不记录其他网站、网址或对话内容。"
+          }
+        }
+      }
+    },
+    "Native browser helper registration failed. Install the app to its permanent location and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Native browser helper registration failed. Install the app to its permanent location and try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本机通信助手注册失败。请先把应用安装到固定位置，再重试。"
+          }
+        }
+      }
+    },
+    "Native helper connected. Open Chrome Extensions (developer mode on) and load unpacked the selected chromium folder in Finder once, then click the extension icon and choose Allow all catalogued AI sites. After that, click Refresh here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Native helper connected. Open Chrome Extensions (developer mode on) and load unpacked the selected chromium folder in Finder once, then click the extension icon and choose Allow all catalogued AI sites. After that, click Refresh here."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本机助手已连接。请已在 Chrome 打开扩展页（开启开发者模式），加载 Finder 中选中的 chromium 文件夹（首次只需一次）；再点扩展图标选择「一键授权全部目录内 AI 网站」，最后回到此处点「刷新」。"
+          }
+        }
+      }
+    },
+    "History.已清理 %@ 个孤儿快照、搜索/差异缓存与失效连接文件，回收约 %@ 字节并压实数据库" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cleared %@ orphan snapshots, search/diff caches and stale connection files; reclaimed about %@ bytes and compacted the database"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已清理 %@ 个孤儿快照、搜索/差异缓存与失效连接文件，回收约 %@ 字节并压实数据库"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

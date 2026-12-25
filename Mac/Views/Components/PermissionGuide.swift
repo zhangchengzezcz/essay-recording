@@ -9,6 +9,8 @@ struct PermissionGuide: View {
     @State private var safari: Bool?
     @State private var issue = ""
     @State private var browserStatus = ""
+    @State private var coverage = [BrowserCoverageItem]()
+    @State private var coverageChecked = false
     private let extensionID = "com.zhangchengze.essayrecording.activity"
 
     var body: some View {
@@ -29,7 +31,7 @@ struct PermissionGuide: View {
                 HStack {
                     Label("Safari",systemImage:"safari")
                     Spacer()
-                    Text(safari.map { $0 ? L10n.text("Safari extension on") : L10n.text("Safari extension off") } ?? L10n.text("Safari status unavailable")).foregroundStyle(.secondary)
+                    Text(safariStatus).foregroundStyle(.secondary)
                     Button(L10n.text("Safari Settings…")) {
                         SFSafariApplication.showPreferencesForExtension(withIdentifier:extensionID) { error in
                             let failed = error != nil
@@ -45,42 +47,84 @@ struct PermissionGuide: View {
                     }
                     Spacer()
                     Button(L10n.text("Browser Extension…")) {
-                        if let path = Bundle.main.resourceURL?.appendingPathComponent("Browser"), FileManager.default.fileExists(atPath:path.path) {
-                            NSWorkspace.shared.open(path)
-                        } else { issue = L10n.text("The browser extension isn’t included in this build.") }
+                        setupBrowserExtension()
                     }
                 }
             }.padding(18).background(StudioSurface.group,in:.rect(cornerRadius:15))
-            Text(manage ? L10n.text("Turn off screen access in System Settings. In each browser, remove site access or disable the extension.") :
-                    L10n.text("Start recording with Allowed websites enabled, then click the extension to grant catalogued sites together. Grants stay until revoked; matching only runs during visible recording. Unavailable access is reported as a gap."))
+            Text(helpText)
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             if !issue.isEmpty { Text(issue).foregroundStyle(.secondary) }
             HStack {
                 Button(L10n.text("Refresh"),action:refresh)
                 Spacer()
                 Button(manage ? L10n.text("Done") : L10n.text("Continue"),action:finish).modifier(PrimaryRecordingButton())
+                    .disabled(!manage && (!coverageChecked || !missing.isEmpty))
             }.controlSize(.large)
         }.padding(30).frame(width: 650).onAppear(perform:refresh)
             .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in refresh() }
     }
+    private var missing: [String] { BrowserCoverageGate.blockers(coverage) }
+    private var safariStatus: String {
+        if let item = coverage.first(where: { $0.id == "safari" }) { return item.statusText }
+        return safari.map { $0 ? L10n.text("Safari extension on") : L10n.text("Safari extension off") } ?? L10n.text("Safari status unavailable")
+    }
+    private var helpText: String {
+        if manage { return L10n.text("Turn off screen access in System Settings. In each browser, remove site access or disable the extension.") }
+        if !missing.isEmpty {
+            return L10n.text("To prevent AI use from going unrecorded, Continue stays locked until every installed browser has its extension enabled, connected and all catalogued AI sites granted. Not ready: %@. Use Browser Extension… below for Chrome/Edge/Firefox and Safari Settings for Safari, then click Refresh.", missing.joined(separator: ", "))
+        }
+        return L10n.text("All installed browsers are ready. Browser grants persist; the extension only matches specific catalogued AI sites during visible recording and never records other websites, URLs or conversations.")
+    }
+
     private func refresh() {
         screen = CGPreflightScreenCaptureAccess()
-        let browserDir = URL(fileURLWithPath: NSHomeDirectory())
-            .appendingPathComponent("Library/Application Support/essay recording/Browser")
-        struct Presence: Decodable { let browser: String; let granted: Int; let total: Int }
-        func decode(_ url: URL) -> Presence? {
-            guard let ptr = essay_browser_presence(url.path) else { return nil }
-            defer { essay_history_free(ptr) }
-            return try? JSONDecoder().decode(Presence.self, from: Data(String(cString: ptr).utf8))
+        Task { @MainActor in
+            let items = await BrowserCoverageGate.probe()
+            coverage = items
+            coverageChecked = true
+            safari = items.first(where: { $0.id == "safari" }).map { $0.enabled }
+            browserStatus = items.filter { $0.id != "safari" }.map(\.statusText).joined(separator: "\n")
         }
-        if let found = decode(browserDir) {
-            browserStatus = L10n.text("Browser heartbeat: %@ · %@ / %@ sites allowed", found.browser, found.granted, found.total)
-        } else {
-            browserStatus = L10n.text("No Chromium or Firefox extension heartbeat detected (cause undetermined).")
+    }
+
+    /// One-click native helper registration + permanent extension folder for
+    /// Chromium browsers. The user only confirms unpacked load once in Chrome's
+    /// own UI (macOS/Chrome security requirement); updates reload automatically.
+    private func setupBrowserExtension() {
+        let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/essay-web-host").path
+        let home = NSHomeDirectory()
+        var targets = [String]()
+        if BrowserCoverageGate.isInstalled("com.google.Chrome") { targets.append("chrome") }
+        if BrowserCoverageGate.isInstalled("com.microsoft.edgemac") { targets.append("edge") }
+        if BrowserCoverageGate.isInstalled("org.mozilla.firefox") { targets.append("firefox") }
+        if targets.isEmpty { targets = ["chrome"] }
+        var registered = [String]()
+        for name in targets {
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: helper)
+            task.arguments = ["--connect", name]
+            task.standardOutput = Pipe()
+            task.standardError = Pipe()
+            if (try? task.run()) != nil {
+                task.waitUntilExit()
+                if task.terminationStatus == 0 { registered.append(name) }
+            }
         }
-        SFSafariExtensionManager.getStateOfSafariExtension(withIdentifier: extensionID) { state,_ in
-            let value = state?.isEnabled
-            Task { @MainActor in safari = value }
+        guard !registered.isEmpty else {
+            issue = L10n.text("Native browser helper registration failed. Install the app to its permanent location and try again.")
+            return
         }
+        for (name, appBundle, extPage) in [
+            ("chrome", "com.google.Chrome", "chrome://extensions"),
+            ("edge", "com.microsoft.edgemac", "edge://extensions"),
+        ] where registered.contains(name) {
+            let open = Process()
+            open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            open.arguments = ["-b", appBundle, extPage]
+            try? open.run()
+        }
+        let extRoot = URL(fileURLWithPath: home).appendingPathComponent("Library/Application Support/essay recording/Extension", isDirectory: true)
+        NSWorkspace.shared.activateFileViewerSelecting([extRoot.appendingPathComponent("chromium", isDirectory: true)])
+        issue = L10n.text("Native helper connected. Open Chrome Extensions (developer mode on) and load unpacked the selected chromium folder in Finder once, then click the extension icon and choose Allow all catalogued AI sites. After that, click Refresh here.")
     }
 }

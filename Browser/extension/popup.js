@@ -5,11 +5,19 @@ document.documentElement.lang = zh ? "zh-Hans" : "en";
 const search = document.querySelector("#filter"), notice = document.querySelector("#notice");
 const grantAll = document.querySelector("#grant-all"), coverage = document.querySelector("#coverage");
 const connection = document.querySelector("#connection"), list = document.querySelector("main");
-grantAll.textContent = zh ? "一次授权目录内的 AI 网站" : "Allow all catalogued AI sites";
+const isSafari = rules.browser === "safari";
+grantAll.textContent = zh ? "一键授权全部目录内 AI 网站" : "Allow all catalogued AI sites";
 document.querySelector("#advanced-title").textContent = zh ? "高级设置 · 逐站管理权限" : "Advanced settings · per-site access";
+const scopeNotice = zh
+  ? "扩展只会检测目录内特定的 AI 网站和路径，其他网站不会被识别或记录。只向本地录制程序发送匹配到的工具名称和状态，网址、页面标题与对话正文始终留在浏览器内。即使已授予网站权限，也只有当 App 内开启「已授权网站」且处于可见录制会话时才进行识别。"
+  : "The extension only detects specific catalogued AI sites and paths; other websites are never identified or recorded. Only the matched tool name and state are sent to the local recorder; URLs, page titles and conversations stay in this browser. Even with site permissions granted, matching runs only when Allowed websites is enabled in a visible recording session.";
+const safariNotice = zh
+  ? "Safari 首次使用需在 Safari → 设置 → 扩展 中手动勾选启用本扩展（macOS 系统要求，只需一次）；如 Safari 询问网站访问权限，请选择「始终允许」。"
+  : "First-time Safari setup: enable this extension once in Safari → Settings → Extensions (required by macOS). If Safari asks about website access, choose Always Allow.";
 document.querySelector("#intro").textContent = zh
-  ? "一键授权仅在项目已开启网站记录且可见录制会话进行中可用。浏览器授予的权限会保留，可随时在此撤销；识别只在录制会话内进行，网址、标题与对话留在浏览器内。"
-  : "Bulk permission is available only during an authorized, visible recording session. Browser grants stay until you revoke them; matching runs only while recording. URLs, titles and conversations stay in this browser.";
+  ? "随时可点击下方按钮一次授权全部目录内 AI 网站（无需正在录制），权限保留至你主动撤销，也可在高级设置中逐站管理。"
+  : "Click below anytime to grant all catalogued AI sites at once (no active recording needed). Grants stay until you revoke them and can be managed per site under Advanced settings.";
+document.querySelector("#intro").textContent += "\n\n" + scopeNotice + (isSafari ? "\n\n" + safariNotice : "");
 search.placeholder = zh ? "搜索工具或网站" : "Find a tool or website";
 
 const sites = new Map();
@@ -36,7 +44,7 @@ function renderStatus() {
   coverage.textContent = zh
     ? `已授权 ${grantedCount} / ${bulkOrigins.length} 个目录网站。`
     : `${grantedCount} / ${bulkOrigins.length} catalogued hosts allowed.`;
-  grantAll.disabled = grantedCount === bulkOrigins.length || !active;
+  grantAll.disabled = grantedCount === bulkOrigins.length;
 }
 
 function fetchStatus() {
@@ -67,17 +75,14 @@ async function refreshStatus() {
 
 // The permission request must start synchronously in the direct user click so
 // browser transient-activation rules are never lost to an earlier IPC await.
+// The button is intentionally available outside recording sessions so users can
+// grant all catalogued hosts once up front instead of toggling them one by one.
 grantAll.onclick = async () => {
-  if (!sessionFresh()) {
-    notice.textContent = zh ? "请先开始可见的录制会话并开启「已授权网站」，再一键授权。" : "Start a visible recording session with Allowed websites enabled before granting all sites.";
-    renderStatus();
-    return;
-  }
   try {
     const ok = await api.permissions.request({origins:bulkOrigins});
     notice.textContent = ok
-      ? (zh ? "授权已确认。仅在可见录制会话内识别。" : "Permission confirmed. Matching runs only during visible recording.")
-      : (zh ? "未授予全部权限；未覆盖的网站将如实显示为缺口或未核验。" : "Not all sites were granted; uncovered sites remain visible as gaps or unverified.");
+      ? (zh ? "目录网站权限已授予；仅在 App 开启「已授权网站」并可见录制时识别。" : "Catalog site permissions granted; matching runs only when Allowed websites is on during visible recording.")
+      : (zh ? "未授予全部权限；未覆盖的网站会如实显示为权限缺口，也可在下方逐站补充。" : "Not all permissions were granted; uncovered sites remain visible as permission gaps, or grant them individually below.");
   } catch {
     notice.textContent = zh ? "未更改权限，请检查浏览器设置。" : "Permission unchanged. Check browser settings.";
   }

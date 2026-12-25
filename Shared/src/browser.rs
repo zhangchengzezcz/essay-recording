@@ -251,6 +251,16 @@ fn valid(p: &Pulse) -> bool {
 pub struct Reply {
     pub enabled: bool,
     pub token: String,
+    #[serde(default)]
+    pub revision: String,
+}
+
+fn local_reply(enabled: bool, token: String) -> Reply {
+    Reply {
+        enabled,
+        token,
+        revision: catalog::CATALOG.revision.to_string(),
+    }
 }
 
 /// The gate is created only for a current, authorized foreground browser.
@@ -265,6 +275,18 @@ pub fn receive(dir: &Path, mut p: Pulse, allowed: &[&str], at: u64) -> Result<Re
         "识别消息无效"
     );
     if p.state == "poll" {
+        // Keep an isolated per-browser mailbox so two open browsers never
+        // overwrite each other's installation/grant heartbeat.
+        if matches!(p.browser.as_str(), "chrome" | "edge" | "firefox" | "safari") {
+            let file = format!("presence-{}.json", p.browser);
+            let fresh = read::<Presence>(&dir.join(&file))
+                .is_some_and(|old| now_at_saturating(at, &old));
+            if !fresh {
+                let _ = write(dir, &file, &Presence {
+                    browser: p.browser.clone(), at, granted: p.granted, total: p.total,
+                });
+            }
+        }
         let fresh = read::<Presence>(&dir.join("presence.json"))
             .is_some_and(|old| now_at_saturating(at, &old));
         if !fresh {
@@ -276,19 +298,82 @@ pub fn receive(dir: &Path, mut p: Pulse, allowed: &[&str], at: u64) -> Result<Re
     let Some(gate) = read::<Gate>(&dir.join("active.json"))
         .filter(|v| v.browser == p.browser && v.at.abs_diff(at) <= TTL && !v.token.is_empty())
     else {
-        return Ok(Reply::default());
+        return Ok(local_reply(false, String::new()));
     };
     if p.state != "poll" {
         if p.token != gate.token {
-            return Ok(Reply::default());
+            return Ok(local_reply(false, String::new()));
         }
         p.at = at;
         write(dir, "pulse.json", &p)?;
     }
-    Ok(Reply {
-        enabled: true,
-        token: gate.token,
-    })
+    Ok(local_reply(true, gate.token))
+}
+
+/// Fresh (within 5s) heartbeat from one specific browser, isolated from other browsers.
+/// Remove dead session gate/pulse files and interrupted atomic-write temp files.
+/// Only files older than their liveness window are touched, so a live session is
+/// never disrupted. Presence heartbeats are kept (they self-expire by timestamp).
+pub fn clean_stale_files_in(dir: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(dir) else { return 0 };
+    let now_sys = SystemTime::now();
+    let mut removed = 0u64;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let is_dead_gate = name == "active.json" || name == "pulse.json";
+        let is_orphan_tmp = name.starts_with('.') && name.contains(".json-");
+        if !is_dead_gate && !is_orphan_tmp { continue; }
+        let max_age = if is_dead_gate { 15 } else { 60 };
+        let stale = entry.metadata().ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| now_sys.duration_since(t).ok())
+            .is_some_and(|age| age.as_secs() >= max_age);
+        if stale && fs::remove_file(entry.path()).is_ok() { removed += 1; }
+    }
+    removed
+}
+
+pub fn clean_stale_files() -> u64 {
+    folder().map_or(0, |d| clean_stale_files_in(&d))
+}
+
+pub fn presence_for(dir: &Path, browser: &str, now_at: u64) -> Option<Presence> {
+    if !matches!(browser, "chrome" | "edge" | "firefox" | "safari") {
+        return None;
+    }
+    let per_browser = dir.join(format!("presence-{browser}.json"));
+    let candidate = read::<Presence>(&per_browser).or_else(|| {
+        let legacy = read::<Presence>(&dir.join("presence.json"))?;
+        (legacy.browser == browser).then_some(legacy)
+    })?;
+    (candidate.browser == browser
+        && candidate.at <= now_at + 200
+        && now_at.saturating_sub(candidate.at) <= 5000
+        && candidate.total <= 2000
+        && (candidate.total == 0 || candidate.granted <= candidate.total))
+    .then_some(candidate)
+}
+
+/// # Safety
+/// `dir` and `browser` are live NUL-terminated C strings. Result released via essay_history_free.
+#[no_mangle]
+pub unsafe extern "C" fn essay_browser_presence_for(
+    dir: *const std::ffi::c_char,
+    browser: *const std::ffi::c_char,
+) -> *mut std::ffi::c_char {
+    if dir.is_null() || browser.is_null() {
+        return std::ptr::null_mut();
+    }
+    let (Ok(d), Ok(b)) = (std::ffi::CStr::from_ptr(dir).to_str(), std::ffi::CStr::from_ptr(browser).to_str()) else {
+        return std::ptr::null_mut();
+    };
+    let Some(value) = presence_for(Path::new(d), b, now()) else {
+        return std::ptr::null_mut();
+    };
+    serde_json::to_string(&value)
+        .ok()
+        .and_then(|s| std::ffi::CString::new(s).ok())
+        .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw)
 }
 
 pub fn serve(
@@ -309,7 +394,13 @@ pub fn serve(
         ensure!((1..=2048).contains(&size), "无效消息");
         let mut data = vec![0; size as usize];
         input.read_exact(&mut data)?;
-        let response = receive(dir, serde_json::from_slice(&data)?, allowed, now())?;
+        // Never let one malformed or cross-version message kill the native
+        // host process: reply with a safe disabled gate and keep serving the
+        // long-lived browser port.
+        let response = serde_json::from_slice::<Pulse>(&data)
+            .ok()
+            .and_then(|p| receive(dir, p, allowed, now()).ok())
+            .unwrap_or_else(|| local_reply(false, String::new()));
         let bytes = serde_json::to_vec(&response)?;
         output.write_all(&(bytes.len() as u32).to_le_bytes())?;
         output.write_all(&bytes)?;
@@ -360,6 +451,67 @@ mod tests {
         );
         link.off();
         assert!(!root.join("pulse.json").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn serve_survives_bad_messages_and_presence_is_per_browser() {
+        let root = std::env::temp_dir().join(format!("essay-serve-{}-{}", std::process::id(), now()));
+        let mut link = Link::with_directory(root.clone());
+        link.update("chrome", now()).unwrap();
+
+        // A poll from Chrome while Chrome is foreground creates a gate for chrome.
+        let poll = Pulse { browser: "chrome".into(), state: "poll".into(), granted: 2, total: 2, ..Default::default() };
+        let first = receive(&root, poll.clone(), &["chrome", "edge"], now()).unwrap();
+        assert!(first.enabled && !first.token.is_empty());
+        assert_eq!(first.revision, catalog::CATALOG.revision);
+
+        // Two different browsers write isolated presence mailboxes.
+        let other = Pulse { browser: "firefox".into(), state: "poll".into(), granted: 0, total: 5, ..Default::default() };
+        assert!(receive(&root, other, &["firefox"], now()).is_ok());
+        let c = presence_for(&root, "chrome", now()).expect("chrome presence alive");
+        assert_eq!((c.granted, c.total), (2, 2));
+        let f = presence_for(&root, "firefox", now()).expect("firefox presence alive");
+        assert_eq!((f.granted, f.total), (0, 5));
+        assert!(presence_for(&root, "edge", now()).is_none());
+        assert!(presence_for(&root, "chrome", now() + 6000).is_none(), "stale heartbeat rejected");
+
+        // Feed serve(): valid poll, unknown new tool (old host catalog mismatch),
+        // malformed JSON, wrong-browser message, then a valid poll again.
+        let good2 = serde_json::to_vec(&Pulse {
+            browser: "chrome".into(), state: "poll".into(), granted: 1, total: 2, ..Default::default()
+        }).unwrap();
+        let unknown_tool = serde_json::to_vec(&Pulse {
+            browser: "chrome".into(), state: "match".into(), token: first.token.clone(), tool: "ToolFromFutureCatalog".into(), granted: 1, total: 1, ..Default::default()
+        }).unwrap();
+        let wrong_browser = serde_json::to_vec(&Pulse {
+            browser: "firefox".into(), state: "poll".into(), granted: 1, total: 1, ..Default::default()
+        }).unwrap();
+        let mut input_bytes = Vec::new();
+        for msg in [good2.as_slice(), unknown_tool.as_slice(), b"{not-json".as_slice(), wrong_browser.as_slice(), good2.as_slice()] {
+            input_bytes.extend_from_slice(&(msg.len() as u32).to_le_bytes());
+            input_bytes.extend_from_slice(msg);
+        }
+        let mut reader = &input_bytes[..];
+        let mut output = Vec::new();
+        serve(&mut reader, &mut output, &root, &["chrome", "edge"]).expect("serve must reach EOF without erroring on bad messages");
+        let mut pos = 0;
+        let mut replies = Vec::new();
+        while pos < output.len() {
+            let len = u32::from_le_bytes(output[pos..pos + 4].try_into().unwrap()) as usize;
+            pos += 4;
+            replies.push(serde_json::from_slice::<Reply>(&output[pos..pos + len]).unwrap());
+            pos += len;
+        }
+        assert_eq!(replies.len(), 5, "all five frames answered; process never died mid-stream");
+        assert!(replies[0].enabled);
+        assert!(!replies[1].enabled && replies[1].token.is_empty(), "unknown tool gets safe deny");
+        assert!(!replies[2].enabled, "malformed JSON gets safe deny");
+        assert!(!replies[3].enabled, "disallowed browser origin gets safe deny");
+        assert!(replies[4].enabled, "subsequent valid message still served on same connection");
+        assert!(!root.join("pulse.json").exists(), "rejected pulses never write AI usage evidence");
+
+        link.off();
         fs::remove_dir_all(root).unwrap();
     }
 }

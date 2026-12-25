@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 nonisolated enum Product {
     static let name = "essay recording"
     static let tagline = L10n.text("Your work. Your process. Your proof.")
-    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.4" }
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.5" }
 
     // Decode only the selected photo, downsample it and discard metadata before saving.
     static func profileImage(_ data: Data) throws -> Data {

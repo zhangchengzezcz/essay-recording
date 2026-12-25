@@ -6,15 +6,23 @@ const browserName = rules.browser === "chromium"
   ? (/\bEdg\//.test(navigator.userAgent) ? "edge" : "chrome") : rules.browser;
 const host = "com.zhangchengze.essayrecording.activity";
 const origins = catalogOrigins(rules);
-let port, timer, pending, inFlight = false, epoch = 0, changed = false;
-let retryAt = 0;
+let port, timer, pending, inFlight = false, epoch = 0, changed = false, reloading = false;
+let retryAt = 0, sendChain = Promise.resolve();
 let lastStatus = { reachable: false, sessionActive: false, at: 0 };
 
 function setOffline() {
   lastStatus = { reachable: false, sessionActive: false, at: Date.now() };
 }
 
+// Serialize native messages over the persistent port so two overlapping sends
+// can never overwrite the single reply slot and time out into disconnects.
 function send(message) {
+  const task = sendChain.then(() => sendOnce(message), () => sendOnce(message));
+  sendChain = task.then(() => undefined, () => undefined);
+  return task;
+}
+
+function sendOnce(message) {
   if (browserName === "safari") {
     return api.runtime.sendNativeMessage(host, message).then(
       data => {
@@ -36,13 +44,24 @@ function send(message) {
       retryAt = Date.now() + 4500;
     });
     connection.onMessage.addListener(reply => {
+      // Auto-heal unpacked extensions after the app bundle updates on disk:
+      // native host reports its catalog revision; reload to pick up new files.
+      if (reply && reply.revision && reply.revision !== rules.revision && !reloading) {
+        reloading = true;
+        try { api.runtime.reload(); } catch { /* reload unavailable */ }
+      }
       if (connection === port) pending?.(reply);
     });
   }
   return new Promise(resolve => {
     const timeout = setTimeout(() => {
-      port?.disconnect(); port = undefined; pending?.(null); setOffline();
-    }, 1800);
+      // Only drop the port on a real stalled native host so the next poll reconnects cleanly.
+      const stuck = port;
+      port = undefined;
+      stuck?.disconnect();
+      pending?.(null);
+      setOffline();
+    }, 3000);
     pending = data => {
       clearTimeout(timeout);
       pending = undefined;
@@ -118,6 +137,13 @@ api.permissions.onAdded.addListener(switched);
 api.permissions.onRemoved.addListener(switched);
 api.runtime.onStartup.addListener(switched);
 api.runtime.onInstalled.addListener(switched);
+// MV3 backup wakeup: even if the worker is suspended, a periodic alarm resumes sampling.
+if (api.alarms) {
+  try { api.alarms.create("essay-recording-sample", { periodInMinutes: 0.5 }); } catch { /* alarms optional */ }
+  api.alarms.onAlarm.addListener(alarm => {
+    if (alarm?.name === "essay-recording-sample") switched();
+  });
+}
 if (api.runtime.onMessage?.addListener) {
   api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type === "status") sendResponse(lastStatus);

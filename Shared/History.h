@@ -21,6 +21,7 @@ char *essay_event_label(const char *kind, const char *flags, bool english);
 bool essay_event_gap(const char *kind);
 char *essay_coverage_overview(const char *events, bool english);
 char *essay_browser_presence(const char *dir);
+char *essay_browser_presence_for(const char *dir, const char *browser);
 char *essay_gap_rows(const char *events, bool english);
 char *essay_gap_reasons(const char *dir, const char *updates);
 char *essay_agreements(const char *root, const char *id, const char *revision, bool english);

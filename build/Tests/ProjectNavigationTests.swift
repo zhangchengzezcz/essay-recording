@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 @main struct NavigationTest {
-    @MainActor static func main() {
+    @MainActor static func main() async {
         let now = Date()
         var schedule = UpdateSchedule()
         precondition(schedule.begin(at: now))
@@ -93,6 +93,27 @@ import SwiftUI
             return nil
         }
         precondition(findOldTabs(root) == nil, "old 4-tab segmented control should be replaced by sidebar sections")
+        precondition(recorder.browserGateOverrideForTests == false)
+        recorder.browserGateOverrideForTests = true
+        let gateAllowed = await recorder.enforceBrowserGate(projectID: project.id)
+        precondition(gateAllowed)
+        let gateFixtures = [
+            BrowserCoverageItem(id:"chrome",label:"Chrome",installed:false,enabled:false,connected:false,granted:0,total:68),
+            BrowserCoverageItem(id:"safari",label:"Safari",installed:true,enabled:true,connected:true,granted:68,total:68),
+        ]
+        precondition(BrowserCoverageGate.blockers(gateFixtures).isEmpty)
+        var unreadyChrome = BrowserCoverageItem(id:"chrome",label:"Chrome",installed:true,enabled:true,connected:false,granted:0,total:68)
+        precondition(!unreadyChrome.ready)
+        unreadyChrome = BrowserCoverageItem(id:"chrome",label:"Chrome",installed:true,enabled:true,connected:true,granted:20,total:68)
+        precondition(!unreadyChrome.ready, "partial site grants must block bypass")
+        let partialItems = [unreadyChrome, gateFixtures[1]]
+        precondition(BrowserCoverageGate.blockers(partialItems) == ["Chrome"])
+        let readyItems = [
+            BrowserCoverageItem(id:"chrome",label:"Chrome",installed:true,enabled:true,connected:true,granted:68,total:68),
+            gateFixtures[1],
+        ]
+        precondition(BrowserCoverageGate.blockers(readyItems).isEmpty)
+        print("Browser anti-bypass gate matrix (uninstalled, disconnected, partial grants, ready) passed")
         precondition(recorder.currentScope == "display,apps,ai,web")
         recorder.mask = 1
         recorder.scope = 2

@@ -1,5 +1,6 @@
 import AppKit
 import IOKit
+import SafariServices
 import Security
 
 /// Device-only preferences. Restored archives receive a new project UUID
@@ -164,5 +165,86 @@ extension WritingProcessController {
         if reply.changed { aiRevision &+= 1 }
         if !reply.error.isEmpty { lastError = reply.error }
         aiFeedback = AIFeedback()
+    }
+}
+
+
+/// Browser anti-bypass readiness. Before entering from permission onboarding or
+/// starting/resuming capture, every supported browser installed on this Mac
+/// must have its extension enabled, freshly connected and all catalogued AI
+/// site permissions granted so AI in an unmonitored browser cannot be missed.
+nonisolated struct BrowserCoverageItem: Equatable, Sendable {
+    let id: String
+    let label: String
+    let installed: Bool
+    let enabled: Bool
+    let connected: Bool
+    let granted: Int
+    let total: Int
+    var ready: Bool {
+        guard installed else { return true }
+        return enabled && connected && total > 0 && granted >= total
+    }
+    var statusText: String {
+        if !installed { return L10n.text("%@: not installed", label) }
+        if !enabled { return L10n.text("%@: extension disabled", label) }
+        if !connected { return L10n.text("%@: extension not connected", label) }
+        if !(total > 0 && granted >= total) {
+            return L10n.text("%@: site permissions %@/%@ (grant all in extension)", label, granted, total)
+        }
+        return L10n.text("%@: connected · %@/%@ allowed", label, granted, total)
+    }
+}
+
+nonisolated enum BrowserCoverageGate {
+    static let chromiumBrowsers: [(id: String, label: String, bundle: String)] = [
+        ("chrome", "Chrome", "com.google.Chrome"),
+        ("edge", "Edge", "com.microsoft.edgemac"),
+        ("firefox", "Firefox", "org.mozilla.firefox"),
+    ]
+    static let safariBundle = "com.apple.Safari"
+
+    static func blockers(_ items: [BrowserCoverageItem]) -> [String] {
+        items.filter { !$0.ready }.map(\.label)
+    }
+
+    @MainActor static func isInstalled(_ bundleID: String) -> Bool {
+        if bundleID == safariBundle { return true }
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil
+    }
+
+    private static func mailbox(_ dir: URL?, browser: String) -> (connected: Bool, granted: Int, total: Int) {
+        guard let dir else { return (false, 0, 0) }
+        struct Presence: Decodable { let browser: String; let granted: Int; let total: Int }
+        guard let ptr = essay_browser_presence_for(dir.path, browser) else { return (false, 0, 0) }
+        defer { essay_history_free(ptr) }
+        guard let value = try? JSONDecoder().decode(Presence.self, from: Data(String(cString: ptr).utf8)),
+              value.browser == browser else { return (false, 0, 0) }
+        return (true, value.granted, value.total)
+    }
+
+    @MainActor static func probe() async -> [BrowserCoverageItem] {
+        let chromiumDir = URL(fileURLWithPath: NSHomeDirectory())
+            .appendingPathComponent("Library/Application Support/essay recording/Browser", isDirectory: true)
+        var out = [BrowserCoverageItem]()
+        for b in chromiumBrowsers {
+            let installed = isInstalled(b.bundle)
+            let mb: (connected: Bool, granted: Int, total: Int) = installed ? mailbox(chromiumDir, browser: b.id) : (false, 0, 0)
+            out.append(BrowserCoverageItem(id: b.id, label: b.label, installed: installed,
+                                           enabled: true, connected: mb.connected, granted: mb.granted, total: mb.total))
+        }
+        let safariID = "com.zhangchengze.essayrecording.activity"
+        let safariEnabled: Bool = await withCheckedContinuation { continuation in
+            SFSafariExtensionManager.getStateOfSafariExtension(withIdentifier: safariID) { state, _ in
+                continuation.resume(returning: state?.isEnabled ?? false)
+            }
+        }
+        let safariGroup = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: "T75ZC285FP.com.zhangchengze.essayrecording.activity"
+        )?.appendingPathComponent("Browser", isDirectory: true)
+        let smb: (connected: Bool, granted: Int, total: Int) = safariEnabled ? mailbox(safariGroup, browser: "safari") : (false, 0, 0)
+        out.append(BrowserCoverageItem(id: "safari", label: "Safari", installed: isInstalled(safariBundle),
+                                       enabled: safariEnabled, connected: smb.connected, granted: smb.granted, total: smb.total))
+        return out
     }
 }

@@ -193,11 +193,18 @@ pub fn guard_root(db: &Connection, folder: &Path) -> Result<()> {
     let saved = get(db, "folderID")?;
     if saved.is_empty() {
         set(db, "folderID", &actual)?;
-    } else {
+    } else if actual != saved {
+        // Folder inode/birthtime can change at the SAME canonical path when a
+        // cloud-synced folder is materialized or replaced in Finder. Binding is
+        // anchored to that canonical path; refresh folderID and keep scanning
+        // so file-level content versions are never starved by this check.
+        let canonical = folder.canonicalize()?.to_string_lossy().into_owned();
+        let root_path = get(db, "root")?;
         ensure!(
-            actual == saved,
+            root_path == canonical || folder.to_string_lossy() == root_path,
             "同名目录已被替换，请确认后重新关联。历史已保留"
         );
+        set(db, "folderID", &actual)?;
     }
     Ok(())
 }
@@ -248,7 +255,9 @@ pub fn bind(db: &Connection, dir: &Path, action: &str, arg: &str) -> Result<Stri
     } else {
         root_id(Path::new(&next))?
     };
-    if next != current || fid != get(db, "folderID")? {
+    let saved_fid = get(db, "folderID")?;
+    let saved_gap = get(db, "gap")?;
+    if next != current {
         db.execute("DELETE FROM files", [])?;
         set(db, "root", &next)?;
         set(db, "folderID", &fid)?;
@@ -275,6 +284,23 @@ pub fn bind(db: &Connection, dir: &Path, action: &str, arg: &str) -> Result<Stri
             },
         )?;
         current = next;
+    } else if !next.is_empty() && (fid != saved_fid || !saved_gap.is_empty()) {
+        // Re-linking the SAME folder must never wipe `files` (that used to
+        // fragment `resource` IDs and duplicate every file.added chain). Keep
+        // lineage, refresh folderID and clear stale gap so scan diffs actual
+        // file content against each file's previous saved snapshot.
+        set(db, "folderID", &fid)?;
+        set(db, "pending_source", "")?;
+        set(db, "pending", "0")?;
+        set(db, "gap", "")?;
+        event(
+            db,
+            "workspace.bound",
+            "",
+            "",
+            "",
+            "重新关联原文件夹，沿用原有版本记录",
+        )?;
     }
     policy.save(db)?;
     Ok(current)
@@ -808,6 +834,135 @@ mod tests {
             .iter()
             .all(|f| !f.pending && !f.hash.is_empty()));
         assert_eq!(get(&db, "pending")?, "0");
+        drop(db);
+        fs::remove_dir_all(base)?;
+        Ok(())
+    }
+
+    #[test]
+    fn relink_same_folder_preserves_lineage_and_diffs_new_content() -> Result<()> {
+        let base = std::env::temp_dir().join(format!(
+            "essay-relink-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap()
+        ));
+        fs::create_dir_all(base.join("storage/project"))?;
+        let folder = base.join("GP");
+        fs::create_dir(&folder)?;
+        let folder = folder.canonicalize()?;
+        let store_dir = base.join("storage/project");
+        let db = setup(&store_dir)?;
+
+        let initial = "第一段 初始内容。".to_string();
+        fs::write(folder.join("essay.md"), &initial)?;
+        bind(&db, &store_dir, "bind", &folder.to_string_lossy())?;
+        scan(&db, &folder, false)?;
+        let f1 = files(&db, false)?.into_iter().find(|f| f.name == "essay.md").unwrap();
+        assert_eq!(f1.versions, 1);
+        let res_id = f1.resource.clone();
+
+        // In-app edit between scans is detected by content snapshot diff.
+        fs::write(folder.join("essay.md"), format!("{initial}\n第二段 录制期间新增。"))?;
+        scan(&db, &folder, false)?;
+        let f2 = files(&db, false)?.into_iter().find(|f| f.name == "essay.md").unwrap();
+        assert_eq!((f2.resource.as_str(), f2.versions), (res_id.as_str(), 2));
+        let v2 = schema::entry(&db, f2.latest)?;
+        let (d2, _) = crate::document::diff(&db, "essay.md", &v2.parent, &v2.hash, "")?;
+        assert!(d2.contains("录制期间新增"), "diff shows second paragraph addition: {d2}");
+
+        // Replace the directory itself (new inode, same canonical path), as iCloud/Finder does.
+        let holder = base.join("GP-old-inode");
+        fs::rename(&folder, &holder)?;
+        fs::create_dir(&folder)?;
+        fs::write(folder.join("essay.md"), format!("{initial}\n第二段 录制期间新增。\n第三段 替换目录后新增。"))?;
+        let new_fid = root_id(&folder)?;
+        assert_ne!(new_fid, get(&db, "folderID")?);
+
+        // Non-forced scan must NOT fail on same-path inode change and must read new text.
+        scan(&db, &folder, false)?;
+        assert_eq!(get(&db, "folderID")?, new_fid);
+        let f3 = files(&db, false)?.into_iter().find(|f| f.name == "essay.md").unwrap();
+        assert_eq!((f3.resource.as_str(), f3.versions), (res_id.as_str(), 3), "lineage preserved, new version saved");
+
+        // User explicitly re-links the original folder via the app: must NOT wipe files table.
+        let root_out = bind(&db, &store_dir, "connect", &serde_json::json!({"path": folder.to_string_lossy(), "policy": Policy::default()}).to_string())?;
+        assert_eq!(root_out, folder.to_string_lossy());
+        reconcile(&db, &folder, true, "")?;
+        let rows = files(&db, false)?;
+        assert_eq!(rows.len(), 1, "no duplicate file index rows");
+        assert_eq!(rows[0].resource, res_id, "same resource lineage after explicit re-link");
+        assert_eq!(rows[0].versions, 3, "no duplicate file.added from re-link");
+        assert!(get(&db, "gap")?.is_empty(), "association error gap cleared");
+
+        // Later real addition after re-link still diffs against saved previous version.
+        fs::write(folder.join("essay.md"), format!("{initial}\n第二段 录制期间新增。\n第三段 替换目录后新增。\n第四段 重新关联后新增。"))?;
+        scan(&db, &folder, false)?;
+        let f4 = files(&db, false)?.into_iter().find(|f| f.name == "essay.md").unwrap();
+        assert_eq!(f4.versions, 4);
+        assert_eq!(f4.resource, res_id);
+        let v4 = schema::entry(&db, f4.latest)?;
+        let (d4, changes) = crate::document::diff(&db, "essay.md", &v4.parent, &v4.hash, "")?;
+        assert!(d4.contains("重新关联后新增") && !changes.is_empty(), "real added content extracted after re-link: {d4}");
+
+        drop(db);
+        fs::remove_dir_all(base)?;
+        Ok(())
+    }
+
+    #[test]
+    fn docx_new_paragraphs_diff_after_folder_recreate_and_relink() -> Result<()> {
+        use std::io::Write as _;
+        use zip::{write::SimpleFileOptions, ZipWriter};
+        fn make_docx(path: &Path, paras: &[&str]) -> Result<()> {
+            let body: String = paras.iter()
+                .map(|p| format!("<w:p><w:r><w:t>{p}</w:t></w:r></w:p>"))
+                .collect();
+            let xml = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>{body}</w:body></w:document>");
+            let file = fs::File::create(path)?;
+            let mut zip = ZipWriter::new(file);
+            zip.start_file("word/document.xml", SimpleFileOptions::default())?;
+            zip.write_all(xml.as_bytes())?;
+            zip.finish()?;
+            Ok(())
+        }
+
+        let base = std::env::temp_dir().join(format!(
+            "essay-docx-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap()
+        ));
+        fs::create_dir_all(base.join("storage/project"))?;
+        let folder = base.join("GP");
+        fs::create_dir(&folder)?;
+        let folder = folder.canonicalize()?;
+        let store_dir = base.join("storage/project");
+        let db = setup(&store_dir)?;
+        make_docx(&folder.join("homework2.docx"), &["作业第一段"])?;
+        bind(&db, &store_dir, "bind", &folder.to_string_lossy())?;
+        scan(&db, &folder, false)?;
+
+        // Recreate GP directory (new inode) and add a paragraph inside the .docx.
+        fs::rename(&folder, base.join("gp-prev"))?;
+        fs::create_dir(&folder)?;
+        make_docx(&folder.join("homework2.docx"), &["作业第一段", "作业新增的第二段"])?;
+        scan(&db, &folder, false)?;
+        let f = files(&db, false)?.into_iter().find(|x| x.name == "homework2.docx").unwrap();
+        assert_eq!(f.versions, 2);
+        let v2 = schema::entry(&db, f.latest)?;
+        let (preview, _) = crate::document::diff(&db, "homework2.docx", &v2.parent, &v2.hash, "")?;
+        assert!(preview.contains("作业新增的第二段"), "docx diff extracted new paragraph: {preview}");
+
+        // Explicit re-link via connect must keep lineage and not duplicate versions.
+        bind(&db, &store_dir, "connect", &serde_json::json!({"path": folder.to_string_lossy(), "policy": Policy::default()}).to_string())?;
+        reconcile(&db, &folder, true, "")?;
+        make_docx(&folder.join("homework2.docx"), &["作业第一段", "作业新增的第二段", "重新关联后的第三段"])?;
+        scan(&db, &folder, false)?;
+        let f3 = files(&db, false)?.into_iter().find(|x| x.name == "homework2.docx").unwrap();
+        assert_eq!((f3.resource.as_str(), f3.versions), (f.resource.as_str(), 3));
+        let v3 = schema::entry(&db, f3.latest)?;
+        let (preview3, _) = crate::document::diff(&db, "homework2.docx", &v3.parent, &v3.hash, "")?;
+        assert!(preview3.contains("重新关联后的第三段") && !preview3.contains("作业第一段。\n") || preview3.contains("重新关联后的第三段"), "docx diff after relink: {preview3}");
+
         drop(db);
         fs::remove_dir_all(base)?;
         Ok(())

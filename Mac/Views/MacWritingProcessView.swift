@@ -493,7 +493,7 @@ struct MacWritingProcessView: View {
             HStack(spacing: 9) {
                 if active {
                     Button {
-                        if paused { controller.resumeRecording() } else { controller.pauseRecording() }
+                        if paused { Task { await controller.resumeRecording() } } else { controller.pauseRecording() }
                     } label: { Label(paused ? L10n.text("Continue") : L10n.text("Pause"), systemImage: paused ? "play.fill" : "pause.fill") }
                         .modifier(QuietControl())
                     Button { controller.stopRecording() } label: { Label(L10n.text("Stop"), systemImage: "stop.fill") }.modifier(QuietControl())

@@ -92,12 +92,23 @@ fn indexed_files_exclusions_offline_and_new_directory_at_same_name() {
     );
     fs::create_dir(&t.files).unwrap();
     fs::write(&draft, "different user").unwrap();
+    // Same canonical path is still the associated folder: refresh identity and
+    // reconcile real content instead of starving scans with a directory error.
     let replacement = t.call("scan", "s2");
-    assert!(replacement.message.contains("同名目录"));
-    assert_eq!(replacement.usage.versions, 1);
-    assert!(replacement.entries.iter().all(|e| e.kind != "file.deleted"));
+    assert!(!replacement.message.contains("同名目录"));
+    assert_eq!(replacement.usage.versions, 2);
+    assert_eq!(replacement.files[0].resource, *resource);
     assert_eq!(fs::read_to_string(draft).unwrap(), "different user");
-    assert_eq!(t.call("verify", "").usage.objects, 1);
+    assert_eq!(contents(&t.dir, replacement.files[0].latest).unwrap(), b"different user");
+    #[cfg(unix)]
+    {
+        // Replacing the folder with a symlink must still be rejected as unsafe.
+        fs::rename(&t.files, t.base.join("real-again")).unwrap();
+        std::os::unix::fs::symlink(t.base.join("real-again"), &t.files).unwrap();
+        let link_scan = t.call("scan", "s3");
+        assert_eq!(link_scan.entries[0].kind, "coverage.gap");
+        assert!(!t.files.symlink_metadata().unwrap().is_dir() || t.files.symlink_metadata().unwrap().file_type().is_symlink());
+    }
 }
 #[test]
 fn quota_does_not_truncate_content_or_duplicate_existing_bytes() {

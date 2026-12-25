@@ -72,6 +72,7 @@ final class WritingProcessController {
     var customMask = CGRect(x: 0.68, y: 0.05, width: 0.29, height: 0.25)
     @ObservationIgnored let observerAI = AIObserver()
     var aiConsent = AIConsent()
+    var browserGateOverrideForTests = false
     var aiRevision = 0
     var aiFeedback = AIFeedback()
     private var repeatFiles = [Data: (fileName: String, byteSize: Int64)]()
@@ -478,8 +479,10 @@ final class WritingProcessController {
     @objc private func openFromMenu() { windowAccess.reveal() }
     @objc private func pauseFromMenu() {
         if recordingState.isPaused {
-            resumeRecording()
-            if recordingState.isPaused { openFromMenu() }
+            Task { @MainActor in
+                await resumeRecording()
+                if recordingState.isPaused { openFromMenu() }
+            }
         } else { pauseRecording() }
     }
     @objc private func stopFromMenu() { stopRecording(); openFromMenu() }
@@ -553,6 +556,18 @@ final class WritingProcessController {
         recordEvent(id, projects[i].archived ? "project.archived" : "project.restored")
     }
 
+    func enforceBrowserGate(projectID: UUID) async -> Bool {
+        if browserGateOverrideForTests { return true }
+        let blockers = BrowserCoverageGate.blockers(await BrowserCoverageGate.probe())
+        guard blockers.isEmpty else {
+            let names = blockers.joined(separator: ", ")
+            recordEvent(projectID, "capture.browser_gate", detail: names)
+            lastError = L10n.text("Browser AI monitoring is not ready (%@). Enable/install each browser extension, connect the native helper and grant all catalogued AI sites before recording.", names)
+            return false
+        }
+        return true
+    }
+
     func startRecording(projectID: UUID) async {
         guard !recordingState.isActive, activeProjectID == projectID, !isScreenLockedOrAsleep,
               let project = projects.first(where: { $0.id == projectID }), !project.archived else { return }
@@ -563,6 +578,7 @@ final class WritingProcessController {
             return
         }
         guard confirmScope(currentScope, projectID: projectID) else { return }
+        guard await enforceBrowserGate(projectID: projectID) else { return }
         refreshPermission()
         guard hasScreenPermission || requestPermission() else {
             recordEvent(projectID, "capture.permission")
@@ -603,7 +619,9 @@ final class WritingProcessController {
         showRecordingStatus()
     }
 
-    func resumeRecording() {
+    func resumeRecording() async {
+        guard case .paused(let projectID) = recordingState else { return }
+        guard await enforceBrowserGate(projectID: projectID) else { return }
         guard case .paused(let projectID) = recordingState else { return }
         refreshPermission()
         guard hasScreenPermission, (scope == 2 ? windowChoice != nil : scope == 1 ? !availableDisplays.isEmpty : selectedDisplayID != nil), !isScreenLockedOrAsleep else {
