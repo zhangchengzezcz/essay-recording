@@ -25,6 +25,8 @@ fn main() {
         "user32",
         "gdi32",
         "uuid",
+        "wintrust",
+        "crypt32",
     ] {
         println!("cargo:rustc-link-lib={lib}");
     }

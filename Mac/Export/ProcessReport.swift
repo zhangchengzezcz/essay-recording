@@ -126,9 +126,24 @@ nonisolated struct ReportDocument: Decodable, Sendable {
         let text: String
         let kind: ParagraphChange.Run.Kind
     }
+    struct TimelineBar: Decodable, Sendable {
+        let start_ms: Int64
+        let end_ms: Int64
+        let tone: String
+    }
+    struct TimelineLane: Decodable, Sendable {
+        let label: String
+        let bars: [TimelineBar]
+    }
+    struct TimelineSpec: Decodable, Sendable {
+        let start_ms: Int64
+        let end_ms: Int64
+        let lanes: [TimelineLane]
+    }
     struct Block: Decodable, Sendable {
         let style, text: String
         let marks: [Fragment]
+        let timeline: TimelineSpec?
     }
     struct ImageReference: Decodable, Sendable {
         let id: Int64
@@ -248,8 +263,61 @@ private nonisolated final class ReportWriter {
         guard !blocks.isEmpty else { throw ReportError(L10n.text("Choose what to share first.")) }
         for block in blocks {
             try Task.checkCancellation()
-            try paragraph(block)
+            if let spec = block.timeline { try timeline(spec, caption: block.text) }
+            else { try paragraph(block) }
         }
+    }
+
+    private func axisLabel(_ text: String, x: CGFloat, y: CGFloat, color: NSColor) {
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .regular), .foregroundColor: color
+        ]))
+        context.textPosition = CGPoint(x: x, y: y)
+        CTLineDraw(line, context)
+    }
+    private func toneColor(_ tone: String) -> NSColor {
+        switch tone {
+        case "active": return NSColor(srgbRed: 0.16, green: 0.55, blue: 0.36, alpha: 1)
+        case "pause": return NSColor(srgbRed: 0.58, green: 0.62, blue: 0.67, alpha: 1)
+        case "web": return NSColor(srgbRed: 0.82, green: 0.49, blue: 0.10, alpha: 1)
+        case "capture": return NSColor(srgbRed: 0.78, green: 0.28, blue: 0.18, alpha: 1)
+        case "files": return NSColor(srgbRed: 0.22, green: 0.46, blue: 0.78, alpha: 1)
+        default: return NSColor(srgbRed: 0.46, green: 0.38, blue: 0.68, alpha: 1)
+        }
+    }
+    private func timeline(_ spec: ReportDocument.TimelineSpec, caption: String) throws {
+        try paragraph(ReportDocument.Block(style: "label", text: caption, marks: [], timeline: nil))
+        let trackX = left + 122
+        let trackW = width - 122
+        let span = CGFloat(max(1, spec.end_ms - spec.start_ms))
+        let fmt = DateFormatter()
+        fmt.dateFormat = "yyyy-MM-dd HH:mm"
+        let startText = fmt.string(from: Date(timeIntervalSince1970: Double(spec.start_ms) / 1000))
+        let endText = fmt.string(from: Date(timeIntervalSince1970: Double(spec.end_ms) / 1000))
+        if baseline - 26 < bottom { nextPage() }
+        axisLabel(startText, x: trackX, y: baseline - 10, color: secondary)
+        let endLine = CTLineCreateWithAttributedString(NSAttributedString(string: endText, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .regular), .foregroundColor: secondary
+        ]))
+        let endW = CGFloat(CTLineGetTypographicBounds(endLine, nil, nil, nil))
+        axisLabel(endText, x: max(trackX, trackX + trackW - endW), y: baseline - 10, color: secondary)
+        baseline -= 26
+        for lane in spec.lanes {
+            if baseline - 28 < bottom { nextPage() }
+            axisLabel(lane.label, x: left, y: baseline - 13, color: ink)
+            context.setFillColor(NSColor(srgbRed: 0.93, green: 0.94, blue: 0.95, alpha: 1).cgColor)
+            context.fill(CGRect(x: trackX, y: baseline - 21, width: trackW, height: 15))
+            for bar in lane.bars {
+                let offset = CGFloat(max(0, bar.start_ms - spec.start_ms)) / span
+                let bx = trackX + offset * trackW
+                let duration = max(0, bar.end_ms - bar.start_ms)
+                let bw = duration == 0 ? 2.5 : max(2.5, CGFloat(duration) / span * trackW)
+                context.setFillColor(toneColor(bar.tone).cgColor)
+                context.fill(CGRect(x: min(bx, trackX + trackW - bw), y: baseline - 19, width: bw, height: 11))
+            }
+            baseline -= 27
+        }
+        baseline -= 6
     }
 
     private func paragraph(_ block: ReportDocument.Block) throws {
@@ -360,7 +428,7 @@ private nonisolated final class ReportWriter {
             let remaining = CGFloat(image.height - top) * scale
             if baseline - bottom < min(remaining, 360) + 56 { nextPage() }
             let suffix = part == 1 ? "" : (english ? " · continued \(part)" : " · 续 \(part)")
-            try paragraph(.init(style: "label", text: caption + suffix, marks: []))
+            try paragraph(.init(style: "label", text: caption + suffix, marks: [], timeline: nil))
             if baseline - bottom < 50 { nextPage() }
             let rows = min(image.height - top, Int((baseline - bottom - 6) / scale))
             guard rows > 0, let strip = image.cropping(to: CGRect(x: 0, y: top, width: image.width, height: rows)),

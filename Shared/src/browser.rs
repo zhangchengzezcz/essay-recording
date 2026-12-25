@@ -83,6 +83,49 @@ pub struct Pulse {
     pub epoch: u64,
     pub at: u64,
     pub state: String,
+    pub granted: u32,
+    pub total: u32,
+}
+
+#[derive(Serialize, Deserialize, Debug, Default, Clone)]
+#[serde(default, deny_unknown_fields)]
+pub struct Presence {
+    pub browser: String,
+    pub at: u64,
+    pub granted: u32,
+    pub total: u32,
+}
+
+
+pub fn presence(dir: &Path, now_at: u64) -> Option<Presence> {
+    read::<Presence>(&dir.join("presence.json")).filter(|p| {
+        matches!(p.browser.as_str(), "chrome" | "edge" | "firefox" | "safari")
+            && p.at <= now_at + 200
+            && now_at.saturating_sub(p.at) <= 5000
+            && p.total <= 2000
+            && (p.total == 0 || p.granted <= p.total)
+    })
+}
+
+/// # Safety
+/// `dir` is a live NUL-terminated UTF-8 path. Result released via essay_history_free.
+#[no_mangle]
+pub unsafe extern "C" fn essay_browser_presence(
+    dir: *const std::ffi::c_char,
+) -> *mut std::ffi::c_char {
+    if dir.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(path) = std::ffi::CStr::from_ptr(dir).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let Some(value) = presence(Path::new(path), now()) else {
+        return std::ptr::null_mut();
+    };
+    serde_json::to_string(&value)
+        .ok()
+        .and_then(|s| std::ffi::CString::new(s).ok())
+        .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw)
 }
 
 #[derive(Default)]
@@ -195,11 +238,13 @@ impl Drop for Link {
     }
 }
 fn valid(p: &Pulse) -> bool {
-    match p.state.as_str() {
+    let tool_ok = match p.state.as_str() {
         "match" => catalog::known(&p.tool, "web"),
-        "other" | "unavailable" | "inactive" | "poll" => p.tool.is_empty(),
+        "other" | "outside" | "permission" | "unverified" | "unavailable" | "inactive"
+        | "poll" => p.tool.is_empty(),
         _ => false,
-    }
+    };
+    tool_ok && p.total <= 2000 && (p.total == 0 || p.granted <= p.total)
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -210,11 +255,24 @@ pub struct Reply {
 
 /// The gate is created only for a current, authorized foreground browser.
 /// A browser cannot keep it open itself. A stale answer must never revive it.
+fn now_at_saturating(at: u64, old: &Presence) -> bool {
+    at >= old.at && at - old.at < 1500
+}
+
 pub fn receive(dir: &Path, mut p: Pulse, allowed: &[&str], at: u64) -> Result<Reply> {
     ensure!(
         allowed.contains(&p.browser.as_str()) && valid(&p),
         "识别消息无效"
     );
+    if p.state == "poll" {
+        let fresh = read::<Presence>(&dir.join("presence.json"))
+            .is_some_and(|old| now_at_saturating(at, &old));
+        if !fresh {
+            let _ = write(dir, "presence.json", &Presence {
+                browser: p.browser.clone(), at, granted: p.granted, total: p.total,
+            });
+        }
+    }
     let Some(gate) = read::<Gate>(&dir.join("active.json"))
         .filter(|v| v.browser == p.browser && v.at.abs_diff(at) <= TTL && !v.token.is_empty())
     else {
@@ -274,6 +332,8 @@ mod tests {
             ..Default::default()
         };
         assert!(!receive(&root, p.clone(), &["chrome"], at).unwrap().enabled);
+        let seen = presence(&root, at + 10).expect("poll heartbeat visible before recording");
+        assert_eq!(seen.at, at);
         assert!(link.update("chrome", at).unwrap().is_none());
         assert!(receive(&root, p.clone(), &["firefox"], at).is_err());
         p.token = receive(&root, p.clone(), &["chrome"], at).unwrap().token;

@@ -4,32 +4,90 @@ const zh = api.i18n.getUILanguage().startsWith("zh");
 document.documentElement.lang = zh ? "zh-Hans" : "en";
 const search = document.querySelector("#filter"), notice = document.querySelector("#notice");
 const grantAll = document.querySelector("#grant-all"), coverage = document.querySelector("#coverage");
+const connection = document.querySelector("#connection"), list = document.querySelector("main");
 grantAll.textContent = zh ? "一次授权目录内的 AI 网站" : "Allow all catalogued AI sites";
+document.querySelector("#advanced-title").textContent = zh ? "高级设置 · 逐站管理权限" : "Advanced settings · per-site access";
 document.querySelector("#intro").textContent = zh
-  ? "可一次授权或逐站选择。记录时只在本机匹配前台普通标签页。仅传递工具名与连接状态，网址、标题和对话留在浏览器内。"
-  : "Allow the catalog together or choose individual sites. Only the focused regular tab is matched locally while recording. URLs, titles and conversations stay in the browser.";
+  ? "一键授权仅在项目已开启网站记录且可见录制会话进行中可用。浏览器授予的权限会保留，可随时在此撤销；识别只在录制会话内进行，网址、标题与对话留在浏览器内。"
+  : "Bulk permission is available only during an authorized, visible recording session. Browser grants stay until you revoke them; matching runs only while recording. URLs, titles and conversations stay in this browser.";
 search.placeholder = zh ? "搜索工具或网站" : "Find a tool or website";
+
 const sites = new Map();
 for (const [route, name] of rules.routes) {
   const host = route.split("/")[0];
   if (!sites.has(host)) sites.set(host, new Set());
   sites.get(host).add(name);
 }
-// The permission request is initiated only by a direct user click. It is
-// restricted to the same fixed HTTPS allowlist as the shipping manifest.
-const catalogOrigins = [...sites.keys()].map(host => "https://" + host + "/*");
+// Fixed catalog HTTPS origins from match.js, identical to optional_host_permissions.
+const bulkOrigins = catalogOrigins(rules);
+
+let status = { reachable:false, sessionActive:false, at:0 };
+let grantedCount = 0;
+const sessionFresh = () => status.sessionActive && Date.now() - status.at < 3500;
+
+function renderStatus() {
+  const active = sessionFresh();
+  connection.classList.toggle("active", active);
+  connection.textContent = active
+    ? (zh ? "已连接 · 可见录制会话进行中" : "Connected · visible recording session active")
+    : status.reachable
+      ? (zh ? "原生助手已连接 · 当前未在可见录制会话中" : "Local helper reachable · no visible recording session")
+      : (zh ? "未连接到录制应用（未录制、助手未安装或连接中断）" : "Not connected to recorder (not recording, helper unavailable or disconnected)");
+  coverage.textContent = zh
+    ? `已授权 ${grantedCount} / ${bulkOrigins.length} 个目录网站。`
+    : `${grantedCount} / ${bulkOrigins.length} catalogued hosts allowed.`;
+  grantAll.disabled = grantedCount === bulkOrigins.length || !active;
+}
+
+function fetchStatus() {
+  return new Promise(resolve => {
+    if (!api.runtime.sendMessage) { resolve(undefined); return; }
+    let done = false;
+    const timer = setTimeout(() => finish(undefined), 800);
+    function finish(value) {
+      if (done) return;
+      done = true; clearTimeout(timer); resolve(value);
+    }
+    try {
+      const result = api.runtime.sendMessage({type:"status"}, response => {
+        void api.runtime.lastError;
+        finish(response);
+      });
+      if (result && typeof result.then === "function") result.then(finish, () => finish(undefined));
+    } catch { finish(undefined); }
+  });
+}
+
+async function refreshStatus() {
+  const reply = await fetchStatus();
+  if (reply && typeof reply.reachable === "boolean") status = { ...reply, at: Date.now() };
+  else status = { reachable:false, sessionActive:false, at:Date.now() };
+  renderStatus();
+}
+
+// The permission request must start synchronously in the direct user click so
+// browser transient-activation rules are never lost to an earlier IPC await.
 grantAll.onclick = async () => {
+  if (!sessionFresh()) {
+    notice.textContent = zh ? "请先开始可见的录制会话并开启「已授权网站」，再一键授权。" : "Start a visible recording session with Allowed websites enabled before granting all sites.";
+    renderStatus();
+    return;
+  }
   try {
-    const ok = await api.permissions.request({origins:catalogOrigins});
-    notice.textContent = ok ? (zh ? "授权已确认。" : "Permission confirmed.") : (zh ? "未授予全部权限；报告将保留未覆盖时段。" : "Not all sites were granted; unobserved intervals remain visible.");
-  } catch { notice.textContent = zh ? "未更改权限，请检查浏览器设置。" : "Permission unchanged. Check browser settings."; }
+    const ok = await api.permissions.request({origins:bulkOrigins});
+    notice.textContent = ok
+      ? (zh ? "授权已确认。仅在可见录制会话内识别。" : "Permission confirmed. Matching runs only during visible recording.")
+      : (zh ? "未授予全部权限；未覆盖的网站将如实显示为缺口或未核验。" : "Not all sites were granted; uncovered sites remain visible as gaps or unverified.");
+  } catch {
+    notice.textContent = zh ? "未更改权限，请检查浏览器设置。" : "Permission unchanged. Check browser settings.";
+  }
   await show();
 };
+
 async function show() {
   const {origins} = await api.permissions.getAll();
-  const granted = catalogOrigins.filter(pattern => origins?.includes(pattern)).length;
-  coverage.textContent = zh ? `已授权 ${granted} / ${catalogOrigins.length} 个目录网站。` : `${granted} / ${catalogOrigins.length} catalogued hosts allowed.`;
-  grantAll.disabled = granted === catalogOrigins.length;
+  grantedCount = bulkOrigins.filter(pattern => origins?.includes(pattern)).length;
+  renderStatus();
   const fragment = document.createDocumentFragment();
   for (const [host, names] of [...sites].sort(([a],[b]) => a.localeCompare(b))) {
     const label = document.createElement("label"), captions = document.createElement("span");
@@ -52,9 +110,12 @@ async function show() {
     };
     fragment.append(label);
   }
-  document.querySelector("main").replaceChildren(fragment);
+  list.replaceChildren(fragment);
   search.oninput = () => document.querySelectorAll("main label").forEach(label => {
     label.style.display = label.textContent.toLowerCase().includes(search.value.trim().toLowerCase()) ? "" : "none";
   });
 }
-void show();
+if (api.permissions.onAdded?.addListener) api.permissions.onAdded.addListener(() => void show());
+if (api.permissions.onRemoved?.addListener) api.permissions.onRemoved.addListener(() => void show());
+if (typeof setInterval === "function") setInterval(() => void refreshStatus(), 1000);
+void refreshStatus().then(show);

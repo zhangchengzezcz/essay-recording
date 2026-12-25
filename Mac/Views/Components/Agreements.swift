@@ -3,7 +3,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 nonisolated struct Agreement: Decodable, Identifiable, Sendable {
-    struct Paragraph: Decodable, Sendable { let level: Int; let text: String }
+    struct Paragraph: Decodable, Sendable {
+        let level: Int
+        let text: String
+        let kind: String?
+        let cells: [String]?
+        let emphasis: Bool?
+    }
     struct Document: Decodable, Sendable {
         let id, version, revision, title: String
         let paragraphs: [Paragraph]
@@ -98,18 +104,55 @@ nonisolated struct Agreement: Decodable, Identifiable, Sendable {
 
 private struct AgreementText: View {
     let item: Agreement
+    private func isTable(_ part: Agreement.Paragraph) -> Bool {
+        part.kind == "table_header" || part.kind == "table_row"
+    }
+    @ViewBuilder private func textRow(_ part: Agreement.Paragraph) -> some View {
+        let kind = part.kind ?? "text"
+        Text(verbatim: part.text)
+            .font(part.level == 2 ? .title3.weight(.semibold)
+                  : part.level == 3 ? .headline
+                  : kind == "subtitle" ? .subheadline.weight(.semibold)
+                  : part.emphasis == true ? .body.weight(.semibold)
+                  : kind == "meta" ? .callout : .body)
+            .foregroundStyle(kind == "meta" || kind == "subtitle" ? .secondary : .primary)
+            .lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(kind == "notice" ? 11 : 0)
+            .background(kind == "notice" ? Color.accentColor.opacity(0.09) : Color.clear,
+                        in: .rect(cornerRadius: 9))
+            .padding(.horizontal, 22)
+            .padding(.top, part.level == 2 ? 18 : part.level == 3 ? 10 : kind == "meta" ? 3 : 6)
+            .padding(.bottom, kind == "meta" ? 2 : 8)
+            .accessibilityAddTraits(part.level > 0 ? .isHeader : [])
+    }
+    @ViewBuilder private func tableRow(_ part: Agreement.Paragraph) -> some View {
+        let cells = part.cells ?? []
+        let header = part.kind == "table_header"
+        HStack(alignment: .top, spacing: 12) {
+            ForEach(Array(cells.enumerated()), id: \.offset) { index, cell in
+                Text(verbatim: cell)
+                    .font(header ? .callout.weight(.semibold) : .callout)
+                    .lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                    .frame(width: index == 0 ? 132 : nil, alignment: .topLeading)
+                    .frame(maxWidth: index == 0 ? nil : .infinity, alignment: .topLeading)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(header ? Color.secondary.opacity(0.11) : Color(nsColor: .textBackgroundColor))
+        .overlay(alignment: .bottom) { Divider() }
+        .padding(.horizontal, 22)
+        .padding(.top, header ? 6 : 0)
+    }
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 11) {
+            VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(item.document.paragraphs.enumerated()), id: \.offset) { _, part in
-                    Text(verbatim: part.text)
-                        .font(part.level == 2 ? .title3.weight(.semibold) : part.level == 3 ? .headline : .body)
-                        .lineSpacing(4).fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, part.level > 0 ? 8 : 0)
-                        .accessibilityAddTraits(part.level > 0 ? .isHeader : [])
+                    if isTable(part) { tableRow(part) } else { textRow(part) }
                 }
             }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 22).padding(.vertical, 18)
+                .padding(.vertical, 14)
         }
         .id(item.id)
         .background(StudioSurface.group, in: .rect(cornerRadius: 15))

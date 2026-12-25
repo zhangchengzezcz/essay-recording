@@ -343,7 +343,7 @@ impl Studio<'_> {
                 Action::ReportGroup(5),
             );
         }
-        if group != 4 && group != 6 {
+        if group != 4 && group != 6 && group != 7 {
             self.button(
                 body.at(body.w - 108., 48., 108., 28.),
                 crate::lang::t("报告信息…", "Report details…"),
@@ -356,10 +356,11 @@ impl Studio<'_> {
             4 => self.report_privacy(area),
             5 => self.report_overview(area, project),
             6 => self.report_reasons(area),
+            7 => self.report_gap_reasons(area),
             _ => self.report_items(area, project, group),
         }
         self.divider(body.x, body.bottom() - 33., body.w);
-        let hint = if group == 6 {
+        let hint = if group == 6 || group == 7 {
             crate::lang::t("每项单独说明，最多 500 个字符。中英文报告都会显示理由，请勿填写隐私信息。","Give each reason separately, up to 500 characters. Both reports show your reasons. Omit private information.")
         } else if group == 3 && !s.protected.is_empty() {
             crate::lang::t("隐私保护已自动隐藏聊天原图及其重复副本。仅分享处理过的图片。","Original chat images and their duplicates are hidden. Only processed images are shared.")
@@ -502,9 +503,16 @@ impl Studio<'_> {
                         .map(|e| (e.time.as_str(), e.kind.as_str())),
                 ),
         );
+        let need_gap = self.a.report_gap_rows().len();
+        let gap_link = translated_format!("补充缺口说明 ({need_gap})…", "Explain gaps ({need_gap})…");
+        self.link(
+            rect(area.x + area.w - 170., area.y + 232., 170., 24.),
+            &gap_link,
+            Action::ReportGroup(7),
+        );
         self.d.text(
             area.row(291., 48.),
-            &timing.overview(false),
+            &timing.overview(crate::lang::english()),
             font(12).wrap(),
             p.secondary,
         );
@@ -565,6 +573,44 @@ impl Studio<'_> {
                         field,
                         crate::lang::t("请说明为什么省略这一项", "Reason for omitting this item"),
                     );
+                }
+            }
+        });
+    }
+
+    fn report_gap_reasons(&mut self, area: Rect) {
+        let rows = self.a.report_gap_rows();
+        self.d.text(
+            area.row(0., 26.),
+            crate::lang::t("补充覆盖缺口理由", "Explain coverage gaps"),
+            font(15).bold(),
+            self.p.text,
+        );
+        self.d.text(
+            area.row(26., 22.),
+            crate::lang::t("系统缺口与恢复时间始终保留。理由为补充说明，未填写时如实标红。", "Observed gaps and recovery times are always kept. Reasons are optional context; missing ones stay marked."),
+            font(12),
+            self.p.secondary,
+        );
+        if rows.is_empty() {
+            self.empty(area.row(64., area.h - 64.), Icon::Capture, crate::lang::t("暂无需要补充理由的缺口", "No gaps requiring a reason"), "");
+            return;
+        }
+        let list = area.row(58., area.h - 58.);
+        self.scroll(list, Zone::Report, rows.len() as f32 * 92., |u, y| {
+            for (i, row) in rows.iter().enumerate() {
+                let cell = rect(list.x + 3., y + i as f32 * 92., list.w - 23., 90.);
+                if !cell.intersection(list).visible() { continue; }
+                let field = Field::GapReason(i);
+                let value = u.a.field(field).trim().to_string();
+                let missing = row.needs_reason && !essay_history::disclosure::valid_reason(&value);
+                u.d.text(cell.row(0., 20.), &row.label, font(13).strong(), u.p.text);
+                u.d.text(cell.row(19., 19.), &row.detail, font(11), u.p.secondary);
+                if missing {
+                    u.d.text(cell.row(37., 20.), crate::lang::t("未说明理由", "Reason not provided"), font(12).bold(), u.p.remove);
+                }
+                if cell.y + 55. >= list.y && cell.y + 88. <= list.bottom() {
+                    u.field(cell.row(55., 31.), field, crate::lang::t("可补充原因（最多 500 字）", "Optional explanation (up to 500 characters)"));
                 }
             }
         });

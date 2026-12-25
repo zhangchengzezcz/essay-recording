@@ -46,6 +46,7 @@ final class AIObserver {
     private var handle: UnsafeMutableRawPointer?
     private var lastPID: pid_t?
     private var team = ""
+    private var signatureValid = false
     private var identity = ""
     private static let safariGroup: URL? = {
         guard Bundle.main.builtInPlugInsURL.map({
@@ -57,6 +58,7 @@ final class AIObserver {
     private nonisolated struct Sample: Encodable {
         let apps, web, blocked: Bool
         let bundle, executable, team: String
+        let sig_valid: Bool
         let idle: UInt64
         let excluded: Set<String>
     }
@@ -68,16 +70,18 @@ final class AIObserver {
         guard let idle = IORegistryEntryCreateCFProperty(service, "HIDIdleTime" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber else { return 300_000 }
         return idle.uint64Value / 1_000_000
     }
-    static func signingTeam(_ pid: pid_t) -> String {
+    static func signingInfo(_ pid: pid_t) -> (team: String, valid: Bool) {
         var code: SecCode?
         let attr = [kSecGuestAttributePid as String: pid] as CFDictionary
-        guard SecCodeCopyGuestWithAttributes(nil, attr, [], &code) == errSecSuccess, let code else { return "" }
+        guard SecCodeCopyGuestWithAttributes(nil, attr, [], &code) == errSecSuccess, let code else { return ("", false) }
         var info: CFDictionary?
         var signing: SecStaticCode?
         guard SecCodeCopyStaticCode(code, [], &signing) == errSecSuccess, let signing,
               SecCodeCopySigningInformation(signing, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
-              let dict = info as? [String: Any] else { return "" }
-        return dict[kSecCodeInfoTeamIdentifier as String] as? String ?? ""
+              let dict = info as? [String: Any] else { return ("", false) }
+        let valid = SecStaticCodeCheckValidity(signing, [], nil) == errSecSuccess
+        let team = (dict[kSecCodeInfoTeamIdentifier as String] as? String) ?? ""
+        return (team, valid && !team.isEmpty)
     }
     private func result(_ bytes: UnsafeMutablePointer<CChar>?) -> AIFeedback {
         guard let bytes else { return AIFeedback() }
@@ -100,14 +104,18 @@ final class AIObserver {
             identity = bundle + name
             lastPID = app?.processIdentifier
             team = ""
+            signatureValid = false
             if !name.isEmpty, let pid = lastPID, AIToolCatalog.shared.tools.contains(where: { tool in
-                tool.mac?.contains { $0.first?.caseInsensitiveCompare(bundle) == .orderedSame } == true
+                tool.mac?.contains { ($0.count >= 2 && $0[0].caseInsensitiveCompare(bundle) == .orderedSame && $0[1].caseInsensitiveCompare(name) == .orderedSame) } == true
             }) {
-                team = Self.signingTeam(pid)
+                let info = Self.signingInfo(pid)
+                team = info.team
+                signatureValid = info.valid
             }
         }
+        if team.isEmpty { signatureValid = false }
         let sample = Sample(apps: true, web: true, blocked: excluded,
-                            bundle: bundle, executable: name, team: team, idle: Self.idleTime(), excluded: consent.excluded)
+                            bundle: bundle, executable: name, team: team, sig_valid: signatureValid, idle: Self.idleTime(), excluded: consent.excluded)
         guard let data = try? JSONEncoder().encode(sample) else { return stop() }
         return result(essay_activity_tick(handle, String(decoding: data, as: UTF8.self)))
     }
@@ -115,7 +123,7 @@ final class AIObserver {
         guard let handle else { return AIFeedback() }
         self.handle = nil
         lastPID = nil
-        team = ""; identity = ""
+        team = ""; identity = ""; signatureValid = false
         return result(essay_activity_stop(handle))
     }
     deinit {

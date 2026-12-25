@@ -10,4 +10,13 @@ function identify(raw, catalog) {
   const route = url.hostname.toLowerCase() + path;
   return catalog.routes.find(([r]) => route === r || route.startsWith(r + "/"))?.[1] || "";
 }
-if (typeof module !== "undefined") module.exports = identify;
+// Fixed HTTPS origins from the catalogued routes; never derived from visited tabs.
+function catalogOrigins(catalog) {
+  const hosts = new Set();
+  for (const [route] of catalog.routes) hosts.add(route.split("/")[0]);
+  return [...hosts].sort().map(host => "https://" + host + "/*");
+}
+if (typeof module !== "undefined") {
+  module.exports = identify;
+  module.exports.origins = catalogOrigins;
+}

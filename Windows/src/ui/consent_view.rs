@@ -37,27 +37,86 @@ impl Studio<'_> {
         self.d.fill(r, 16., self.p.group);
         self.d.border(r, 16., self.p.line, 1.);
         let inner = r.inset(22., 12.);
+        let width = inner.w - 12.;
+        let label_w = (width * 0.28).clamp(118., 164.);
+        let detail_w = (width - label_w - 30.).max(80.);
         let mut total = 6.;
-        let mut rows = vec![];
+        let mut layout = Vec::new();
         for paragraph in &consent::docs()[index].paragraphs {
-            let style = match paragraph.level {
-                2 => font(17).bold(),
-                3 => font(15).strong(),
-                _ => font(14),
+            let kind = paragraph.kind.as_str();
+            if paragraph.cells.len() >= 2 {
+                let f = if kind == "table_header" {
+                    font(13).bold().wrap()
+                } else {
+                    font(13).wrap()
+                };
+                let h = self
+                    .d
+                    .measure(&paragraph.cells[0], f, label_w)
+                    .1
+                    .max(self.d.measure(&paragraph.cells[1], f, detail_w).1)
+                    + 18.;
+                layout.push((total, h));
+                total += h;
+                continue;
             }
-            .wrap();
-            if paragraph.level > 0 {
-                total += 8.;
-            }
-            let height = self.d.measure(&paragraph.text, style, inner.w - 12.).1 + 4.;
-            rows.push((total, height, style, paragraph.text.as_str()));
-            total += height + 10.;
+            let (style, top) = match kind {
+                "heading" if paragraph.level == 2 => (font(17).bold().wrap(), 16.),
+                "heading" => (font(15).strong().wrap(), 10.),
+                "subtitle" => (font(13).strong().wrap(), 2.),
+                "notice" => (font(14).strong().wrap(), 10.),
+                "meta" => (font(12).wrap(), 2.),
+                _ => (font(14).wrap(), 5.),
+            };
+            let text_w = if kind == "notice" { width - 38. } else { width };
+            let h = self.d.measure(&paragraph.text, style, text_w).1 + 8.;
+            layout.push((total + top, h));
+            total += top + h + if kind == "meta" { 3. } else { 8. };
         }
-        self.scroll(inner, zone, total, |s, top| {
-            for (off, h, f, v) in rows {
-                let row = rect(inner.x, top + off, inner.w - 12., h);
-                if row.intersection(inner).visible() {
-                    s.d.text(row, v, f, s.p.text);
+        let paragraphs = &consent::docs()[index].paragraphs;
+        self.scroll(inner, zone, total + 8., |s, top| {
+            for (paragraph, (off, h)) in paragraphs.iter().zip(layout.iter()) {
+                let kind = paragraph.kind.as_str();
+                if paragraph.cells.len() >= 2 {
+                    let row = rect(inner.x, top + *off, width, *h);
+                    if row.intersection(inner).visible() {
+                        let header = kind == "table_header";
+                        s.d.fill(row, 2., if header { s.p.control } else { s.p.canvas });
+                        s.d.border(row, 2., s.p.line, 1.);
+                        let f = if header { font(13).bold().wrap() } else { font(13).wrap() };
+                        s.d.text(
+                            rect(row.x + 10., row.y + 8., label_w, row.h - 16.),
+                            &paragraph.cells[0],
+                            f,
+                            s.p.text,
+                        );
+                        s.d.text(
+                            rect(row.x + label_w + 20., row.y + 8., detail_w, row.h - 16.),
+                            &paragraph.cells[1],
+                            f,
+                            s.p.text,
+                        );
+                    }
+                    continue;
+                }
+                let row = rect(inner.x, top + *off, width, *h);
+                if !row.intersection(inner).visible() {
+                    continue;
+                }
+                let (f, color) = match kind {
+                    "heading" if paragraph.level == 2 => (font(17).bold().wrap(), s.p.text),
+                    "heading" => (font(15).strong().wrap(), s.p.text),
+                    "subtitle" => (font(13).strong().wrap(), s.p.secondary),
+                    "notice" => (font(14).strong().wrap(), s.p.text),
+                    "meta" => (font(12).wrap(), s.p.secondary),
+                    _ => (font(14).wrap(), s.p.text),
+                };
+                if kind == "notice" {
+                    s.d.fill(row.inset(0., 2.), 9., s.p.canvas);
+                    s.d.border(row.inset(0., 2.), 9., s.p.line, 1.);
+                    s.d.text(row.inset(13., 6.), &paragraph.text, f, color);
+                } else {
+                    s.d.text(row, &paragraph.text, f, color);
                 }
             }
         });
@@ -286,23 +345,32 @@ impl Studio<'_> {
         );
         self.d.text(b.row(46.,54.),t("协议与设备权限相互独立。项目数据保存在本机，检查更新时会连接 GitHub。","Agreements and device permissions are separate. Projects stay on this device. Updates connect to GitHub."),font(14).wrap(),p.secondary);
         self.d.fill(b.row(111., 174.), 14., p.group);
+        let browser_detail = essay_history::browser::folder()
+            .and_then(|dir| essay_history::browser::presence(&dir, essay_history::browser::now()))
+            .map(|p| format!(
+                "{} · {} / {} {}",
+                p.browser, p.granted, p.total,
+                t("个目录网站已授权", "sites allowed")
+            ))
+            .unwrap_or_else(|| t(
+                "未检测到扩展心跳（原因未确定）。",
+                "No extension heartbeat (cause undetermined).",
+            ).to_owned());
         for (i, (title, detail, button, command)) in [
             (
                 t("屏幕截图", "Screen capture"),
                 t(
                     "在录制前选择显示器或窗口。",
                     "Choose a display or window before recording.",
-                ),
+                )
+                .to_owned(),
                 t("系统设置", "System settings"),
                 C::System,
             ),
             (
                 "Chrome, Edge, Firefox",
-                t(
-                    "连接和授权状态待检查。",
-                    "Connection and access not yet confirmed.",
-                ),
-                t("浏览器扩展…", "Browser extension…"),
+                browser_detail,
+                t("扩展设置", "Extension setup"),
                 C::Browser,
             ),
         ]
@@ -314,14 +382,14 @@ impl Studio<'_> {
                 .text(row.row(7., 24.), title, font(15).strong(), p.text);
             self.d.text(
                 row.at(0., 32., row.w - 186., 26.),
-                detail,
+                &detail,
                 font(13).wrap(),
                 p.secondary,
             );
             self.button(row.at(row.w - 164., 19., 164., 31.), button, cmd(command));
         }
         self.divider(b.x + 20., b.y + 198., b.w - 40.);
-        self.d.text(b.row(300.,60.),if revoke{t("请在各浏览器的扩展管理中撤回网站访问权限或禁用扩展。退出软件会停止录制。","Remove site access or disable the extension in each browser. Quitting the app stops recording.")}else{t("打开扩展，一次授权已知 AI 网站，再按浏览器提示确认。无法确认的活动会列入记录缺口。","Open the extension and allow AI sites together. Confirm in the browser. Unavailable coverage will be shown as a gap.")},font(13).wrap(),p.secondary);
+        self.d.text(b.row(300.,60.),if revoke{t("请在各浏览器的扩展管理中撤回网站访问权限或禁用扩展。退出软件会停止录制。","Remove site access or disable the extension in each browser. Quitting the app stops recording.")}else{t("开启「已授权网站」并开始可见录制后，点击扩展一键授权。浏览器权限会保留供随时撤销，识别仅在可见录制期间进行。未覆盖范围如实列为缺口。","After starting a visible recording with Allowed websites enabled, open the extension for one-click catalog access. Browser grants stay until revoked; matching only runs during visible recording. Uncovered intervals are shown as gaps.")},font(13).wrap(),p.secondary);
         self.button(
             b.at(0., 380., 108., 36.),
             t("刷新", "Refresh"),

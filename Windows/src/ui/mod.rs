@@ -30,6 +30,7 @@ pub enum Field {
     Byline,
     Redactions,
     Omission(usize),
+    GapReason(usize),
     PageQuery,
     Annotation,
     Excerpt,
@@ -55,7 +56,7 @@ impl Field {
     }
     pub fn limit(self) -> usize {
         match self {
-            Self::Omission(_) => 500,
+            Self::Omission(_) | Self::GapReason(_) => 500,
             Self::AiTool => 160,
             Self::AiMarkdown => 100_000,
             Self::AiExcerpt => 40_000,

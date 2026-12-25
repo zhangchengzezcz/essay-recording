@@ -418,14 +418,24 @@ fn teacher_scope_both_languages_require_distinct_reasons_and_never_reveal_withhe
             && en.contains("Time overlap")
     );
     assert!(zh.contains("未说明理由") && zh.contains("已声明使用 AI"));
+    // System gaps (pause + cause-undetermined web gap) now also carry explicit
+    // missing-reason markers alongside the unconfirmed visit, never hidden.
     assert_eq!(
         full.report
             .blocks
             .iter()
             .filter(|b| b.style == "missing")
             .count(),
-        1
+        3
     );
+    let mut explained = selection.clone();
+    explained["audit"]["reasons"] = json!({
+        "gap:session.paused@1970-01-01T00:01:48+00:00": "会议期间主动暂停",
+        "gap:ai.gap@1970-01-01T00:04:28+00:00": "扩展连接排查"
+    });
+    let explained_report = t.call("teacher-pair", &explained).report.text();
+    assert!(explained_report.contains("会议期间主动暂停") && explained_report.contains("扩展连接排查"));
+    assert!(explained_report.contains("00:04:28 +00:00 – 00:04:56"));
     assert_eq!(full.report.pictures.len(), 2);
     selection["frames"] = json!([]);
     selection["frame_hashes"] = json!([]);
@@ -447,9 +457,19 @@ fn teacher_scope_both_languages_require_distinct_reasons_and_never_reveal_withhe
         assert_eq!(text.matches("保留个人隐私").count(), 3);
         assert_eq!(
             doc.blocks.iter().filter(|b| b.style == "missing").count(),
-            0
+            2,
+            "omission reasons are complete; two uncovered system gap reasons remain unprovided"
         );
         assert!(doc.blocks.iter().any(|b| b.style == "highlight"));
+    }
+    for (key, value) in explained["audit"]["reasons"].as_object().unwrap() {
+        selection["audit"]["reasons"][key] = value.clone();
+    }
+    let fully_explained = t.call("teacher-pair", &selection);
+    for doc in [fully_explained.report, fully_explained.english] {
+        assert_eq!(doc.blocks.iter().filter(|b| b.style == "missing").count(), 0);
+        assert!(doc.blocks.iter().any(|b| b.style == "gap" && b.text.contains("00:04:28")));
+        assert!(doc.text().contains("会议期间主动暂停"));
     }
     selection["audit"]["reasons"]["frame:id-a"] = json!("   \n  ");
     assert!(run(&t.dir, "teacher-pair", &selection.to_string()).is_err());

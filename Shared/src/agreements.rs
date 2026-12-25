@@ -14,6 +14,11 @@ use std::{
 pub struct Paragraph {
     pub level: u8,
     pub text: String,
+    /// Native renderers use `kind` and `cells` for layout; `text` remains the
+    /// canonical plain-text representation used for receipt revisions.
+    pub kind: String,
+    pub cells: Vec<String>,
+    pub emphasis: bool,
 }
 #[derive(Clone, Serialize, Debug)]
 pub struct Policy {
@@ -30,32 +35,87 @@ pub struct Receipt {
     pub revision: String,
     pub time: String,
 }
-fn paragraphs(source: &str) -> Vec<Paragraph> {
-    source
-        .lines()
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && !s.starts_with("| ---"))
-        .map(|line| {
-            let level = line.chars().take_while(|c| *c == '#').count() as u8;
-            let mut text = line
-                .trim_start_matches('#')
-                .trim()
-                .replace("**", "")
-                .replace("<https://", "https://")
-                .trim_end_matches('>')
-                .replace(">。", "。")
-                .replace(">.", ".");
-            if text.starts_with('|') {
-                text = text
-                    .trim_matches('|')
-                    .split('|')
-                    .map(str::trim)
-                    .collect::<Vec<_>>()
-                    .join("    ");
-            }
-            Paragraph { level, text }
-        })
+fn clean_inline(line: &str) -> String {
+    line.replace("**", "")
+        .replace("<https://", "https://")
+        .replace("<http://", "http://")
+        .trim_end_matches('>')
+        .replace(">。", "。")
+        .replace(">.", ".")
+}
+
+fn cells(line: &str) -> Vec<String> {
+    line.trim()
+        .trim_matches('|')
+        .split('|')
+        .map(|c| clean_inline(c.trim()))
         .collect()
+}
+
+fn separator_row(line: &str) -> bool {
+    let parts = cells(line);
+    !parts.is_empty()
+        && parts.iter().all(|p| {
+            let s = p.trim().trim_matches(':');
+            !s.is_empty() && s.chars().all(|c| c == '-')
+        })
+}
+
+fn paragraphs(source: &str) -> Vec<Paragraph> {
+    let mut out = Vec::new();
+    let mut section_started = false;
+    for raw in source.lines() {
+        let line = raw.trim();
+        if line.is_empty() || (line.starts_with('|') && separator_row(line)) {
+            continue;
+        }
+        if line.starts_with('|') {
+            let cells = cells(line);
+            let header = !out.last().is_some_and(|p: &Paragraph| {
+                p.kind == "table_header" || p.kind == "table_row"
+            });
+            out.push(Paragraph {
+                level: 0,
+                text: cells.join("    "),
+                cells,
+                kind: if header { "table_header" } else { "table_row" }.into(),
+                emphasis: header,
+            });
+            continue;
+        }
+        let hashes = line.chars().take_while(|c| *c == '#').count();
+        if hashes > 0 {
+            section_started = true;
+            out.push(Paragraph {
+                level: hashes as u8,
+                text: clean_inline(line.trim_start_matches('#').trim()),
+                cells: vec![],
+                kind: "heading".into(),
+                emphasis: true,
+            });
+            continue;
+        }
+        let bold = line.starts_with("**");
+        let kind = if bold {
+            if line.starts_with("**Essay Recording") {
+                "subtitle"
+            } else {
+                "notice"
+            }
+        } else if !section_started {
+            "meta"
+        } else {
+            "text"
+        };
+        out.push(Paragraph {
+            level: 0,
+            text: clean_inline(line),
+            cells: vec![],
+            kind: kind.into(),
+            emphasis: bold,
+        });
+    }
+    out
 }
 fn build(id: &'static str, zh: &str, en: &str, english: bool) -> Policy {
     let mut contents = String::new();
@@ -370,6 +430,54 @@ mod tests {
         );
         fs::remove_dir_all(root).unwrap();
     }
+    #[test]
+    fn presentation_structure_keeps_every_word_and_formatting_does_not_change_revision() {
+        for (i, zh) in documents(false).iter().enumerate() {
+            let en = &documents(true)[i];
+            assert_eq!(zh.revision, en.revision);
+            for p in zh.paragraphs.iter().chain(en.paragraphs.iter()) {
+                assert!(!p.text.contains("**"));
+            }
+        }
+        let privacy_zh = documents(false)
+            .iter()
+            .find(|p| p.id == "privacy")
+            .unwrap();
+        let rows: Vec<_> = privacy_zh
+            .paragraphs
+            .iter()
+            .filter(|p| p.kind == "table_row")
+            .collect();
+        assert_eq!(rows.len(), 5);
+        assert!(rows.iter().all(|r| r.cells.len() == 2));
+        assert!(documents(false)
+            .iter()
+            .find(|p| p.id == "recording")
+            .unwrap()
+            .paragraphs
+            .iter()
+            .any(|p| p.kind == "notice"));
+
+        // Formatting-only changes (extra blank lines, spaces and bold markers)
+        // must keep the exact revision so users are not re-prompted.
+        let variant = fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../docs/agreements/zh-Hans/privacy.md"),
+        )
+        .unwrap()
+        .replace("\n\n", "\n\n\n")
+        .replace("核心记录功能可离线使用。", "**核心记录功能可离线使用。**");
+        let en_source = include_str!("../../docs/agreements/en/privacy.md");
+        let reformatted = build("privacy", &variant, en_source, false);
+        assert_eq!(reformatted.revision, privacy_zh.revision);
+        // Substantive text changes still change the revision.
+        let changed = variant.replace("核心记录功能可离线使用。", "核心记录功能离线可用。");
+        assert_ne!(
+            build("privacy", &changed, en_source, false).revision,
+            privacy_zh.revision
+        );
+    }
+
     #[test]
     fn restricted_backup_reads_only_application_files_and_never_overwrites() {
         let root = std::env::temp_dir().join(format!(

@@ -7,7 +7,9 @@ use crate::{
 };
 use anyhow::{ensure, Result};
 use chrono::DateTime;
-use std::collections::BTreeMap;
+use serde::Serialize;
+use std::collections::{BTreeMap, HashSet};
+use std::path::Path;
 
 #[derive(Debug, Default, Clone)]
 pub struct Coverage {
@@ -195,6 +197,11 @@ pub fn label(kind: &str, english: bool) -> Option<&'static str> {
             "前台网页未授权或扩展失联",
             "Website permission or connection unavailable",
         ),
+        "ai.permission" => (
+            "网站权限不足，当前已知站点未覆盖",
+            "Website permission missing · active site unobserved",
+        ),
+        "ai.unverified" => ("标签页来源未核验", "Active tab source unverified"),
         "ai.unavailable" => ("未能确认前台网页来源", "Website source unavailable"),
         "ai.resumed" => ("网站识别恢复", "Website monitoring resumed"),
         "ai.gapEnded" => (
@@ -237,6 +244,8 @@ pub fn is_gap(kind: &str) -> bool {
             | "session.interrupted"
             | "coverage.gap"
             | "ai.gap"
+            | "ai.permission"
+            | "ai.unverified"
             | "ai.failed"
             | "ai.unavailable"
             | "ai.excluded"
@@ -309,31 +318,138 @@ pub unsafe extern "C" fn essay_event_gap(kind: *const std::ffi::c_char) -> bool 
     is_gap(std::ffi::CStr::from_ptr(kind).to_str().unwrap_or(""))
 }
 
+type Stamp = DateTime<chrono::FixedOffset>;
+
+#[derive(Debug, Clone)]
+pub struct GapItem {
+    pub key: String,
+    pub start: Stamp,
+    pub end: Option<Stamp>,
+    pub kind: String,
+    pub lane: &'static str,
+    pub point: bool,
+}
+
 /// Timings derived only from observed transitions; no duration is assigned to
 /// a point notification, an abandoned session, or a gap with no recovery.
 #[derive(Debug, Default)]
 pub struct TimingSummary {
-    pub active: Vec<(DateTime<chrono::FixedOffset>, DateTime<chrono::FixedOffset>)>,
-    pub gaps: Vec<(
-        DateTime<chrono::FixedOffset>,
-        DateTime<chrono::FixedOffset>,
-        String,
-    )>,
+    pub active: Vec<(Stamp, Stamp)>,
+    pub gaps: Vec<(Stamp, Stamp, String)>,
     pub unknown_gap_notices: usize,
     pub unknown_active_intervals: usize,
+    pub items: Vec<GapItem>,
+}
+
+fn gap_group(kind: &str) -> Option<&'static str> {
+    match kind {
+        "session.paused" | "session.resumed" => Some("pause"),
+        "ai.gap" | "ai.permission" | "ai.unverified" | "ai.gapEnded" | "ai.resumed" => Some("web"),
+        "ai.excluded" | "ai.returned" => Some("tool"),
+        "coverage.gap" | "coverage.resumed" => Some("files"),
+        "activity.idle" | "activity.returned" => Some("idle"),
+        "activity.unavailable" | "activity.excluded" | "activity.resumed" => Some("app"),
+        "ai.pending" | "ai.pendingEnded" => Some("pending"),
+        _ => None,
+    }
+}
+
+fn lane_for(kind: &str) -> &'static str {
+    match kind {
+        "session.paused" => "session",
+        "ai.gap" | "ai.permission" | "ai.unverified" => "web",
+        "coverage.gap" => "files",
+        _ if kind.starts_with("capture.") => "capture",
+        _ => "other",
+    }
+}
+
+pub fn cause_undetermined(kind: &str) -> bool {
+    matches!(kind, "ai.gap" | "ai.unverified" | "ai.unavailable")
+}
+
+pub fn needs_gap_reason(kind: &str) -> bool {
+    matches!(
+        kind,
+        "session.paused" | "activity.excluded" | "capture.excluded" | "ai.excluded"
+    ) || cause_undetermined(kind)
 }
 
 pub fn timing_summary<'a>(events: impl IntoIterator<Item = (&'a str, &'a str)>) -> TimingSummary {
+    struct Open {
+        group: &'static str,
+        start: Stamp,
+        kind: String,
+    }
     let mut result = TimingSummary::default();
-    let mut edges = events
+    let mut seen = HashSet::new();
+    let mut edges: Vec<_> = events
         .into_iter()
-        .filter_map(|(time, kind)| DateTime::parse_from_rfc3339(time).ok().map(|at| (at, kind)))
-        .collect::<Vec<_>>();
-    edges.sort_by_key(|(at, _)| *at);
-    let mut active = None;
-    let mut open = BTreeMap::<&str, (DateTime<chrono::FixedOffset>, &str)>::new();
+        .filter_map(|(time, kind)| {
+            let at = DateTime::parse_from_rfc3339(time).ok()?;
+            seen.insert((at, kind.to_owned()))
+                .then(|| (at, kind.to_owned()))
+        })
+        .collect();
+    edges.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let mut active: Option<Stamp> = None;
+    let mut open: Vec<Open> = Vec::new();
+    let mut used_keys = HashSet::new();
+
+    fn push_item(
+        result: &mut TimingSummary,
+        used: &mut HashSet<String>,
+        start: Stamp,
+        end: Option<Stamp>,
+        kind: String,
+        point: bool,
+    ) {
+        let base = format!("{}@{}", kind, start.to_rfc3339());
+        let mut key = base.clone();
+        let mut suffix = 2;
+        while !used.insert(key.clone()) {
+            key = format!("{base}#{suffix}");
+            suffix += 1;
+        }
+        if let Some(end) = end {
+            result.gaps.push((start, end, kind.clone()));
+        }
+        let lane = lane_for(&kind);
+        result.items.push(GapItem {
+            key,
+            start,
+            end,
+            kind,
+            lane,
+            point,
+        });
+    }
+
+    fn close_group(
+        result: &mut TimingSummary,
+        open: &mut Vec<Open>,
+        used: &mut HashSet<String>,
+        group: &str,
+        at: Stamp,
+        known_end: bool,
+    ) {
+        let mut remaining = Vec::new();
+        for item in open.drain(..) {
+            if item.group == group {
+                if known_end && at >= item.start {
+                    push_item(result, used, item.start, Some(at), item.kind, false);
+                } else {
+                    push_item(result, used, item.start, None, item.kind, false);
+                }
+            } else {
+                remaining.push(item);
+            }
+        }
+        *open = remaining;
+    }
+
     for (at, kind) in edges {
-        match kind {
+        match kind.as_str() {
             "session.started" | "session.interrupted" | "session.ended" => {
                 if let Some(start) = active.take() {
                     if kind == "session.ended" && at >= start {
@@ -342,55 +458,58 @@ pub fn timing_summary<'a>(events: impl IntoIterator<Item = (&'a str, &'a str)>) 
                         result.unknown_active_intervals += 1;
                     }
                 }
-                result.unknown_gap_notices += open.keys().filter(|&&k| k != "files").count();
-                open.retain(|k, _| *k == "files");
+                close_group(&mut result, &mut open, &mut used_keys, "pause", at, false);
+                let mut keep = Vec::new();
+                for item in open.drain(..) {
+                    if item.group == "files" {
+                        keep.push(item);
+                    } else {
+                        push_item(&mut result, &mut used_keys, item.start, None, item.kind, false);
+                    }
+                }
+                open = keep;
                 if kind == "session.started" {
                     active = Some(at);
                 }
+                continue;
             }
             "session.paused" => {
                 if let Some(start) = active.take() {
                     if at >= start {
                         result.active.push((start, at));
+                    } else {
+                        result.unknown_active_intervals += 1;
                     }
                 }
+                open.push(Open { group: "pause", start: at, kind });
+                continue;
             }
             "session.resumed" => {
+                close_group(&mut result, &mut open, &mut used_keys, "pause", at, true);
                 if active.replace(at).is_some() {
                     result.unknown_active_intervals += 1;
                 }
+                continue;
             }
             _ => {}
         }
-        let group = match kind {
-            "session.paused" | "session.resumed" => "pause",
-            "ai.gap" | "ai.gapEnded" | "ai.resumed" => "web",
-            "ai.excluded" | "ai.returned" => "tool",
-            "coverage.gap" | "coverage.resumed" => "files",
-            "activity.idle" | "activity.returned" => "idle",
-            "activity.unavailable" | "activity.excluded" | "activity.resumed" => "app",
-            _ => {
-                if is_gap(kind) {
-                    result.unknown_gap_notices += 1;
-                }
-                continue;
-            }
-        };
-        if is_gap(kind) {
-            if open.insert(group, (at, kind)).is_some() {
-                result.unknown_gap_notices += 1;
-            }
-        } else if let Some((start, reason)) = open.remove(group) {
-            if at >= start {
-                result.gaps.push((start, at, reason.to_owned()));
+        if let Some(group) = gap_group(&kind) {
+            if is_gap(&kind) || kind == "ai.pending" {
+                open.push(Open { group, start: at, kind });
             } else {
-                result.unknown_gap_notices += 1;
+                close_group(&mut result, &mut open, &mut used_keys, group, at, true);
             }
+        } else if is_gap(&kind) {
+            push_item(&mut result, &mut used_keys, at, None, kind, true);
         }
     }
-    result.unknown_gap_notices += open.len();
+    for item in open.drain(..) {
+        push_item(&mut result, &mut used_keys, item.start, None, item.kind, false);
+    }
+    result.unknown_gap_notices = result.items.iter().filter(|i| i.end.is_none()).count();
     result.unknown_active_intervals += usize::from(active.is_some());
     result.gaps.sort_by_key(|row| row.0);
+    result.items.sort_by(|a, b| a.start.cmp(&b.start).then_with(|| a.kind.cmp(&b.kind)));
     result
 }
 
@@ -429,7 +548,7 @@ impl TimingSummary {
         let web = self
             .gaps
             .iter()
-            .filter(|(_, _, k)| k == "ai.gap")
+            .filter(|(_, _, k)| lane_for(k) == "web")
             .map(|(a, b, _)| (*b - *a).num_seconds())
             .sum();
         let (a, p, w) = (
@@ -442,6 +561,65 @@ impl TimingSummary {
         } else {
             format!("已知录制运行 {a} · 已知暂停 {p} · 已知网页缺口 {w} · {} 条缺口时长未知 · {} 段运行时长未知",self.unknown_gap_notices,self.unknown_active_intervals)
         }
+    }
+
+    pub fn timeline_spec(&self, en: bool) -> Option<crate::report::TimelineSpec> {
+        use crate::report::{TimelineBar, TimelineLane, TimelineSpec};
+        // Axis bounds come only from recorded coverage intervals, never from
+        // export-time wall clock or later non-coverage entries (e.g. notes added
+        // days after recording), which would compress real intervals to slivers.
+        let starts = self
+            .active
+            .iter()
+            .map(|(a, _)| a.timestamp_millis())
+            .chain(self.items.iter().map(|i| i.start.timestamp_millis()));
+        let ends = self
+            .active
+            .iter()
+            .map(|(_, b)| b.timestamp_millis())
+            .chain(self.items.iter().map(|i| i.end.unwrap_or(i.start).timestamp_millis()));
+        let start_ms = starts.min()?;
+        let end_ms = ends.max().unwrap_or(start_ms);
+        if end_ms <= start_ms {
+            return None;
+        }
+        let tr = |zh: &str, en_s: &str| if en { en_s.to_owned() } else { zh.to_owned() };
+        let bar = |s: Stamp, e: Option<Stamp>, tone: &str| TimelineBar {
+            start_ms: s.timestamp_millis(),
+            end_ms: e.unwrap_or(s).timestamp_millis(),
+            tone: tone.to_owned(),
+        };
+        let mut lanes = Vec::new();
+        let mut session_bars: Vec<_> = self.active.iter().map(|(a, b)| bar(*a, Some(*b), "active")).collect();
+        session_bars.extend(self.items.iter().filter(|i| i.lane == "session").map(|i| bar(i.start, i.end, "pause")));
+        if !session_bars.is_empty() {
+            lanes.push(TimelineLane { label: tr("录制会话", "Session"), bars: session_bars });
+        }
+        for (lane_id, label) in [
+            ("web", tr("网页覆盖", "Web coverage")),
+            ("capture", tr("屏幕截图", "Screen capture")),
+            ("files", tr("文件检查", "File checks")),
+        ] {
+            let bars: Vec<_> = self
+                .items
+                .iter()
+                .filter(|i| i.lane == lane_id)
+                .map(|i| bar(i.start, i.end, lane_id))
+                .collect();
+            if !bars.is_empty() {
+                lanes.push(TimelineLane { label, bars });
+            }
+        }
+        let other: Vec<_> = self
+            .items
+            .iter()
+            .filter(|i| i.lane == "other")
+            .map(|i| bar(i.start, i.end, "other"))
+            .collect();
+        if !other.is_empty() {
+            lanes.push(TimelineLane { label: tr("排除与活动状态", "Exclusions & activity"), bars: other });
+        }
+        (!lanes.is_empty()).then_some(TimelineSpec { start_ms, end_ms, lanes })
     }
 }
 
@@ -466,6 +644,135 @@ pub unsafe extern "C" fn essay_coverage_overview(
     std::ffi::CString::new(text).unwrap().into_raw()
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct GapRow {
+    pub key: String,
+    pub label: String,
+    pub detail: String,
+    pub needs_reason: bool,
+}
+
+pub fn gap_rows<'a>(events: impl IntoIterator<Item = (&'a str, &'a str)>, en: bool) -> Vec<GapRow> {
+    let timings = timing_summary(events);
+    timings
+        .items
+        .iter()
+        .map(|item| {
+            let mut label = label(&item.kind, en).unwrap_or(if en { "Coverage exception" } else { "覆盖异常" }).to_owned();
+            if cause_undetermined(&item.kind) {
+                label.push_str(if en { " · cause undetermined" } else { " · 原因未确定" });
+            }
+            let start = item.start.format("%Y-%m-%d %H:%M:%S %:z");
+            let when = if let Some(end) = item.end {
+                let fmt = if item.start.date_naive() == end.date_naive()
+                    && item.start.offset() == end.offset()
+                {
+                    "%H:%M:%S"
+                } else {
+                    "%Y-%m-%d %H:%M:%S %:z"
+                };
+                format!(
+                    "{start} – {}  ({})",
+                    end.format(fmt),
+                    readable_duration((end - item.start).num_seconds(), en)
+                )
+            } else if item.point {
+                format!("{start}  {}", if en { "(one-time notice · duration unknown)" } else { "（单次提示 · 时长未知）" })
+            } else {
+                format!("{start}  {}", if en { "(duration unknown)" } else { "（时长未知）" })
+            };
+            GapRow {
+                key: item.key.clone(),
+                label,
+                detail: when,
+                needs_reason: needs_gap_reason(&item.kind),
+            }
+        })
+        .collect()
+}
+
+pub const GAP_REASON_KEY: &str = "coverage.gapReasons";
+
+pub fn load_gap_reasons(dir: &Path) -> Result<BTreeMap<String, String>> {
+    let db = crate::schema::setup(dir)?;
+    let raw = crate::schema::get(&db, GAP_REASON_KEY)?;
+    Ok(serde_json::from_str(&raw).unwrap_or_default())
+}
+
+pub fn save_gap_reasons(
+    dir: &Path,
+    updates: &BTreeMap<String, String>,
+) -> Result<BTreeMap<String, String>> {
+    ensure!(updates.len() <= 500, "Too many gap reason updates");
+    let db = crate::schema::setup(dir)?;
+    let mut map = load_gap_reasons(dir)?;
+    for (key, value) in updates {
+        ensure!(key.contains('@') && key.len() <= 300 && !key.chars().any(char::is_control), "Invalid gap key");
+        let value = value.trim();
+        if value.is_empty() {
+            map.remove(key);
+        } else {
+            ensure!(crate::disclosure::valid_reason(value), "Invalid gap reason");
+            map.insert(key.clone(), value.to_owned());
+        }
+    }
+    ensure!(map.len() <= 5000, "Too many saved gap reasons");
+    crate::schema::set(&db, GAP_REASON_KEY, &serde_json::to_string(&map)?)?;
+    Ok(map)
+}
+
+/// # Safety
+/// C strings are live NUL-terminated UTF-8. Released via essay_history_free.
+#[no_mangle]
+pub unsafe extern "C" fn essay_gap_rows(
+    events: *const std::ffi::c_char,
+    english: bool,
+) -> *mut std::ffi::c_char {
+    if events.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(events) = serde_json::from_slice::<Vec<(String, String)>>(
+        std::ffi::CStr::from_ptr(events).to_bytes(),
+    ) else {
+        return std::ptr::null_mut();
+    };
+    let rows = gap_rows(events.iter().map(|(t, k)| (t.as_str(), k.as_str())), english);
+    serde_json::to_string(&rows)
+        .ok()
+        .and_then(|s| std::ffi::CString::new(s).ok())
+        .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw)
+}
+
+/// # Safety
+/// `dir` is a live project directory path. If `updates` is null or empty JSON
+/// string is ignored; pass `"{}"` to merge nothing and read all saved reasons.
+#[no_mangle]
+pub unsafe extern "C" fn essay_gap_reasons(
+    dir: *const std::ffi::c_char,
+    updates: *const std::ffi::c_char,
+) -> *mut std::ffi::c_char {
+    if dir.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(dir) = std::ffi::CStr::from_ptr(dir).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let result = if updates.is_null() {
+        load_gap_reasons(Path::new(dir))
+    } else {
+        serde_json::from_slice::<BTreeMap<String, String>>(
+            std::ffi::CStr::from_ptr(updates).to_bytes(),
+        )
+        .map_err(|e| e.into())
+        .and_then(|map| save_gap_reasons(Path::new(dir), &map))
+    };
+    result
+        .ok()
+        .and_then(|m| serde_json::to_string(&m).ok())
+        .and_then(|s| std::ffi::CString::new(s).ok())
+        .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw)
+}
+
 #[cfg(test)]
 mod timing_tests {
     use super::*;
@@ -487,8 +794,13 @@ mod timing_tests {
         let timing = timing_summary(events);
         assert_eq!(timing.active.len(), 2);
         assert_eq!(timing.unknown_active_intervals, 1);
-        assert_eq!(timing.unknown_gap_notices, 3);
+        assert_eq!(timing.unknown_gap_notices, 2);
         assert_eq!(timing.gaps.len(), 2);
+        assert_eq!(timing.items.len(), 4);
+        assert_eq!(
+            timing.unknown_gap_notices,
+            timing.items.iter().filter(|i| i.end.is_none()).count()
+        );
         assert!(timing
             .overview(true)
             .contains("Observed active session time 0h 07m 00s"));
@@ -497,4 +809,73 @@ mod timing_tests {
             .contains("Known website gaps 0h 02m 00s"));
         assert!(timing.overview(false).contains("已知暂停 0小时 02分 00秒"));
     }
+
+    #[test]
+    fn overlapping_reasons_dedupe_and_unknown_causes_are_explicit() {
+        let events = [
+            ("2026-12-23T09:00:00Z", "session.started"),
+            ("2026-12-23T09:01:00Z", "ai.gap"),
+            ("2026-12-23T09:01:00Z", "ai.gap"), // duplicate source delivery
+            ("2026-12-23T09:02:00Z", "ai.permission"),
+            ("2026-12-23T09:05:00Z", "ai.resumed"),
+            ("2026-12-23T09:06:00Z", "session.ended"),
+        ];
+        let t = timing_summary(events);
+        let web_closed: Vec<_> = t
+            .items
+            .iter()
+            .filter(|i| i.lane == "web" && i.end.is_some())
+            .collect();
+        assert_eq!(web_closed.len(), 2, "both concurrent reasons close at recovery");
+        assert_eq!(t.unknown_gap_notices, 0);
+        assert_eq!(t.active.len(), 1);
+        let rows = gap_rows(events, false);
+        assert!(rows.iter().any(|r| r.label.contains("原因未确定") || r.needs_reason));
+        // Pause overlaps website gap without being added together into active time.
+        let overlap = timing_summary([
+            ("2026-12-23T09:00:00Z", "session.started"),
+            ("2026-12-23T09:01:00Z", "session.paused"),
+            ("2026-12-23T09:02:00Z", "ai.gap"),
+            ("2026-12-23T09:05:00Z", "session.resumed"),
+            ("2026-12-23T09:07:00Z", "session.ended"),
+        ]);
+        assert_eq!(overlap.active.iter().map(|(a, b)| (*b - *a).num_seconds()).sum::<i64>(), 180);
+        assert_eq!(overlap.items.len(), 2);
+        assert_eq!(overlap.items.iter().filter(|i| i.end.is_none()).count(), 1);
+        assert_eq!(overlap.unknown_gap_notices, 1);
+    }
+
+    #[test]
+    fn gap_reason_store_roundtrip_and_key_prefix() {
+        let root = std::env::temp_dir().join(format!(
+            "gap-reasons-{}-{}",
+            std::process::id(),
+            crate::browser::now()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        assert!(load_gap_reasons(&root).unwrap().is_empty());
+        let mut updates = BTreeMap::new();
+        updates.insert("ai.gap@2026-12-23T09:00:00+00:00".into(), "校园网临时中断".into());
+        let saved = save_gap_reasons(&root, &updates).unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(load_gap_reasons(&root).unwrap(), saved);
+        updates.insert("ai.gap@2026-12-23T09:00:00+00:00".into(), "   ".into());
+        assert!(save_gap_reasons(&root, &updates).unwrap().is_empty());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn timeline_axis_uses_recorded_bounds_not_export_clock() {
+        let t = timing_summary([
+            ("2026-12-20T06:00:00Z", "session.started"),
+            ("2026-12-20T06:01:00Z", "session.ended"),
+        ]);
+        let spec = t.timeline_spec(false).unwrap();
+        let start = chrono::DateTime::parse_from_rfc3339("2026-12-20T06:00:00Z").unwrap().timestamp_millis();
+        let end = chrono::DateTime::parse_from_rfc3339("2026-12-20T06:01:00Z").unwrap().timestamp_millis();
+        assert_eq!(spec.start_ms, start);
+        assert_eq!(spec.end_ms, end);
+        assert_eq!((spec.end_ms - spec.start_ms) / 1000, 60);
+    }
 }
+

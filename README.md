@@ -13,7 +13,7 @@ Keep writing in Word, Pages, WPS or your usual editor. essay recording saves a l
 
 | Computer | Release asset | Getting started |
 | --- | --- | --- |
-| Apple silicon Mac, macOS 14 Sonoma or later | `essay-recording-…-macOS-arm64.dmg` | [Open the disk image](docs/images/mac-install.png), drag **essay recording** into **Applications**, then eject it. |
+| Apple silicon Mac, macOS 14 Sonoma or later | `essay-recording-…-macOS-arm64.dmg` | Open the downloaded disk image, drag **essay recording** into **Applications**, then eject it. |
 | Windows 11, x64 | `essay-recording-…-Windows-x64-Setup.exe` | Run the installer. The optional browser integration is included. |
 
 These are development builds. The Mac app is signed with an Apple Development certificate and has not been notarized by Apple. The Windows executable has no publisher signature. Check the file against `SHA256SUMS` in the same release before opening it. Use `shasum -a 256` on macOS or `Get-FileHash -Algorithm SHA256` in PowerShell with the downloaded file path. A matching digest checks the download against that release.
@@ -30,7 +30,7 @@ The app alerts you when it finds a new release. Automatic downloads are off by d
 
 ## First launch
 
-1. Choose a display name and picture, or skip this step. You can change both from the top-right profile button. Mac supports English and Simplified Chinese. Windows uses Simplified Chinese.
+1. Read and separately accept the three agreements (Terms of Use, Privacy Policy, Background Information Collection Agreement). Existing users upgrading from an older version re-confirm updated agreements once. Declining keeps a restricted page that still lets you export or manage existing local data. Choose a display name and picture, or skip. Both macOS and Windows follow the system language by default and support switching between English and Simplified Chinese; changing language or agreement layout never re-asks for unchanged personal settings or deletes data.
 2. Create a project with **新建项目**. To track documents, open **工作空间** and link a folder. Choose indexing only or save versions. A linked folder stays in place. Managed mode lets you copy selected documents into a separate project folder.
 3. For screenshots, choose a display, all displays or a window. Review the capture preview and privacy settings before you start. On Mac, grant screen recording access when prompted. For a session without screenshots or activity counters, use **仅记录文件** in Workspace.
 4. Pause before changing the capture target. Stop when finished, then open **时间线** to review what was saved. Use **导出** to choose an output.
@@ -47,12 +47,7 @@ The app alerts you when it finds a new release. Automatic downloads are off by d
 
 ## Light and dark appearance
 
-The workspace follows the system appearance. A white or black canvas keeps the draft in focus. Neutral gray separates navigation and file details. Changing appearance leaves saved screenshots, documents and exports unchanged.
-
-| Workspace | Light | Dark |
-| --- | --- | --- |
-| macOS | [White canvas](docs/images/mac-workspace.png) | [Black canvas](docs/images/mac-workspace-dark.png) |
-| Windows | [White canvas](docs/images/windows-workspace.jpg) | [Black canvas](docs/images/windows-workspace-dark.jpg) |
+The workspace follows the system appearance. macOS uses system semantic window backgrounds with slightly lighter content surfaces; Windows follows system light/dark colors with native control styling. Neutral gray separates navigation and file details. Changing appearance leaves saved screenshots, documents and exports unchanged.
 
 ## Choose what to share
 
@@ -64,7 +59,7 @@ The workspace follows the system appearance. A white or black canvas keeps the d
 
 Projects stay on your computer. Linked workspaces can track edits even when capture is off and reconcile files when the app reopens. The app cannot reconstruct intermediate edits made while it was closed.
 
-During a visibly active recording session, the app tracks foreground AI-tool activity within the selected scope. [Browser setup](Browser/README.md) requires separate permission and considers only the active regular tab; private tabs, background tabs and page contents are not collected by the extension. Foreground time does not establish that someone used AI. Chat text and pictures are added manually.
+During a visibly active recording session, the app tracks foreground AI-tool activity within the selected scope. [Browser setup](Browser/README.md) requires separate permission, supports one-click catalog grant only during a visible recording session (browser grants stay until you revoke them; per-site control is under Advanced settings) and considers only the active regular tab; private tabs, background tabs and page contents are not collected by the extension. Foreground time does not establish that someone used AI. Desktop AI tools use three-state code-signature verification: verified signature plus matching official Team ID (Mac) or certificate subject CN (Windows) confirms identity; known candidates with missing, unconfigured or mismatched signatures are recorded only as pending intervals, never as confirmed AI use. Management wrappers (CC Switch, Cockpit Tools), generic shells and CLI runtimes are never treated as AI evidence; CLI tools can only be added by an explicit manual note. Reports include a recording timeline, gap start/end intervals, durations (marking unknown durations explicitly), and `cause undetermined` labels where applicable, with saved per-gap reasons or an explicit missing-reason marker. See [AI tool catalog](docs/ToolCatalog.md). Chat text and pictures are added manually.
 
 Capture takes periodic still images. Check the selected target and mask before recording confidential material. The recording controls allow exclusions and masks. Supported browser and other protected windows are excluded or cause frames to be skipped; some content may be unavailable. The app does not log keystrokes or raw mouse events. Screenshots and document versions can still contain private text.
 

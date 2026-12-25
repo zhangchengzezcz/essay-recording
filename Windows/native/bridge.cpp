@@ -1,3 +1,10 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <wintrust.h>
+#include <softpub.h>
+#include <wincrypt.h>
 // Keep the original private GDI+ session and encoders in one translation unit.
 #include "writing_process_native.cpp"
 
@@ -90,4 +97,38 @@ bool page(const char* out,bool png,const char* title,const char* summary,const c
   CLSID enc{};
   return GetImageEncoderClsid(png?L"image/png":L"image/jpeg",&enc)&&b.Save(Utf8ToWide(out).c_str(),&enc)==Ok;
 }
+}
+
+static thread_local LONG essay_last_sig_status = 0;
+extern "C" long essay_last_verify_status() { return essay_last_sig_status; }
+extern "C" int essay_verify_signature(const wchar_t* path, wchar_t* subject, unsigned long cap) {
+  if (subject && cap) subject[0] = L'\0';
+  if (!path || !path[0]) return 2;
+  WINTRUST_FILE_INFO file{};
+  file.cbStruct = sizeof(file);
+  file.pcwszFilePath = path;
+  WINTRUST_DATA data{};
+  data.cbStruct = sizeof(data);
+  data.dwUIChoice = WTD_UI_NONE;
+  data.fdwRevocationChecks = WTD_REVOKE_NONE;
+  data.dwUnionChoice = WTD_CHOICE_FILE;
+  data.pFile = &file;
+  data.dwProvFlags = 0;
+  data.dwStateAction = WTD_STATEACTION_VERIFY;
+  GUID action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+  const LONG status = WinVerifyTrust(reinterpret_cast<HWND>(INVALID_HANDLE_VALUE), &action, &data);
+  essay_last_sig_status = status;
+  if (status == ERROR_SUCCESS && subject && cap > 1) {
+    CRYPT_PROVIDER_DATA* prov = WTHelperProvDataFromStateData(data.hWVTStateData);
+    CRYPT_PROVIDER_SGNR* signer = prov ? WTHelperGetProvSignerFromChain(prov, 0, FALSE, 0) : nullptr;
+    CRYPT_PROVIDER_CERT* cert = signer ? WTHelperGetProvCertFromChain(signer, 0) : nullptr;
+    if (cert && cert->pCert) {
+      CertGetNameStringW(cert->pCert, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, nullptr, subject, static_cast<DWORD>(cap));
+    }
+  }
+  if (data.hWVTStateData) {
+    data.dwStateAction = WTD_STATEACTION_CLOSE;
+    WinVerifyTrust(reinterpret_cast<HWND>(INVALID_HANDLE_VALUE), &action, &data);
+  }
+  return status == ERROR_SUCCESS ? 1 : 2;
 }

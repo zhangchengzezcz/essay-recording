@@ -189,6 +189,9 @@ struct RecordingExportTests {
                     plan.reasons[row.key] = row.key.hasPrefix("frame:") ? "截图包含私人联系方式" :
                         row.key.hasPrefix("visit:") ? "与本次采访无关的个人事务" : "文件名包含研究对象姓名"
                 }
+                for gap in RecordingEvidence.gapRows(project, entries: snapshot.entries) where gap.needs_reason {
+                    plan.reasons["gap:" + gap.key] = "测试已核实的覆盖说明"
+                }
             }
             let scope = try await engine.request(folder,"report-scope",plan.material(project))
             precondition(scope.omissions.count == (exceptions ? 3 : 0))
@@ -205,6 +208,7 @@ struct RecordingExportTests {
                 precondition(text.contains(index == 0 ? "未说明理由" : "Reason not provided") != exceptions)
                 precondition(text.contains(index == 0 ? "时间重合" : "Time overlap"))
                 precondition(text.contains(index == 0 ? "记录范围与缺口" : "Coverage and gaps"))
+                if exceptions { precondition(text.contains(index == 0 ? "录制时间轴" : "Recording timeline")) }
                 for secret in ["PRIVATE_", "学生节选", "Student selection", "• "] { precondition(!text.contains(secret)) }
                 for n in 0..<doc.pageCount {
                     let page = doc.page(at:n)!

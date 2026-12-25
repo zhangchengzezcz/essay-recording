@@ -1,6 +1,159 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Gap reasons" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gap reasons"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缺口理由"
+          }
+        }
+      }
+    },
+    "Observed gaps and recovery times stay in the report. Explanations are added beside them; required missing reasons are marked in red." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Observed gaps and recovery times stay in the report. Explanations are added beside them; required missing reasons are marked in red."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统缺口与恢复时间始终保留在报告中，补充理由附在旁边；应说明而未填写的理由会以红色标记。"
+          }
+        }
+      }
+    },
+    "Reason for this gap" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reason for this gap (up to 500 characters)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "补充理由（最多 500 字，非必填说明会如实标注）"
+          }
+        }
+      }
+    },
+    "Save and Preview" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save and Preview"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存并预览"
+          }
+        }
+      }
+    },
+    "Browser heartbeat: %@ · %@ / %@ sites allowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Browser heartbeat: %@ · %@ / %@ sites allowed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已检测到 %@ 扩展心跳 · 已授权 %@ / %@ 个网站"
+          }
+        }
+      }
+    },
+    "No Chromium or Firefox extension heartbeat detected (cause undetermined)." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Chromium or Firefox extension heartbeat detected (not installed, disabled or browser closed; cause undetermined)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未检测到 Chromium / Firefox 扩展心跳（未安装、已禁用或浏览器未运行；原因未确定）。"
+          }
+        }
+      }
+    },
+    "Start recording with Allowed websites enabled, then click the extension to grant catalogued sites together. Grants stay until revoked; matching only runs during visible recording. Unavailable access is reported as a gap." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start recording with Allowed websites enabled, then click the extension to grant catalogued sites together. Grants stay until revoked; matching only runs during visible recording. Unavailable access is reported as a gap."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启「已授权网站」并开始录制后，点击扩展一键授权目录内网站。浏览器授权保留至您撤销，识别只在可见录制期间进行；不可覆盖范围如实记为缺口。"
+          }
+        }
+      }
+    },
+    "History.网站权限不足" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Website permission missing"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网站权限不足"
+          }
+        }
+      }
+    },
+    "History.标签来源无法核实" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active tab source unverified"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标签来源无法核实"
+          }
+        }
+      }
+    },
     " and others" : {
       "extractionState" : "manual",
       "localizations" : {

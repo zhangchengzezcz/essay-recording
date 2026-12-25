@@ -110,16 +110,25 @@ impl App {
                 self.scroll_to(Zone::Reader, 0.);
             }
             Panel::Report => {
-                let Some(project) = self.project() else {
+                let Some(project) = self.project().cloned() else {
                     return;
                 };
-                self.form.report = report::Options::new(project, &self.history.state);
+                self.form.report = report::Options::new(&project, &self.history.state);
                 self.form.report_group = 5;
                 self.fields
-                    .retain(|key, _| !matches!(key, Field::Omission(_)));
+                    .retain(|key, _| !matches!(key, Field::Omission(_) | Field::GapReason(_)));
                 self.scroll_to(Zone::ReportVisits, 0.);
                 for id in [Field::Alias, Field::Byline, Field::Redactions] {
                     self.set(id, "")
+                }
+                if let Ok(saved) = essay_history::coverage::load_gap_reasons(&project.dir()) {
+                    let gaps = self.report_gap_rows();
+                    for (i, row) in gaps.iter().enumerate() {
+                        self.set(
+                            Field::GapReason(i),
+                            saved.get(&row.key).cloned().unwrap_or_default(),
+                        );
+                    }
                 }
             }
             _ => {}
@@ -159,7 +168,7 @@ impl App {
             }
             Some(Panel::Report) => {
                 self.fields
-                    .retain(|key, _| !matches!(key, Field::Omission(_)));
+                    .retain(|key, _| !matches!(key, Field::Omission(_) | Field::GapReason(_)));
                 self.form.report = Default::default();
                 self.thumbnails = Default::default();
             }

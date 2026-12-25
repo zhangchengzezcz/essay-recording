@@ -50,7 +50,7 @@ pub struct Observer {
     pub focus: i64,
     tracker: Option<Tracker>,
     last: Option<Instant>,
-    process: Option<(u32, String, String)>,
+    process: Option<(u32, String, String, String)>,
     failed: bool,
 }
 
@@ -98,18 +98,18 @@ fn product_name(path: &[u16]) -> String {
         .to_owned()
     }
 }
-fn process_name(pid: u32, apps: bool) -> (String, String) {
+fn process_name(pid: u32, apps: bool) -> (String, String, String) {
     let mut path = vec![0u16; 32768];
     let mut n = path.len() as u32;
     unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if process.is_null() {
-            return Default::default();
+            return (String::new(), String::new(), String::new());
         }
         let ok = QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut n);
         CloseHandle(process);
         if ok == 0 || n == 0 || n as usize >= path.len() {
-            return Default::default();
+            return (String::new(), String::new(), String::new());
         }
     }
     let full = String::from_utf16_lossy(&path[..n as usize]);
@@ -119,7 +119,7 @@ fn process_name(pid: u32, apps: bool) -> (String, String) {
     } else {
         String::new()
     };
-    (name, product)
+    (name, product, full)
 }
 fn idle_ms() -> u64 {
     let mut input = LASTINPUTINFO {
@@ -159,14 +159,19 @@ impl Observer {
             );
         }
         if self.process.as_ref().is_none_or(|s| s.0 != pid) {
-            let (name, product) = if pid == 0 {
+            let (name, product, full) = if pid == 0 {
                 Default::default()
             } else {
                 process_name(pid, true)
             };
-            self.process = Some((pid, name, product));
+            self.process = Some((pid, name, product, full));
         }
-        let (_, executable, product) = self.process.as_ref().unwrap();
+        let (_, executable, product, full_path) = self.process.as_ref().unwrap();
+        let (sig_valid, signer) = if catalog::windows(executable, product).is_some() {
+            crate::signature::check(full_path)
+        } else {
+            (false, String::new())
+        };
         let issue = if executable.is_empty() {
             "activity.unavailable"
         } else if (privacy::protected(executable)
@@ -188,6 +193,8 @@ impl Observer {
                 web: true,
                 executable: executable.clone(),
                 product: product.clone(),
+                team: signer,
+                sig_valid,
                 blocked: !issue.is_empty(),
                 idle: idle_ms(),
                 excluded: self.consent.excluded.iter().cloned().collect(),

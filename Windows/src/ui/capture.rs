@@ -30,9 +30,9 @@ impl Studio<'_> {
             );
         }
         if preview {
-            right -= 87.;
+            right -= 110.;
             self.link(
-                head.at(right, 21., 80., 27.),
+                head.at(right, 21., 104., 27.),
                 crate::lang::t("预览报告", "Review report"),
                 Action::Open(Panel::Report).when(!a.busy() && !capturing),
             );
@@ -99,14 +99,15 @@ impl Studio<'_> {
             );
             x += 82.;
         } else {
+            let start_w = if crate::lang::english() { 134. } else { 111. };
             self.control(
-                row.at(x, 0., 111., 31.),
-                crate::lang::t("开始录制", "Started recording"),
+                row.at(x, 0., start_w, 31.),
+                crate::lang::t("开始录制", "Start recording"),
                 Some(Icon::Record),
                 Style::Quiet,
                 Action::Start.when(!project.archived && !capturing),
             );
-            x += 120.;
+            x += start_w + 9.;
         }
         if !a.running || a.paused {
             self.control(
@@ -213,13 +214,13 @@ impl Studio<'_> {
                     "{}   {}     {}",
                     feedback.tool,
                     crate::lang::duration(feedback.elapsed),
-                    feedback.web
+                    crate::lang::web_status(&feedback.web_code)
                 )
             } else {
                 translated_format!(
                     "前台应用和 AI 网站     {}",
                     "Apps and AI sites     {}",
-                    feedback.web
+                    crate::lang::web_status(&feedback.web_code)
                 )
             };
             self.d.text(

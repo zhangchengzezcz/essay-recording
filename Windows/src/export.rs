@@ -245,6 +245,21 @@ impl App {
     pub fn compose(&mut self) -> Result<(), String> {
         self.review_report(false)
     }
+    pub fn report_gap_rows(&self) -> Vec<essay_history::coverage::GapRow> {
+        let Some(project) = self.project() else { return Vec::new() };
+        essay_history::coverage::gap_rows(
+            project
+                .events
+                .iter()
+                .map(|e| (e.time.as_str(), e.kind.as_str()))
+                .chain(self.history.state.entries.iter().map(|e| (e.time.as_str(), e.kind.as_str()))),
+            crate::lang::english(),
+        )
+        .into_iter()
+        .filter(|r| r.needs_reason)
+        .collect()
+    }
+
     pub fn review_report(&mut self, review: bool) -> Result<(), String> {
         if self.report_job.is_some() || self.history.busy() {
             return Err(crate::lang::t(
@@ -268,6 +283,19 @@ impl App {
                 self.field(Field::Omission(i)).trim().to_string(),
             );
         }
+        let gap_rows = self.report_gap_rows();
+        let mut gap_updates = std::collections::BTreeMap::new();
+        for (i, row) in gap_rows.iter().enumerate() {
+            let value = self.field(Field::GapReason(i)).trim().to_string();
+            if !value.is_empty() && !essay_history::disclosure::valid_reason(&value) {
+                return Err(crate::lang::t("缺口理由最多 500 个字符。", "Gap reasons are limited to 500 characters.").into());
+            }
+            options.reasons.insert(format!("gap:{}", row.key), value.clone());
+            gap_updates.insert(row.key.clone(), value);
+        }
+        if gap_updates.values().any(|s| !s.is_empty()) || !gap_updates.is_empty() {
+            let _ = essay_history::coverage::save_gap_reasons(&project.dir(), &gap_updates);
+        }
         let rows = options
             .omissions(&project, &history)
             .map_err(|e| e.to_string())?;
@@ -288,7 +316,7 @@ impl App {
         }
         if let Some(first) = missing.or_else(|| review.then_some(0)) {
             self.fields
-                .retain(|key, _| !matches!(key, Field::Omission(_)));
+                .retain(|key, _| !matches!(key, Field::Omission(_) | Field::GapReason(_)));
             for (i, row) in rows.iter().enumerate() {
                 self.set(
                     Field::Omission(i),

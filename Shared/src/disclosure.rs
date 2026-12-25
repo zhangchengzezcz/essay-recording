@@ -348,7 +348,6 @@ pub(crate) fn describe(
         .map(|v| v.observation.tool.to_lowercase())
         .collect::<HashSet<_>>();
     let mut events = Vec::new();
-    let mut edges = Vec::new();
     let mut scopes = Vec::new();
     let mut sessions = 0;
     let mut switches = 0;
@@ -359,7 +358,6 @@ pub(crate) fn describe(
             continue;
         };
         let time = DateTime::parse_from_rfc3339(time)?;
-        edges.push((time, kind.as_str()));
         if kind == "session.started" {
             sessions += 1;
         }
@@ -401,13 +399,20 @@ pub(crate) fn describe(
         ) {
             excluded += 1;
         }
-        if o.sessions || !kind.starts_with("session.") || gap {
-            events.push((time, label.to_string(), gap));
+        if !gap
+            && !matches!(
+                kind.as_str(),
+                "ai.resumed" | "ai.gapEnded" | "ai.returned" | "coverage.resumed"
+                    | "activity.returned" | "activity.resumed" | "ai.pending" | "ai.pendingEnded"
+            )
+            && (o.sessions || !kind.starts_with("session."))
+        {
+            events.push((time, label.to_string(), false));
         }
     }
     for e in entries {
         if let Some(label) = coverage::label(&e.kind, en) {
-            edges.push((DateTime::parse_from_rfc3339(&e.time)?, e.kind.as_str()));
+            let parsed_time = DateTime::parse_from_rfc3339(&e.time)?;
             let gap = coverage::is_gap(&e.kind);
             if gap {
                 gaps += 1;
@@ -415,11 +420,15 @@ pub(crate) fn describe(
             if e.kind == "ai.excluded" {
                 excluded += 1;
             }
-            events.push((
-                DateTime::parse_from_rfc3339(&e.time)?,
-                label.to_string(),
-                gap,
-            ));
+            if !gap
+                && !matches!(
+                    e.kind.as_str(),
+                    "ai.resumed" | "ai.gapEnded" | "ai.returned" | "coverage.resumed"
+                        | "activity.returned" | "activity.resumed" | "ai.pending" | "ai.pendingEnded"
+                )
+            {
+                events.push((parsed_time, label.to_string(), false));
+            }
         }
     }
     out.line("heading", tr("记录范围与缺口", "Coverage and gaps"));
@@ -487,7 +496,13 @@ pub(crate) fn describe(
             .chain(entries.iter().map(|e| (e.time.as_str(), e.kind.as_str()))),
     );
     out.line("body", timings.overview(en));
-    out.line("meta", tr("运行时长是已观察到的会话状态，不等同于全程连续截图或网页覆盖。各类缺口可能重叠，不应相加。", "Active time measures observed session state, not continuous screenshots or website coverage. Gap categories may overlap and must not be added."));
+    out.line("meta", tr("运行时长是已观察到的会话状态，不等同于全程连续截图或网页覆盖。各类缺口可能重叠，不应相加。竖线标记表示未知时长或单次提示。", "Active time measures observed session state, not continuous screenshots or website coverage. Gap categories may overlap and must not be added. Thin markers show unknown durations or one-time notices."));
+    if let Some(spec) = timings.timeline_spec(en) {
+        out.timeline(
+            tr("录制时间轴（精确区间见下方明细）", "Recording timeline (exact intervals below)").to_owned(),
+            spec,
+        );
+    }
     for (start, end) in &timings.active {
         let duration = coverage::readable_duration((*end - *start).num_seconds(), en);
         out.line(
@@ -501,53 +516,55 @@ pub(crate) fn describe(
             ),
         );
     }
-    // Pair transitions only when both were actually observed. Do not
-    // extend an unfinished gap through shutdown or into the next session.
-    edges.sort_by_key(|(t, _)| *t);
-    let mut open = HashMap::new();
-    let mut ends = HashMap::new();
-    for (at, edge) in edges {
-        let group = match edge {
-            "session.paused" | "session.resumed" => "pause",
-            "ai.gap" | "ai.gapEnded" | "ai.resumed" => "web",
-            "ai.excluded" | "ai.returned" => "tool",
-            "coverage.gap" | "coverage.resumed" => "files",
-            "activity.idle" | "activity.returned" => "idle",
-            "activity.unavailable" | "activity.excluded" | "activity.resumed" => "app",
-            "session.started" | "session.interrupted" | "session.ended" => {
-                open.retain(|&key, _| key == "files");
-                continue;
-            }
-            _ => continue,
-        };
-        if coverage::is_gap(edge) {
-            open.insert(group, (at, coverage::label(edge, en).unwrap_or_default()));
-        } else if let Some((start, name)) = open.remove(group) {
-            if at > start {
-                ends.insert((start, name), at);
-            }
-        }
+    // Every system gap comes from the canonical pairing model. Selection never
+    // filters this list; only user-written explanations are added beside it.
+    if !timings.items.is_empty() {
+        out.line("label", tr("覆盖异常与缺口明细", "Coverage exceptions and gaps"));
     }
-    events.sort_by_key(|(t, _, _)| *t);
-    for (time, label, gap) in events {
-        let mut when = time.format("%Y-%m-%d %H:%M:%S %:z").to_string();
-        if let Some(end) = ends.get(&(time, label.as_str())) {
-            let fmt = if time.date_naive() == end.date_naive() && time.offset() == end.offset() {
+    for item in &timings.items {
+        let start_text = item.start.format("%Y-%m-%d %H:%M:%S %:z");
+        let when = if let Some(end) = item.end {
+            let fmt = if item.start.date_naive() == end.date_naive()
+                && item.start.offset() == end.offset()
+            {
                 "%H:%M:%S"
             } else {
                 "%Y-%m-%d %H:%M:%S %:z"
             };
-            when.push_str(&format!(
-                " – {}  ({})",
+            format!(
+                "{start_text} – {}  ({})",
                 end.format(fmt),
-                coverage::readable_duration((*end - time).num_seconds(), en)
-            ));
-        } else if gap {
-            when.push_str(tr("  （时长未知）", "  (duration unknown)"));
+                coverage::readable_duration((end - item.start).num_seconds(), en)
+            )
+        } else if item.point {
+            format!("{start_text}  {}", tr("（单次提示 · 时长未知）", "(one-time notice · duration unknown)"))
+        } else {
+            format!("{start_text}  {}", tr("（时长未知）", "(duration unknown)"))
+        };
+        let mut name = coverage::label(&item.kind, en)
+            .unwrap_or(if en { "Coverage exception" } else { "覆盖异常" })
+            .to_owned();
+        if coverage::cause_undetermined(&item.kind) {
+            name.push_str(tr("  ·  原因未确定", "  ·  cause undetermined"));
         }
+        out.line(if item.kind == "ai.pending" { "meta" } else { "gap" }, format!("{when}    {name}"));
+        let reason_key = format!("gap:{}", item.key);
+        if let Some(reason) = audit
+            .reasons
+            .get(&reason_key)
+            .map(|s| s.trim())
+            .filter(|s| valid_reason(s))
+        {
+            out.line("body", format!("{}    {reason}", tr("补充理由", "Supplied reason")));
+        } else if coverage::needs_gap_reason(&item.kind) {
+            out.line("missing", tr("未说明理由", "Reason not provided"));
+        }
+    }
+    events.sort_by_key(|(t, _, _)| *t);
+    for (time, label, _) in events {
         out.line(
-            if gap { "gap" } else { "meta" },
-            format!("{when}    {label}"),
+            "meta",
+            format!("{}    {label}", time.format("%Y-%m-%d %H:%M:%S %:z")),
         );
     }
     out.line("heading", tr("分享范围", "Disclosure"));

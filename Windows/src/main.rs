@@ -41,6 +41,7 @@ mod recording;
 mod report;
 mod report_pdf;
 mod shell;
+mod signature;
 mod timeline;
 mod tray;
 mod ui;

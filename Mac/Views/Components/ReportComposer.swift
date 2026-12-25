@@ -27,6 +27,7 @@ struct ReportComposer: View {
     @State private var chooser = 4
     @State private var omissionRows = [ReportOmission]()
     @State private var explaining = false
+    @State private var explainingGaps = false
     @State private var includeHistory = false
     @State private var focused: Int64?
     @State private var feedback = ""
@@ -139,11 +140,30 @@ struct ReportComposer: View {
             guard !loaded else { return }
             options = .all(project, snapshot: store.snapshot)
             focused = chosen.first?.id
+            if let folder = store.folder {
+                for (key, value) in RecordingEvidence.savedGapReasons(folder) {
+                    let full = "gap:" + key
+                    if options.reasons[full]?.isEmpty != false { options.reasons[full] = value }
+                }
+            }
             loaded = true
         }
         .sheet(isPresented: $explaining) {
             OmissionReasons(rows: omissionRows, reasons: $options.reasons) {
                 explaining = false
+                preview()
+            }
+        }
+        .sheet(isPresented: $explainingGaps) {
+            GapReasonSheet(rows: gapRows, reasons: $options.reasons) {
+                if let folder = store.folder {
+                    var updates = [String: String]()
+                    for (key, value) in options.reasons where key.hasPrefix("gap:") {
+                        updates[String(key.dropFirst(4))] = value
+                    }
+                    RecordingEvidence.savedGapReasons(folder, updating: updates)
+                }
+                explainingGaps = false
                 preview()
             }
         }
@@ -158,6 +178,12 @@ struct ReportComposer: View {
                 options.appendix = current.filter { included.contains($0[0]) }
                 error = L10n.text("Activity changed. Review the updated intervals.")
             }
+        }
+    }
+
+    private var gapRows: [RecordingEvidence.GapRow] {
+        RecordingEvidence.gapRows(project, entries: store.snapshot.entries).filter {
+            $0.needs_reason || !(options.reasons["gap:" + $0.key] ?? "").isEmpty
         }
     }
 
@@ -237,6 +263,11 @@ struct ReportComposer: View {
                 }.font(.callout)
                 if let overview = RecordingEvidence.overview(project, entries: store.snapshot.entries) {
                     Text(overview).font(.callout.monospacedDigit()).fixedSize(horizontal: false, vertical: true)
+                }
+                if !gapRows.isEmpty {
+                    Button { explainingGaps = true } label: {
+                        Label(L10n.text("Gap reasons"), systemImage: "text.badge.plus")
+                    }.buttonStyle(.borderless)
                 }
                 Text(L10n.text("Foreground time is context only. An unrecorded interval says nothing about AI use. Private drafts stay local."))
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -568,6 +599,46 @@ private struct ReportNoteRow: View {
                 }
             }
         }.padding(.vertical, 5)
+    }
+}
+
+private struct GapReasonSheet: View {
+    let rows: [RecordingEvidence.GapRow]
+    @Binding var reasons: [String: String]
+    let save: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    private func binding(_ key: String) -> Binding<String> {
+        let full = "gap:" + key
+        return Binding(get: { reasons[full] ?? "" }, set: { reasons[full] = $0 })
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.text("Gap reasons")).font(.title2.bold())
+            Text(L10n.text("Observed gaps and recovery times stay in the report. Explanations are added beside them; required missing reasons are marked in red."))
+                .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(rows) { row in
+                        let value = reasons["gap:" + row.key] ?? ""
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(row.label).font(.headline)
+                            Text(row.detail).font(.caption).foregroundStyle(.secondary)
+                            if row.needs_reason && value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Text(L10n.text("Reason not provided")).font(.caption.weight(.semibold)).foregroundStyle(.red)
+                            }
+                            TextField(L10n.text("Reason for this gap"), text: binding(row.key), axis: .vertical)
+                                .lineLimit(1...4).textFieldStyle(.roundedBorder)
+                        }
+                    }
+                }.padding(4)
+            }
+            HStack {
+                Button(L10n.text("Done")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                Button(L10n.text("Save and Preview"), action: save).modifier(PrimaryRecordingButton())
+                    .disabled(rows.contains { (reasons["gap:" + $0.key] ?? "").unicodeScalars.count > 500 })
+            }
+        }.padding(22).frame(width: 600, height: 490)
     }
 }
 

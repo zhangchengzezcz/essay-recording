@@ -357,8 +357,84 @@ impl<'a> Writer<'a> {
     }
     pub fn write(&mut self, blocks: &[Block]) -> Result<()> {
         for block in blocks {
-            self.paragraph(block)?;
+            if let Some(spec) = &block.timeline {
+                self.timeline(spec, &block.text)?;
+            } else {
+                self.paragraph(block)?;
+            }
         }
+        Ok(())
+    }
+    fn timeline(
+        &mut self,
+        spec: &essay_history::report::TimelineSpec,
+        caption: &str,
+    ) -> Result<()> {
+        self.paragraph(&Block {
+            style: "label".into(),
+            text: caption.to_owned(),
+            ..Default::default()
+        })?;
+        let track_x = LEFT + 122.;
+        let track_w = WIDTH - 122.;
+        let span = (spec.end_ms - spec.start_ms).max(1) as f32;
+        if self.y - 26. < BOTTOM {
+            self.next()?;
+        }
+        for (text, right_align) in [
+            (chrono::DateTime::from_timestamp_millis(spec.start_ms)
+                .map(|d| d.format("%Y-%m-%d %H:%M").to_string())
+                .unwrap_or_default(), false),
+            (chrono::DateTime::from_timestamp_millis(spec.end_ms)
+                .map(|d| d.format("%Y-%m-%d %H:%M").to_string())
+                .unwrap_or_default(), true),
+        ] {
+            let style = Style::of("meta");
+            let glyphs = self.glyphs(&text, style, EditKind::Same)?;
+            let w: f32 = glyphs.iter().map(|g| g.width).sum();
+            let x = if right_align { track_x + track_w - w } else { track_x };
+            self.draw(&glyphs, style, x.max(track_x), self.y - 10.)?;
+        }
+        self.y -= 26.;
+        for lane in &spec.lanes {
+            if self.y - 28. < BOTTOM {
+                self.next()?;
+            }
+            let style = Style::of("meta");
+            let glyphs = self.glyphs(&lane.label, style, EditKind::Same)?;
+            self.draw(&glyphs, style, LEFT, self.y - 13.)?;
+            writeln!(
+                self.stream,
+                "0.93 0.94 0.95 rg {track_x:.2} {:.2} {track_w:.2} 15 re f",
+                self.y - 21.
+            )?;
+            for bar in &lane.bars {
+                let color = match bar.tone.as_str() {
+                    "active" => "0.16 0.55 0.36",
+                    "pause" => "0.58 0.62 0.67",
+                    "web" => "0.82 0.49 0.10",
+                    "capture" => "0.78 0.28 0.18",
+                    "files" => "0.22 0.46 0.78",
+                    _ => "0.46 0.38 0.68",
+                };
+                let bx = track_x
+                    + ((bar.start_ms - spec.start_ms).max(0) as f32 / span) * track_w;
+                let duration = (bar.end_ms - bar.start_ms).max(0);
+                let bw = if duration == 0 {
+                    2.5
+                } else {
+                    (duration as f32 / span * track_w).max(2.5)
+                };
+                writeln!(
+                    self.stream,
+                    "{color} rg {:.2} {:.2} {bw:.2} 11 re f",
+                    (bx.min(track_x + track_w - bw)).max(track_x),
+                    self.y - 19.
+                )?;
+            }
+            self.y -= 27.;
+        }
+        self.y -= 6.;
         Ok(())
     }
     fn paragraph(&mut self, b: &Block) -> Result<()> {

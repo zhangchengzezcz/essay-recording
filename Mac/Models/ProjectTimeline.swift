@@ -7,12 +7,39 @@ nonisolated enum RecordingEvidence {
         return String(cString: p)
     }
     static func isGap(_ kind: String) -> Bool { essay_event_gap(kind) }
-    static func overview(_ project: WritingProject, entries: [HistoryItem]) -> String? {
+    struct GapRow: Decodable, Identifiable, Sendable {
+        let key, label, detail: String
+        let needs_reason: Bool
+        var id: String { key }
+    }
+    private static func pairJSON(_ project: WritingProject, entries: [HistoryItem]) -> Data? {
         let events = project.events.map { [$0.time.ISO8601Format(), $0.kind] } + entries.map { [$0.time, $0.kind] }
-        guard let data = try? JSONEncoder().encode(events),
+        return try? JSONEncoder().encode(events)
+    }
+    static func overview(_ project: WritingProject, entries: [HistoryItem]) -> String? {
+        guard let data = pairJSON(project, entries: entries),
               let result = essay_coverage_overview(String(decoding: data, as: UTF8.self), !WritingProcessController.isChinese) else { return nil }
         defer { essay_history_free(result) }
         return String(cString: result)
+    }
+    static func gapRows(_ project: WritingProject, entries: [HistoryItem]) -> [GapRow] {
+        guard let data = pairJSON(project, entries: entries),
+              let result = essay_gap_rows(String(decoding: data, as: UTF8.self), !WritingProcessController.isChinese),
+              let bytes = String(cString: result).data(using: .utf8) else { return [] }
+        essay_history_free(result)
+        return (try? JSONDecoder().decode([GapRow].self, from: bytes)) ?? []
+    }
+    @discardableResult
+    static func savedGapReasons(_ folder: URL, updating updates: [String: String]? = nil) -> [String: String] {
+        func decode(_ ptr: UnsafeMutablePointer<CChar>?) -> [String: String] {
+            guard let ptr else { return [:] }
+            defer { essay_history_free(ptr) }
+            return (try? JSONDecoder().decode([String: String].self, from: Data(String(cString: ptr).utf8))) ?? [:]
+        }
+        guard let updates, let data = try? JSONEncoder().encode(updates) else {
+            return decode(essay_gap_reasons(folder.path, nil))
+        }
+        return String(decoding: data, as: UTF8.self).withCString { decode(essay_gap_reasons(folder.path, $0)) }
     }
 }
 

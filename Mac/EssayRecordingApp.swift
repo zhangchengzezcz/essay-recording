@@ -3,11 +3,14 @@ import AppKit
 
 @MainActor
 final class Delegate: NSObject, NSApplicationDelegate {
+    // Assigned only after the agreement gate opens the workspace. Held strongly
+    // for the process lifetime so quitting never misses an active recorder.
+    static var activeRecorder: WritingProcessController?
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        SoftwareUpdate.shared.controller?.recordingState.isActive != true
+        Delegate.activeRecorder?.recordingState.isActive != true
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag, let recorder = SoftwareUpdate.shared.controller, recorder.recordingState.isActive {
+        if !flag, let recorder = Delegate.activeRecorder, recorder.recordingState.isActive {
             recorder.windowAccess.reveal()
             return false
         }
@@ -17,7 +20,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         AgreementGate.shared.backupRunning ? .terminateCancel : .terminateNow
     }
     func applicationWillTerminate(_ notification: Notification) {
-        SoftwareUpdate.shared.controller?.stopRecording()
+        Delegate.activeRecorder?.stopRecording()
     }
 }
 
@@ -33,6 +36,7 @@ struct EssayRecording: App {
                 if gate.stage == .ready, gate.complete {
                     MacWritingProcessView(controller: .shared)
                         .onAppear {
+                            Delegate.activeRecorder = WritingProcessController.shared
                             showWelcome = seenVersion.isEmpty && WritingProcessController.shared.projects.isEmpty
                             SoftwareUpdate.shared.start()
                         }

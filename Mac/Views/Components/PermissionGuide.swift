@@ -8,6 +8,7 @@ struct PermissionGuide: View {
     @State private var screen = CGPreflightScreenCaptureAccess()
     @State private var safari: Bool?
     @State private var issue = ""
+    @State private var browserStatus = ""
     private let extensionID = "com.zhangchengze.essayrecording.activity"
 
     var body: some View {
@@ -38,7 +39,10 @@ struct PermissionGuide: View {
                 }
                 Divider()
                 HStack {
-                    Label("Chrome, Edge, Firefox",systemImage:"puzzlepiece.extension")
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label("Chrome, Edge, Firefox",systemImage:"puzzlepiece.extension")
+                        Text(browserStatus).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                     Spacer()
                     Button(L10n.text("Browser Extension…")) {
                         if let path = Bundle.main.resourceURL?.appendingPathComponent("Browser"), FileManager.default.fileExists(atPath:path.path) {
@@ -48,7 +52,7 @@ struct PermissionGuide: View {
                 }
             }.padding(18).background(StudioSurface.group,in:.rect(cornerRadius:15))
             Text(manage ? L10n.text("Turn off screen access in System Settings. In each browser, remove site access or disable the extension.") :
-                    L10n.text("Open the extension and allow the AI sites together. The browser confirms the request. Unavailable access is reported as a gap."))
+                    L10n.text("Start recording with Allowed websites enabled, then click the extension to grant catalogued sites together. Grants stay until revoked; matching only runs during visible recording. Unavailable access is reported as a gap."))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             if !issue.isEmpty { Text(issue).foregroundStyle(.secondary) }
             HStack {
@@ -61,6 +65,19 @@ struct PermissionGuide: View {
     }
     private func refresh() {
         screen = CGPreflightScreenCaptureAccess()
+        let browserDir = URL(fileURLWithPath: NSHomeDirectory())
+            .appendingPathComponent("Library/Application Support/essay recording/Browser")
+        struct Presence: Decodable { let browser: String; let granted: Int; let total: Int }
+        func decode(_ url: URL) -> Presence? {
+            guard let ptr = essay_browser_presence(url.path) else { return nil }
+            defer { essay_history_free(ptr) }
+            return try? JSONDecoder().decode(Presence.self, from: Data(String(cString: ptr).utf8))
+        }
+        if let found = decode(browserDir) {
+            browserStatus = L10n.text("Browser heartbeat: %@ · %@ / %@ sites allowed", found.browser, found.granted, found.total)
+        } else {
+            browserStatus = L10n.text("No Chromium or Firefox extension heartbeat detected (cause undetermined).")
+        }
         SFSafariExtensionManager.getStateOfSafariExtension(withIdentifier: extensionID) { state,_ in
             let value = state?.isEnabled
             Task { @MainActor in safari = value }

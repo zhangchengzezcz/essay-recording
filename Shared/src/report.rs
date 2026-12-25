@@ -10,7 +10,7 @@ use chrono::DateTime;
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -65,11 +65,30 @@ pub struct Fragment {
     pub kind: EditKind,
     pub text: String,
 }
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimelineBar {
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub tone: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimelineLane {
+    pub label: String,
+    pub bars: Vec<TimelineBar>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimelineSpec {
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub lanes: Vec<TimelineLane>,
+}
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Block {
     pub style: String,
     pub text: String,
     pub marks: Vec<Fragment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeline: Option<TimelineSpec>,
 }
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Picture {
@@ -91,8 +110,17 @@ impl Document {
                 style: style.into(),
                 text,
                 marks: vec![],
+                timeline: None,
             });
         }
+    }
+    pub(crate) fn timeline(&mut self, caption: String, spec: TimelineSpec) {
+        self.blocks.push(Block {
+            style: "label".into(),
+            text: caption,
+            marks: vec![],
+            timeline: Some(spec),
+        });
     }
     pub fn text(&self) -> String {
         self.blocks
@@ -353,6 +381,20 @@ pub fn description(status: &str, en: bool) -> &'static str {
 }
 
 pub(crate) fn compose(db: &Connection, options: &Selection, en: bool) -> Result<Document> {
+    let mut merged_options = options.clone();
+    if let Some(audit) = merged_options.audit.as_mut() {
+        if let Ok(raw) = schema::get(db, crate::coverage::GAP_REASON_KEY) {
+            if let Ok(saved) = serde_json::from_str::<BTreeMap<String, String>>(&raw) {
+                for (key, value) in saved {
+                    audit
+                        .reasons
+                        .entry(format!("gap:{key}"))
+                        .or_insert(value);
+                }
+            }
+        }
+    }
+    let options = &merged_options;
     let tr = |zh: &'static str, english: &'static str| if en { english } else { zh };
     let mut entries = schema::list(db, "")?;
     ai::number_versions(&mut entries);
@@ -658,6 +700,7 @@ pub(crate) fn compose(db: &Connection, options: &Selection, en: bool) -> Result<
                     style: "diff".into(),
                     text,
                     marks,
+                    timeline: None,
                 });
             }
             if summary.contains("预览已截断") {

@@ -92,6 +92,18 @@ pub fn purpose(name: &str) -> &str {
 pub fn interval(visit: &essay_history::ai::Visit) -> String {
     essay_history::report::interval_for(visit, english())
 }
+pub fn web_status(code: &str) -> &'static str {
+    match code {
+        "ready" => t("已连接", "Connected"),
+        "permission" => t("网站权限不足", "Website permission missing"),
+        "unverified" => t("标签来源未核验", "Active tab unverified"),
+        "no_heartbeat" => t("扩展无心跳，原因未确定", "No extension heartbeat · cause undetermined"),
+        "connecting" => t("连接中", "Connecting"),
+        "away" => t("等待浏览器", "Waiting for browser"),
+        _ => t("等待状态", "Waiting for status"),
+    }
+}
+
 pub fn duration(ms: u64) -> String {
     if !english() {
         return essay_history::report::duration(ms);

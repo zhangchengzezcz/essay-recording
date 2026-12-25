@@ -32,6 +32,8 @@ pub struct Sample {
     pub bundle: String,
     pub executable: String,
     pub team: String,
+    #[serde(default)]
+    pub sig_valid: bool,
     pub product: String,
     pub excluded: Vec<String>,
 }
@@ -54,14 +56,18 @@ impl Sample {
             _ => "",
         }
     }
-    fn desktop(&self) -> Option<&'static str> {
+    fn desktop_class(&self) -> catalog::DesktopClass {
         if !self.apps || self.blocked || self.idle >= IDLE {
-            return None;
+            return catalog::DesktopClass::None;
+        }
+        let file = self.executable.rsplit(['\\', '/']).next().unwrap_or(&self.executable);
+        if catalog::is_management_or_host(file) || catalog::is_management_or_host(&self.product) {
+            return catalog::DesktopClass::None;
         }
         if self.bundle.is_empty() {
-            catalog::windows(&self.executable, &self.product)
+            catalog::windows_classify(&self.executable, &self.product, self.sig_valid, &self.team)
         } else {
-            catalog::mac(&self.bundle, &self.executable, &self.team)
+            catalog::mac_classify(&self.bundle, &self.executable, &self.team, self.sig_valid)
         }
     }
 }
@@ -221,6 +227,8 @@ pub struct Feedback {
     pub error: String,
     pub tool: String,
     pub web: String,
+    /// Stable machine-readable web state for native UI localization.
+    pub web_code: String,
     pub elapsed: u64,
 }
 pub struct Tracker {
@@ -229,6 +237,8 @@ pub struct Tracker {
     born: Instant,
     missing: Option<u64>,
     gap: bool,
+    web_gap: Option<&'static str>,
+    pending_open: bool,
     idle: bool,
     excluded: bool,
     tx: Option<Sender<Update>>,
@@ -255,6 +265,8 @@ impl Tracker {
             link: Link::default(),
             missing: None,
             gap: false,
+            web_gap: None,
+            pending_open: false,
             idle: false,
             excluded: false,
             tx: Some(tx),
@@ -283,10 +295,11 @@ impl Tracker {
         let mut out = Feedback::default();
         let mut trusted = now;
         let mut target = None;
+        let mut pending_now = false;
         let pulse = self.link.update(browser, at).unwrap_or_default();
         let available = pulse
             .as_ref()
-            .is_some_and(|p| matches!(p.state.as_str(), "match" | "other"));
+            .is_some_and(|p| matches!(p.state.as_str(), "match" | "other" | "outside"));
         if self
             .clock
             .last
@@ -306,27 +319,50 @@ impl Tracker {
             }
         }
         if !browser.is_empty() {
-            if !available {
-                let since = self.missing.get_or_insert(now);
-                let unavailable = pulse.is_some() || now.saturating_sub(*since) > browser::TTL;
-                out.web = if unavailable {
-                    "失联或未授权"
-                } else {
-                    "连接中"
-                }
-                .into();
-                if !self.gap && unavailable {
-                    self.gap = true;
-                    self.enqueue(Update::Coverage("ai.gap"));
-                }
-            } else {
+            let next_gap: Option<&'static str> = if available {
                 self.missing = None;
-                if self.gap {
-                    self.gap = false;
-                    self.enqueue(Update::Coverage("ai.resumed"));
-                }
+                out.web_code = "ready".into();
                 out.web = "已连接".into();
+                None
+            } else if pulse.as_ref().is_some_and(|p| p.state == "permission") {
+                self.missing = None;
+                out.web_code = "permission".into();
+                out.web = "网站权限不足".into();
+                Some("ai.permission")
+            } else if pulse
+                .as_ref()
+                .is_some_and(|p| matches!(p.state.as_str(), "unverified" | "unavailable"))
+            {
+                self.missing = None;
+                out.web_code = "unverified".into();
+                out.web = "标签来源无法核实".into();
+                Some("ai.unverified")
+            } else {
+                let since = self.missing.get_or_insert(now);
+                if now.saturating_sub(*since) > browser::TTL {
+                    out.web_code = "no_heartbeat".into();
+                    out.web = "失联或未授权".into();
+                    Some("ai.gap")
+                } else {
+                    out.web_code = "connecting".into();
+                    out.web = "连接中".into();
+                    None
+                }
+            };
+            if next_gap != self.web_gap {
+                if self.web_gap.is_some() {
+                    self.enqueue(Update::Coverage(if next_gap.is_none() {
+                        "ai.resumed"
+                    } else {
+                        "ai.gapEnded"
+                    }));
+                }
+                if let Some(kind) = next_gap {
+                    self.enqueue(Update::Coverage(kind));
+                }
+                self.web_gap = next_gap;
             }
+            self.gap = next_gap.is_some();
             if let Some(p) = pulse.filter(|p| p.state == "match") {
                 trusted = now.saturating_sub(at.saturating_sub(p.at));
                 target = Some(Identity {
@@ -336,23 +372,35 @@ impl Tracker {
                 });
             }
         } else {
-            if self.missing.take().is_some() && !self.gap {
-                self.enqueue(Update::Coverage("ai.unavailable"));
-            }
-            if self.gap {
+            self.missing = None;
+            if self.web_gap.take().is_some() {
                 self.enqueue(Update::Coverage("ai.gapEnded"));
-                self.gap = false;
             }
+            self.gap = false;
             if s.web {
+                out.web_code = "away".into();
                 out.web = "等待浏览器".into();
             }
-            if let Some(name) = s.desktop() {
-                target = Some(Identity {
-                    name: name.into(),
-                    source: "desktop",
-                    epoch: 0,
-                });
+            match s.desktop_class() {
+                catalog::DesktopClass::Verified(name) => {
+                    target = Some(Identity { name: name.into(), source: "desktop", epoch: 0 });
+                }
+                catalog::DesktopClass::Pending(name, _)
+                    if !s.excluded.iter().any(|x| x == name) =>
+                {
+                    pending_now = true;
+                }
+                _ => {}
             }
+        }
+        if pending_now != self.pending_open {
+            if self.pending_open {
+                self.enqueue(Update::Coverage("ai.pendingEnded"));
+            }
+            if pending_now {
+                self.enqueue(Update::Coverage("ai.pending"));
+            }
+            self.pending_open = pending_now;
         }
         let excluded = target
             .as_ref()
@@ -385,6 +433,8 @@ impl Tracker {
             "ai.excluded"
         } else if self.gap {
             "ai.gap"
+        } else if self.pending_open {
+            "ai.pending"
         } else {
             ""
         }
@@ -504,18 +554,106 @@ mod tests {
         assert_eq!(closed(tick(&mut c, 526_000, None)), 750);
     }
     #[test]
+    fn signature_mismatch_emits_pending_interval_never_ai_visit() {
+        let root = std::env::temp_dir().join(format!(
+            "tracker-sig-pending-{}-{}",
+            std::process::id(),
+            crate::browser::now()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let mut tracker = Tracker::new(root.clone(), "s1".into());
+        let sample = |team: &str, valid: bool| Sample {
+            apps: true, bundle: "com.openai.codex".into(), executable: "ChatGPT".into(),
+            team: team.into(), sig_valid: valid, ..Default::default()
+        };
+        let v = tracker.update(sample("2DC432GLL2", true));
+        assert_eq!(v.tool, "ChatGPT");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let p = tracker.update(sample("UNKNOWN_TEAM", true));
+        assert_eq!(p.tool, "", "mismatched signer must not record confirmed AI tool");
+        assert_eq!(p.issue, "ai.pending");
+        assert!(!p.gap, "identity verification is distinct from website coverage failure");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let ok2 = tracker.update(sample("2DC432GLL2", true));
+        assert_eq!(ok2.tool, "ChatGPT");
+        tracker.stop();
+        drop(tracker);
+        let db = schema::setup(&root).unwrap();
+        let entries = schema::list(&db, "").unwrap();
+        assert!(entries.iter().any(|e| e.kind == "ai.pending"));
+        assert!(entries.iter().any(|e| e.kind == "ai.pendingEnded"));
+        let visits = ai::Activity::project(&entries).unwrap();
+        assert!(visits.visits.iter().all(|v| v.observation.tool != "UNKNOWN_TEAM"));
+        drop(db);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn ordinary_sites_are_not_permission_gaps_and_catalog_permission_loss_is_specific() {
+        let root = std::env::temp_dir().join(format!(
+            "tracker-web-state-{}-{}",
+            std::process::id(),
+            crate::browser::now()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let gate_dir = root.join("gate");
+        let mut tracker = Tracker::new(root.clone(), "s1".into());
+        tracker.link = Link::with_directory(gate_dir.clone());
+        tracker.link.update("chrome", browser::now()).unwrap();
+        let active: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(gate_dir.join("active.json")).unwrap()).unwrap();
+        let token = active["token"].as_str().unwrap().to_owned();
+        let write_pulse = |state: &str| {
+            std::fs::write(
+                gate_dir.join("pulse.json"),
+                serde_json::to_vec(&serde_json::json!({
+                    "browser": "chrome", "token": token, "tool": "", "epoch": 1,
+                    "at": browser::now(), "state": state, "granted": 1, "total": 20
+                })).unwrap(),
+            )
+            .unwrap();
+        };
+        let sample = || Sample {
+            apps: true,
+            web: true,
+            bundle: "com.google.chrome".into(),
+            ..Default::default()
+        };
+        write_pulse("other");
+        let ok = tracker.update(sample());
+        assert_eq!(ok.web_code, "ready");
+        assert!(!ok.gap);
+
+        write_pulse("permission");
+        let denied = tracker.update(sample());
+        assert_eq!(denied.web_code, "permission");
+        assert!(denied.gap);
+
+        write_pulse("outside");
+        assert_eq!(tracker.update(sample()).web_code, "ready");
+        tracker.stop();
+        drop(tracker);
+        let db = schema::setup(&root).unwrap();
+        let entries = schema::list(&db, "").unwrap();
+        assert!(entries.iter().any(|e| e.kind == "ai.permission"));
+        assert!(!entries.iter().any(|e| e.kind == "ai.gap"));
+        drop(db);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn idle_excluded_disabled_and_time_zone_changes() {
         let mut sample = Sample {
             executable: "Cursor.exe".into(),
             ..Default::default()
         };
-        assert_eq!(sample.desktop(), None);
+        assert!(matches!(sample.desktop_class(), catalog::DesktopClass::None));
         sample.apps = true;
         sample.blocked = true;
-        assert_eq!(sample.desktop(), None);
+        assert!(matches!(sample.desktop_class(), catalog::DesktopClass::None));
         sample.blocked = false;
         sample.idle = IDLE;
-        assert_eq!(sample.desktop(), None);
+        assert!(matches!(sample.desktop_class(), catalog::DesktopClass::None));
         sample.executable = "chrome.exe".into();
         sample.idle = 0;
         assert_eq!(sample.browser(), "");

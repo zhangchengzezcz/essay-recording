@@ -1,4 +1,5 @@
 use super::*;
+use sha2::Digest;
 use essay_history::monitor::{Background, Project};
 use std::time::{Duration, Instant};
 
@@ -193,4 +194,36 @@ fn legacy_manifest_retains_the_previous_bytes_and_real_discovery_time() {
     assert_eq!(contents(&t.dir, v.id).unwrap(), b"final");
     assert_eq!(t.call("open", "").entries.len(), 3);
     assert_eq!(t.call("verify", "").usage.versions, 3);
+}
+
+#[test]
+fn reopened_additions_and_edits_match_sha256_and_pass_verify() {
+    let t = Case::new();
+    let a = t.files.join("a.md");
+    let b = t.files.join("b.md");
+    fs::write(&a, "before-A").unwrap();
+    fs::write(&b, "before-B").unwrap();
+    let s = t.bind();
+    let a_id = s.files.iter().find(|f| f.name == "a.md").unwrap().resource.clone();
+    let b_id = s.files.iter().find(|f| f.name == "b.md").unwrap().resource.clone();
+    drop(s);
+    // Offline edit + offline addition while the app is closed.
+    fs::write(&a, "after-A offline edit").unwrap();
+    fs::write(t.files.join("c.md"), "added while closed").unwrap();
+    let s = t.call("open", "");
+    for (id, expected) in [
+        (&a_id, &b"after-A offline edit"[..]),
+        (&b_id, &b"before-B"[..]),
+    ] {
+        let f = s.files.iter().find(|f| &f.resource == id).unwrap();
+        let latest = s.entries.iter().find(|e| e.resource == *id && !e.hash.is_empty()).unwrap();
+        let bytes = contents(&t.dir, f.latest).unwrap();
+        assert_eq!(bytes, expected);
+        assert_eq!(format!("{:x}", sha2::Sha256::digest(&bytes)), latest.hash);
+    }
+    let c = s.files.iter().find(|f| f.name == "c.md").unwrap();
+    let c_bytes = contents(&t.dir, c.latest).unwrap();
+    assert_eq!(c_bytes, b"added while closed");
+    let verified = t.call("verify", "");
+    assert!(verified.message.contains("已校验"), "{}", verified.message);
 }

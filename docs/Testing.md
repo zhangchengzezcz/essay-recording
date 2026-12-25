@@ -45,7 +45,7 @@ Use a fresh folder for each round trip. Existing output files are protected agai
 
 ## Appearance checks
 
-- The Mac navigation test checks opaque white and black content backgrounds, neutral panels and the native navigation control. With a project open, switch the system appearance and check all four sections, including the inspector, without restarting.
+- The Mac navigation test checks dynamic system semantic backgrounds with lighter content surfaces, contrast ratios, neutral panels and the native navigation control. With a project open, switch the system appearance and check all four sections, including the inspector, without restarting.
 - Windows tests check the contrast of foreground text on the supported light and dark surfaces. They switch the test dialog between appearances and check that changing the theme preserves the text and its selection. The interactive test also checks the two dialogs in each appearance.
 - Check high contrast separately on each system. On Mac, check Reduce Transparency with and without Increase Contrast. Verify that the source image and PDF page colors are unchanged.
 
