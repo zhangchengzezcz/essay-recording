@@ -78,7 +78,7 @@ pub fn mac(bundle: &str, executable: &str, team: &str) -> Option<&'static str> {
         .map(|t| t.name.as_str())
 }
 
-pub fn windows(executable: &str, product: &str) -> Option<&'static str> {
+pub fn windows(executable: &str, _product: &str) -> Option<&'static str> {
     let file = executable.rsplit(['\\', '/']).next()?;
     let stem = file.get(..file.len().checked_sub(4)?)?;
     if !file.get(stem.len()..)?.eq_ignore_ascii_case(".exe") {
@@ -88,10 +88,10 @@ pub fn windows(executable: &str, product: &str) -> Option<&'static str> {
         .tools
         .iter()
         .find(|tool| {
+            // Candidate matching uses exact executable stem; localization of
+            // ProductName/FileDescription must not hide a known AI app. Official
+            // confirmation still requires Authenticode CN match in classify.
             tool.windows.iter().any(|n| n.eq_ignore_ascii_case(stem))
-                && (product.is_empty()
-                    || tool.windows.iter().any(|n| n.eq_ignore_ascii_case(product))
-                    || tool.name.eq_ignore_ascii_case(product))
         })
         .map(|t| t.name.as_str())
 }
@@ -126,6 +126,10 @@ pub fn mac_classify(bundle: &str, executable: &str, team: &str, sig_valid: bool)
 }
 
 pub fn windows_classify(executable: &str, product: &str, sig_valid: bool, signer: &str) -> DesktopClass {
+    let file = executable.rsplit(['\\', '/']).next().unwrap_or(executable);
+    if is_management_or_host(file) {
+        return DesktopClass::None;
+    }
     let Some(name) = windows(executable, product) else {
         return DesktopClass::None;
     };
@@ -152,7 +156,7 @@ pub fn is_management_or_host(name: &str) -> bool {
         n.as_str(),
         "cc switch" | "cc-switch" | "cockpit tools" | "cockpit-tools" | "code.exe"
             | "cmd.exe" | "powershell.exe" | "pwsh.exe" | "node.exe" | "python.exe"
-            | "windowsterminal.exe" | "wt.exe" | "wscript.exe"
+            | "windowsterminal.exe" | "wt.exe" | "wscript.exe" | "ollama.exe"
     )
 }
 
@@ -204,7 +208,8 @@ mod tests {
         ] {
             assert_eq!(windows(name, ""), None);
         }
-        assert_eq!(windows("cursor.exe", "Cursor Mouse Settings"), None);
+        assert_eq!(windows("cursor.exe", "Cursor Mouse Settings"), Some("Cursor"));
+        assert!(matches!(windows_classify("Cursor.exe", "Cursor Mouse Settings", true, "Evil Corp"), DesktopClass::Pending(_, _)));
         for forbidden in ["CC Switch.exe", "cc-switch.exe", "Cockpit Tools.exe", "cockpit-tools.exe"] {
             assert!(is_management_or_host(forbidden) || windows(forbidden, forbidden) != Some("CC Switch"));
             assert_eq!(windows(forbidden, ""), None);
@@ -241,14 +246,60 @@ mod tests {
             windows_classify("QoderWork CN.exe", "QoderWork CN", false, "Alibaba Cloud Computing Co., Ltd."),
             DesktopClass::Pending("QoderWork CN", "signature_invalid")
         ));
+        assert_eq!(
+            windows_classify("Kimi.exe", "Kimi", true, "北京月之暗面科技有限公司"),
+            DesktopClass::Verified("Kimi")
+        );
         assert!(matches!(
             windows_classify("Kimi.exe", "Kimi", true, "Any"),
-            DesktopClass::Pending("Kimi", "publisher_unconfigured")
+            DesktopClass::Pending("Kimi", "publisher_mismatch")
+        ));
+        assert!(matches!(
+            windows_classify("Kimi.exe", "Kimi", false, "北京月之暗面科技有限公司"),
+            DesktopClass::Pending("Kimi", "signature_invalid")
         ));
         assert_eq!(windows_classify("chrome.exe", "Google Chrome", true, "Google LLC"), DesktopClass::None);
         let mut names = std::collections::HashSet::new();
+        let mut exe_stems = std::collections::HashSet::new();
+        let mut mac_pairs = std::collections::HashMap::new();
         for t in &CATALOG.tools {
             assert!(names.insert(&t.name));
+            for w in &t.windows {
+                assert!(
+                    exe_stems.insert(w.to_ascii_lowercase()),
+                    "windows executable stem shared by multiple tools: {w}"
+                );
+                assert!(
+                    !is_management_or_host(&format!("{w}.exe")),
+                    "management/host executable in windows rules: {w}"
+                );
+            }
+            for entry in &t.mac {
+                assert!(entry[0].contains('.'), "bundle id must look like a reverse-DNS id: {}", entry[0]);
+                if let Some(other) = mac_pairs.insert(
+                    (entry[0].to_ascii_lowercase(), entry[1].to_ascii_lowercase()),
+                    &t.name,
+                ) {
+                    assert_eq!(other, &t.name, "mac bundle+executable pair mapped to multiple tools");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn classify_rejects_host_runtimes_even_if_catalog_candidate_matches() {
+        for (exe, signer) in [
+            ("node.exe", "OpenJS Foundation"),
+            ("powershell.exe", "Microsoft Corporation"),
+            ("Code.exe", "Microsoft Corporation"),
+            ("cmd.exe", "Microsoft Corporation"),
+            ("ollama.exe", "Ollama Inc."),
+        ] {
+            assert_eq!(
+                windows_classify(exe, exe, true, signer),
+                DesktopClass::None,
+                "{exe} must never be AI desktop evidence"
+            );
         }
     }
 
@@ -264,10 +315,120 @@ mod tests {
         ));
         assert!(is_management_or_host("Code.exe"));
         assert!(is_management_or_host("Cockpit Tools"));
-        for cli in ["Claude Code", "Codex CLI", "Qwen Code", "Gemini CLI", "OpenCode", "Aider"] {
+        assert!(is_management_or_host("ollama.exe"));
+        for cli in [
+            "Claude Code", "Codex CLI", "Qwen Code", "Gemini CLI", "OpenCode", "Aider",
+            "Kimi CLI", "Qoder CLI", "Pi", "Oh My Pi", "Crush", "Grok Build CLI", "GitHub Copilot",
+        ] {
             let t = CATALOG.tools.iter().find(|t| t.name == cli).expect(cli);
             assert_eq!(t.cli, "unconfirmable", "{cli}");
+            assert_eq!(t.support.cli, "unconfirmable", "{cli} support.cli");
             assert!(t.windows.is_empty() && t.mac.is_empty(), "{cli} must not match processes");
+            assert_eq!(t.effective_support().cli, "unconfirmable", "{cli}");
+            assert!(!known(cli, "desktop"), "{cli} must not be desktop-known");
         }
+    }
+
+    #[test]
+    fn shared_electron_host_and_regional_merges_require_exact_bundle_and_signer() {
+        // Tencent desktop family shares CFBundleExecutable=Electron and Team ID FN2V63AD2J;
+        // they must be separated strictly by Bundle ID.
+        assert_eq!(
+            mac_classify("com.tencent.workbuddy.mac", "Electron", "FN2V63AD2J", true),
+            DesktopClass::Verified("WorkBuddy")
+        );
+        assert_eq!(
+            mac_classify("com.workbuddy.workbuddy-ai", "Electron", "FN2V63AD2J", true),
+            DesktopClass::Verified("WorkBuddy")
+        );
+        assert_eq!(
+            mac_classify("com.tencent.codebuddy", "Electron", "FN2V63AD2J", true),
+            DesktopClass::Verified("CodeBuddy")
+        );
+        assert_eq!(
+            mac_classify("com.tencent.codebuddycn", "Electron", "FN2V63AD2J", true),
+            DesktopClass::Verified("CodeBuddy CN")
+        );
+        // Same Team ID but unknown/non-catalog bundle id must not match any tool.
+        assert_eq!(
+            mac_classify("com.tencent.qqbrowser", "Electron", "FN2V63AD2J", true),
+            DesktopClass::None
+        );
+        assert_eq!(
+            mac_classify("com.tencent.codebuddy", "CodeBuddy", "FN2V63AD2J", true),
+            DesktopClass::None
+        );
+        assert_eq!(
+            mac_classify("com.tencent.codebuddy", "Electron", "ATTACKER", true),
+            DesktopClass::Pending("CodeBuddy", "publisher_mismatch")
+        );
+        assert_eq!(
+            mac_classify("com.tencent.codebuddy", "Electron", "FN2V63AD2J", false),
+            DesktopClass::Pending("CodeBuddy", "signature_invalid")
+        );
+    }
+
+    #[test]
+    fn multi_signer_regional_stems_and_unsigned_repacked_variants() {
+        // Trae family: multiple official CNs across global/CN/SOLO identities.
+        assert_eq!(
+            windows_classify("TRAE SOLO CN.exe", "TRAE SOLO CN", true, "北京引力弹弓科技有限公司"),
+            DesktopClass::Verified("Trae")
+        );
+        assert_eq!(
+            windows_classify("trae solo cn.EXE", "任意本地化名称", true, "北京引力弹弓科技有限公司"),
+            DesktopClass::Verified("Trae")
+        );
+        assert_eq!(
+            windows_classify("Trae CN.exe", "Trae CN", true, "北京春田知韵科技有限公司"),
+            DesktopClass::Verified("Trae")
+        );
+        assert_eq!(
+            windows_classify("Trae CN.exe", "Trae CN", true, "SPRING (SG) PTE. LTD"),
+            DesktopClass::Verified("Trae")
+        );
+        assert_eq!(
+            windows_classify("TraeWork CN.exe", "TraeWork CN", true, "北京引力弹弓科技有限公司"),
+            DesktopClass::None
+        );
+        assert_eq!(
+            windows_classify("TRAE SOLO CN.exe", "TraeWork CN", true, "Evil Corp"),
+            DesktopClass::Pending("Trae", "publisher_mismatch")
+        );
+        assert_eq!(
+            windows_classify("TRAE SOLO CN.exe", "TraeWork CN", false, "北京引力弹弓科技有限公司"),
+            DesktopClass::Pending("Trae", "signature_invalid")
+        );
+        // Cursor desktop renamed Grok Build: executable stem and Anysphere signer remain Cursor.
+        assert_eq!(
+            windows_classify("Cursor.exe", "Grok Build", true, "Anysphere, Inc."),
+            DesktopClass::Verified("Cursor")
+        );
+        assert_eq!(
+            windows_classify("Grok Build.exe", "Grok Build", true, "Anysphere, Inc."),
+            DesktopClass::None
+        );
+        // CodeBuddy CN verified on Windows, CodeBuddy candidate stem still Pending until signer pinned.
+        assert_eq!(
+            windows_classify("CodeBuddy CN.exe", "CodeBuddy CN", true, "Tencent Technology (Shenzhen) Company Limited"),
+            DesktopClass::Verified("CodeBuddy CN")
+        );
+        assert_eq!(
+            windows_classify("CodeBuddy.exe", "CodeBuddy", true, "Tencent Technology (Shenzhen) Company Limited"),
+            DesktopClass::Pending("CodeBuddy", "publisher_unconfigured")
+        );
+        // Management tools never appear as verified AI regardless of signer.
+        assert_eq!(
+            windows_classify("CC Switch.exe", "CC Switch", true, "Someone"),
+            DesktopClass::None
+        );
+        assert_eq!(
+            windows_classify("Cockpit Tools.exe", "Cockpit Tools", true, "Someone"),
+            DesktopClass::None
+        );
+        // Devin cloud web entry is distinct from local Windsurf IDE rules.
+        assert!(known("Devin", "web"));
+        assert!(!known("Devin", "desktop"));
+        assert!(known("CodeBuddy", "desktop"));
     }
 }

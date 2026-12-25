@@ -37,7 +37,7 @@ fn main() -> Result<()> {
         let mut manifest = json!({
             "manifest_version":3,
             "name":"essay recording",
-            "version":"1.3.3",
+            "version":"1.3.4",
             "icons":{"64":"app.png"},
             "description":"Match permitted AI tool sites locally for a writing project.",
             "permissions":["nativeMessaging"],

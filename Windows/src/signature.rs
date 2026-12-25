@@ -52,14 +52,15 @@ mod tests {
         // embedded Authenticode is what third-party desktop tools carry.
         let pf = std::env::var("ProgramFiles(x86)").unwrap_or_else(|_| r"C:\Program Files (x86)".into());
         let edge = format!(r"{pf}\Microsoft\Edge\Application\msedge.exe");
-        let real = if std::path::Path::new(&edge).exists() { edge } else { format!(r"{windir}\System32\WindowsPowerShell1.0\powershell.exe") };
+        let real = if std::path::Path::new(&edge).exists() { edge } else { format!(r"{windir}\System32\WindowsPowerShell\v1.0\powershell.exe") };
         let (ok, subject) = super::check(&real);
         assert!(ok, "embedded-signed system browser must verify: {real}; WinVerifyTrust code=0x{:08X}", unsafe { super::essay_last_verify_status() } as u32);
         assert!(subject.to_lowercase().contains("microsoft"), "unexpected signer {subject}");
-        // Catalog-only inbox binary must not be misreported as an embedded-signed AI app.
-        let catalog_only = format!(r"{windir}\System32
-otepad.exe");
-        let _ = super::check(&catalog_only);
+        // Inbox binaries may be catalog-signed; whatever WinVerifyTrust reports
+        // must still carry a non-empty subject and must never panic on the path.
+        let catalog_only = format!(r"{windir}\System32\notepad.exe");
+        let (cat_ok, cat_subject) = super::check(&catalog_only);
+        if cat_ok { assert!(!cat_subject.is_empty()); }
         let dir = std::env::temp_dir().join(format!("sig-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let fake = dir.join("Cursor.exe");

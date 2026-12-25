@@ -1,75 +1,2538 @@
 {
-  "revision": "2026.12.24.1",
-  "reviewed": "2026-12-24",
-  "exclude": ["about", "account", "accounts", "api", "auth", "blog", "careers", "company", "contact", "developer", "developers", "docs", "download", "downloads", "faq", "help", "home", "jobs", "legal", "login", "logout", "news", "plans", "pricing", "privacy", "release", "research", "resources", "security", "settings", "sign-in", "sign-up", "signin", "signup", "support", "terms"],
+  "revision": "2026.12.25.1",
+  "reviewed": "2026-12-25",
+  "exclude": [
+    "about",
+    "account",
+    "accounts",
+    "api",
+    "auth",
+    "blog",
+    "careers",
+    "company",
+    "contact",
+    "developer",
+    "developers",
+    "docs",
+    "download",
+    "downloads",
+    "faq",
+    "help",
+    "home",
+    "jobs",
+    "legal",
+    "login",
+    "logout",
+    "news",
+    "plans",
+    "pricing",
+    "privacy",
+    "release",
+    "research",
+    "resources",
+    "security",
+    "settings",
+    "sign-in",
+    "sign-up",
+    "signin",
+    "signup",
+    "support",
+    "terms"
+  ],
   "tools": [
-    {"name": "Codex", "category": "multi", "site": "https://openai.com/codex/", "mac": [["com.openai.codex", "Codex", "2DC432GLL2"]], "windows": ["Codex"], "web": ["chatgpt.com/codex"], "support": {"mac": "verified", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://openai.com/codex/"], "verified_at": ""},
-    {"name": "ChatGPT", "site": "https://chatgpt.com/", "mac": [["com.openai.codex", "ChatGPT", "2DC432GLL2"], ["com.openai.chat", "ChatGPT", "2DC432GLL2"], ["com.openai.chat", "ChatGPT Classic", "2DC432GLL2"]], "windows": ["ChatGPT", "ChatGPT Classic"], "web": ["chatgpt.com", "chat.openai.com"], "support": {"mac": "verified", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://chatgpt.com/"], "verified_at": ""},
-    {"name": "Antigravity", "category": "multi", "site": "https://antigravity.google/", "mac": [["com.google.antigravity", "Antigravity", "EQHXZ8M8AV"]], "windows": ["Antigravity", "Google Antigravity"], "support": {"mac": "verified", "windows": "unverified", "web": "unsupported", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://antigravity.google/"], "verified_at": ""},
-    {"name": "Cursor", "category": "multi", "site": "https://cursor.com/", "mac": [["com.todesktop.230313mzl4w4u92", "Cursor", ""], ["com.todesktop.230313mzl4w4u92", "Electron", ""]], "windows": ["Cursor"], "web": ["cursor.com/agents", "cursor.com/agent"], "support": {"mac": "unverified", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://cursor.com/"], "verified_at": ""},
-    {"name": "Gemini", "site": "https://gemini.google.com/", "mac": [["com.google.GeminiMacOS", "Gemini", "EQHXZ8M8AV"]], "windows": ["Gemini", "Google Gemini"], "web": ["gemini.google.com"], "support": {"mac": "verified", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://gemini.google.com/"], "verified_at": ""},
-    {"name": "Claude", "site": "https://claude.ai/", "mac": [["com.anthropic.claudefordesktop", "Claude", "Q6L2SF6YDW"]], "windows": ["Claude"], "web": ["claude.ai"], "support": {"mac": "verified", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://claude.ai/"], "verified_at": ""},
-    {"name": "DeepSeek", "site": "https://www.deepseek.com/", "windows": ["DeepSeek"], "web": ["chat.deepseek.com"], "support": {"mac": "unsupported", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://www.deepseek.com/"], "verified_at": ""},
-    {"name": "MiniMax", "site": "https://www.minimax.io/", "windows": ["MiniMax", "MiniMax Agent"], "web": ["agent.minimax.io", "code.minimax.io", "design.minimax.io", "agent.minimaxi.com"], "support": {"mac": "unsupported", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://www.minimax.io/"], "verified_at": ""},
-    {"name": "Kimi", "site": "https://www.kimi.com/", "windows": ["Kimi"], "web": ["kimi.moonshot.cn", "www.kimi.com", "kimi.com"], "mac": [["com.moonshot.kimichat", "Kimi", "2J9472RW75"]], "verified_at": "2026-12-24", "sources": ["codesign local /Applications/Kimi.app (version verified 2026-12-24)", "https://www.kimi.com/"], "windows_signers": [], "support": {"mac": "verified", "windows": "unverified", "web": "verified", "cli": "unsupported"}},
-    {"name": "豆包", "site": "https://www.doubao.com/", "windows": ["Doubao", "豆包"], "mac": [["com.bot.pc", "Doubao", ""], ["com.bot.pc", "豆包", ""]], "web": ["www.doubao.com/chat", "www.doubao.com/thread", "www.doubao.com/space"], "support": {"mac": "unverified", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://www.doubao.com/"], "verified_at": ""},
-    {"name": "千问", "site": "https://www.qianwen.com/", "windows": ["Qianwen", "千问", "通义千问"], "web": ["www.qianwen.com", "qianwen.com", "tongyi.aliyun.com/qianwen", "tongyi.com/qianwen"], "support": {"mac": "unsupported", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://www.qianwen.com/"], "verified_at": ""},
-    {"name": "Qwen", "site": "https://chat.qwen.ai/", "windows": ["Qwen"], "web": ["chat.qwen.ai"], "support": {"mac": "unsupported", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://chat.qwen.ai/"], "verified_at": ""},
-    {"name": "腾讯元宝", "site": "https://yuanbao.tencent.com/", "windows": ["Yuanbao", "腾讯元宝"], "web": ["yuanbao.tencent.com"], "support": {"mac": "unsupported", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://yuanbao.tencent.com/"], "verified_at": ""},
-    {"name": "智谱清言", "site": "https://chatglm.cn/", "windows": ["ChatGLM", "智谱清言"], "web": ["chatglm.cn", "chat.z.ai"], "support": {"mac": "unsupported", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://chatglm.cn/"], "verified_at": ""},
-    {"name": "文心", "site": "https://wenxin.baidu.com/", "windows": ["文心一言", "文心"], "web": ["wenxin.baidu.com", "yiyan.baidu.com"], "support": {"mac": "unsupported", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://wenxin.baidu.com/"], "verified_at": ""},
-    {"name": "讯飞星火", "site": "https://xinghuo.xfyun.cn/", "windows": ["讯飞星火"], "web": ["xinghuo.xfyun.cn/desk", "xinghuo.xfyun.cn/iflygpt"], "support": {"mac": "unsupported", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://xinghuo.xfyun.cn/"], "verified_at": ""},
-    {"name": "秘塔 AI 搜索", "category": "research", "site": "https://metaso.cn/", "web": ["metaso.cn"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://metaso.cn/"], "verified_at": ""},
-    {"name": "Microsoft Copilot", "site": "https://copilot.microsoft.com/", "windows": ["Copilot", "Microsoft Copilot"], "web": ["copilot.microsoft.com", "copilot.com", "m365.cloud.microsoft/chat"], "support": {"mac": "unsupported", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://copilot.microsoft.com/"], "verified_at": ""},
-    {"name": "Perplexity", "category": "research", "site": "https://www.perplexity.ai/", "windows": ["Perplexity"], "web": ["www.perplexity.ai", "perplexity.ai"], "support": {"mac": "unsupported", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://www.perplexity.ai/"], "verified_at": ""},
-    {"name": "Grok", "site": "https://grok.com/", "windows": ["Grok"], "web": ["grok.com", "x.com/i/grok"], "support": {"mac": "unsupported", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://grok.com/"], "verified_at": ""},
-    {"name": "Poe", "site": "https://poe.com/", "windows": ["Poe"], "web": ["poe.com"], "support": {"mac": "unsupported", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://poe.com/"], "verified_at": ""},
-    {"name": "NotebookLM", "category": "research", "site": "https://notebooklm.google/", "web": ["notebooklm.google.com", "notebook.google.com"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://notebooklm.google/"], "verified_at": ""},
-    {"name": "Le Chat", "site": "https://chat.mistral.ai/", "web": ["chat.mistral.ai"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://chat.mistral.ai/"], "verified_at": ""},
-    {"name": "Manus", "category": "multi", "site": "https://manus.im/", "windows": ["Manus"], "web": ["manus.im/app"], "support": {"mac": "unsupported", "windows": "unverified", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://manus.im/"], "verified_at": ""},
-    {"name": "Google AI Studio", "category": "multi", "site": "https://aistudio.google.com/", "web": ["aistudio.google.com/prompts", "aistudio.google.com/apps", "aistudio.google.com/live"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://aistudio.google.com/"], "verified_at": ""},
-    {"name": "GitHub Copilot", "category": "multi", "site": "https://github.com/copilot", "web": ["github.com/copilot"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://github.com/copilot"], "verified_at": ""},
-    {"name": "Trae", "category": "multi", "site": "https://www.trae.ai/", "windows": ["Trae", "Trae CN", "Trae Solo"], "mac": [["com.trae.app", "Trae", ""], ["com.trae.app.cn", "Trae CN", ""]], "support": {"mac": "unverified", "windows": "unverified", "web": "unsupported", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://www.trae.ai/"], "verified_at": ""},
-    {"name": "Windsurf", "category": "multi", "site": "https://windsurf.com/", "windows": ["Windsurf"], "mac": [["com.exafunction.windsurf", "Windsurf", ""]], "support": {"mac": "unverified", "windows": "unverified", "web": "unsupported", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://windsurf.com/"], "verified_at": ""},
-    {"name": "Kiro", "category": "multi", "site": "https://kiro.dev/", "windows": ["Kiro"], "mac": [["dev.kiro.desktop", "Kiro", ""]], "support": {"mac": "unverified", "windows": "unverified", "web": "unsupported", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://kiro.dev/"], "verified_at": ""},
-    {"name": "Lovable", "category": "multi", "site": "https://lovable.dev/", "web": ["lovable.dev/projects"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://lovable.dev/"], "verified_at": ""},
-    {"name": "v0", "category": "multi", "site": "https://v0.app/", "web": ["v0.app/chat", "v0.dev/chat"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://v0.app/"], "verified_at": ""},
-    {"name": "Bolt", "category": "multi", "site": "https://bolt.new/", "web": ["bolt.new/~/"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://bolt.new/"], "verified_at": ""},
-    {"name": "DeepL Write", "category": "writing", "site": "https://www.deepl.com/write", "web": ["www.deepl.com/write", "www.deepl.com/en/write", "www.deepl.com/zh/write"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://www.deepl.com/write"], "verified_at": ""},
-    {"name": "QuillBot", "category": "writing", "site": "https://quillbot.com/", "web": ["quillbot.com/paraphrasing-tool", "quillbot.com/summarize", "quillbot.com/ai-writing-tools"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://quillbot.com/"], "verified_at": ""},
-    {"name": "Elicit", "category": "research", "site": "https://elicit.com/", "web": ["elicit.com/search", "elicit.com/notebook", "elicit.com/review"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://elicit.com/"], "verified_at": ""},
-    {"name": "Consensus", "category": "research", "site": "https://consensus.app/", "web": ["consensus.app/search"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://consensus.app/"], "verified_at": ""},
-    {"name": "SciSpace", "category": "research", "site": "https://scispace.com/", "web": ["scispace.com/chat", "scispace.com/search", "typeset.io/chat"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://scispace.com/"], "verified_at": ""},
-    {"name": "海螺 AI", "category": "media", "site": "https://hailuoai.com/", "web": ["hailuoai.com/create", "hailuoai.video/create", "hailuoai.com/chat"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://hailuoai.com/"], "verified_at": ""},
-    {"name": "即梦 AI", "category": "media", "site": "https://jimeng.jianying.com/", "web": ["jimeng.jianying.com/ai-tool"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://jimeng.jianying.com/"], "verified_at": ""},
-    {"name": "可灵 AI", "category": "media", "site": "https://klingai.com/", "web": ["app.klingai.com", "klingai.kuaishou.com/ai"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://klingai.com/"], "verified_at": ""},
-    {"name": "Midjourney", "category": "media", "site": "https://www.midjourney.com/", "web": ["www.midjourney.com/imagine", "www.midjourney.com/create", "www.midjourney.com/editor"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://www.midjourney.com/"], "verified_at": ""},
-    {"name": "Adobe Firefly", "category": "media", "site": "https://firefly.adobe.com/", "web": ["firefly.adobe.com/generate", "firefly.adobe.com/boards"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://firefly.adobe.com/"], "verified_at": ""},
-    {"name": "Suno", "category": "media", "site": "https://suno.com/", "web": ["suno.com/create"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://suno.com/"], "verified_at": ""},
-    {"name": "Sora", "category": "media", "site": "https://sora.com/", "web": ["sora.com", "sora.chatgpt.com"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://sora.com/"], "verified_at": ""},
-    {"name": "Runway", "category": "media", "site": "https://runwayml.com/", "web": ["app.runwayml.com"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://runwayml.com/"], "verified_at": ""},
-    {"name": "Ideogram", "category": "media", "site": "https://ideogram.ai/", "web": ["ideogram.ai/generate", "ideogram.ai/canvas"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://ideogram.ai/"], "verified_at": ""},
-    {"name": "Gamma", "category": "multi", "site": "https://gamma.app/", "web": ["gamma.app/create", "gamma.app/generate"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://gamma.app/"], "verified_at": ""},
-    {"name": "Genspark", "category": "multi", "site": "https://www.genspark.ai/", "web": ["www.genspark.ai/agents", "www.genspark.ai/ai_slides", "www.genspark.ai/ai_sheets"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://www.genspark.ai/"], "verified_at": ""},
-    {"name": "扣子", "category": "multi", "site": "https://www.coze.cn/", "web": ["www.coze.cn/space", "www.coze.cn/agent", "www.coze.com/space"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://www.coze.cn/"], "verified_at": ""},
-    {"name": "百度文库 AI", "category": "writing", "site": "https://wenku.baidu.com/", "web": ["wenku.baidu.com/ai", "wenku.baidu.com/ndproject"], "support": {"mac": "unsupported", "windows": "unsupported", "web": "verified", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://wenku.baidu.com/"], "verified_at": ""},
-    {"name": "Muse", "category": "manual", "site": "", "manual": "同名产品较多，请填写实际工具。", "support": {"mac": "unsupported", "windows": "unsupported", "web": "unsupported", "cli": "unsupported"}, "windows_signers": [], "sources": [], "verified_at": ""},
-    {"name": "Claude Code", "category": "manual", "site": "https://claude.com/product/claude-code", "manual": "终端和编辑器内的助手由学生补记。", "cli": "unconfirmable", "support": {"mac": "unsupported", "windows": "unsupported", "web": "unsupported", "cli": "unconfirmable"}, "windows_signers": [], "sources": ["https://claude.com/product/claude-code"], "verified_at": ""},
-    {"name": "Office 内的 Copilot", "category": "manual", "site": "https://copilot.microsoft.com/", "manual": "不能根据 Office 停留时间判断。", "support": {"mac": "unsupported", "windows": "unsupported", "web": "unsupported", "cli": "unsupported"}, "windows_signers": [], "sources": ["https://copilot.microsoft.com/"], "verified_at": ""},
-    {"name": "QoderWork CN", "category": "multi", "site": "https://qoder.cn/", "mac": [["com.qoder.work.cn", "QoderWork CN", "9DFNGU9AK5"]], "windows": ["QoderWork CN"], "windows_signers": ["Alibaba Cloud Computing Co., Ltd."], "web": [], "cli": "unconfirmable", "support": {"mac": "verified", "windows": "verified", "web": "unsupported", "cli": "unconfirmable"}, "sources": ["https://static.qoder.com.cn/qoder-work-cn/releases/latest/QoderWorkCN-arm64.dmg", "https://static.qoder.com.cn/qoder-work-cn/releases/latest/QoderWorkCN-Setup-User-x64.exe"], "verified_at": "2026-12-24"},
-    {"name": "DeepSeek Harness", "category": "multi", "site": "https://www.deepseek.com/en/harness/", "mac": [["com.deepseek.dsh", "DeepSeek Harness", "NAN929V4UM"]], "windows": [], "windows_signers": [], "web": [], "cli": "unconfirmable", "support": {"mac": "verified", "windows": "unverified", "web": "unsupported", "cli": "unconfirmable"}, "sources": ["https://download.deepseek.com/desktop/dsh-latest-macos-arm64.dmg", "https://download.deepseek.com/desktop/dsh-latest-windows-x64.exe"], "verified_at": "2026-12-24"},
-    {"name": "Kimi Code", "category": "multi", "site": "https://www.kimi.com/news/kimi-code-desktop", "mac": [["com.kimi.code.desktop", "Kimi Code", "2J9472RW75"]], "windows": [], "windows_signers": [], "web": [], "cli": "unconfirmable", "support": {"mac": "verified", "windows": "unverified", "web": "unsupported", "cli": "unconfirmable"}, "sources": ["https://code.kimi.com/kimi-code/desktop/download/KimiCode-mac-arm64.dmg"], "verified_at": "2026-12-24"},
-    {"name": "WorkBuddy", "category": "multi", "site": "https://www.workbuddy.cn/", "mac": [["com.tencent.workbuddy.mac", "Electron", "FN2V63AD2J"]], "windows": [], "windows_signers": [], "web": [], "cli": "unconfirmable", "support": {"mac": "verified", "windows": "unverified", "web": "unsupported", "cli": "unconfirmable"}, "sources": ["codesign local /Applications/WorkBuddy.app and user read-only package metadata (2026-12-24)", "https://www.workbuddy.cn/"], "verified_at": "2026-12-24"},
-    {"name": "Codex CLI", "category": "manual", "site": "https://openai.com/codex/", "mac": [], "windows": [], "web": [], "cli": "unconfirmable", "support": {"mac": "unsupported", "windows": "unsupported", "web": "unsupported", "cli": "unconfirmable"}, "sources": ["https://openai.com/codex/"], "verified_at": "2026-12-24", "windows_signers": []},
-    {"name": "Qwen Code", "category": "manual", "site": "https://github.com/QwenLM/qwen-code", "mac": [], "windows": [], "web": [], "cli": "unconfirmable", "support": {"mac": "unsupported", "windows": "unsupported", "web": "unsupported", "cli": "unconfirmable"}, "sources": ["https://github.com/QwenLM/qwen-code"], "verified_at": "2026-12-24", "windows_signers": []},
-    {"name": "OpenCode", "category": "manual", "site": "https://opencode.ai/product", "mac": [], "windows": [], "web": [], "cli": "unconfirmable", "support": {"mac": "unsupported", "windows": "unsupported", "web": "unsupported", "cli": "unconfirmable"}, "sources": ["https://opencode.ai/product"], "verified_at": "2026-12-24", "windows_signers": []},
-    {"name": "Cherry Studio", "category": "multi", "site": "https://www.cherry-ai.com/", "mac": [["com.kangfenmao.CherryStudio", "Cherry Studio", "87242QY66T"]], "windows": [], "windows_signers": [], "web": [], "cli": "", "support": {"mac": "verified", "windows": "unverified", "web": "unsupported", "cli": "unsupported"}, "sources": ["https://github.com/CherryHQ/cherry-studio/releases"], "verified_at": "2026-12-24"},
-    {"name": "KimiCU", "category": "multi", "site": "https://www.kimi.com/", "mac": [["ai.kimi.cu", "kimi-cu", "2J9472RW75"]], "windows": [], "windows_signers": [], "web": [], "cli": "", "support": {"mac": "verified", "windows": "unsupported", "web": "unsupported", "cli": "unsupported"}, "sources": ["codesign local /Applications/KimiCU.app strict verification (2026-12-24)"], "verified_at": "2026-12-24"},
-    {"name": "Gemini CLI", "category": "manual", "site": "https://github.com/google-gemini/gemini-cli", "mac": [], "windows": [], "windows_signers": [], "web": [], "cli": "unconfirmable", "support": {"mac": "unsupported", "windows": "unsupported", "web": "unsupported", "cli": "unconfirmable"}, "sources": ["https://github.com/google-gemini/gemini-cli"], "verified_at": "2026-12-24"},
-    {"name": "Aider", "category": "manual", "site": "https://aider.chat/", "mac": [], "windows": [], "windows_signers": [], "web": [], "cli": "unconfirmable", "support": {"mac": "unsupported", "windows": "unsupported", "web": "unsupported", "cli": "unconfirmable"}, "sources": ["https://aider.chat/"], "verified_at": "2026-12-24"},
-    {"name": "Chatbox", "category": "multi", "site": "https://chatboxai.app/", "mac": [], "windows": ["Chatbox"], "windows_signers": [], "web": [], "cli": "", "support": {"mac": "unsupported", "windows": "unverified", "web": "unsupported", "cli": "unsupported"}, "sources": ["https://chatboxai.app/"], "verified_at": "2026-12-24"},
-    {"name": "AnythingLLM", "category": "multi", "site": "https://anythingllm.com/", "mac": [], "windows": ["AnythingLLM"], "windows_signers": [], "web": [], "cli": "", "support": {"mac": "unsupported", "windows": "unverified", "web": "unsupported", "cli": "unsupported"}, "sources": ["https://anythingllm.com/"], "verified_at": "2026-12-24"},
-    {"name": "LobeChat", "category": "multi", "site": "https://lobehub.com/", "mac": [], "windows": ["LobeChat"], "windows_signers": [], "web": [], "cli": "", "support": {"mac": "unsupported", "windows": "unverified", "web": "unsupported", "cli": "unsupported"}, "sources": ["https://lobehub.com/"], "verified_at": "2026-12-24"},
-    {"name": "LM Studio", "category": "multi", "site": "https://lmstudio.ai/", "mac": [], "windows": ["LM Studio"], "windows_signers": [], "web": [], "cli": "", "support": {"mac": "unsupported", "windows": "unverified", "web": "unsupported", "cli": "unsupported"}, "sources": ["https://lmstudio.ai/"], "verified_at": "2026-12-24"}
+    {
+      "name": "Codex",
+      "category": "multi",
+      "site": "https://openai.com/codex/",
+      "mac": [
+        [
+          "com.openai.codex",
+          "Codex",
+          "2DC432GLL2"
+        ]
+      ],
+      "windows": [
+        "Codex"
+      ],
+      "web": [
+        "chatgpt.com/codex"
+      ],
+      "support": {
+        "mac": "verified",
+        "windows": "unverified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://openai.com/codex/"
+      ],
+      "verified_at": "",
+      "cli": ""
+    },
+    {
+      "name": "ChatGPT",
+      "site": "https://chatgpt.com/",
+      "mac": [
+        [
+          "com.openai.codex",
+          "ChatGPT",
+          "2DC432GLL2"
+        ],
+        [
+          "com.openai.chat",
+          "ChatGPT",
+          "2DC432GLL2"
+        ],
+        [
+          "com.openai.chat",
+          "ChatGPT Classic",
+          "2DC432GLL2"
+        ]
+      ],
+      "windows": [
+        "ChatGPT",
+        "ChatGPT Classic"
+      ],
+      "web": [
+        "chatgpt.com",
+        "chat.openai.com"
+      ],
+      "support": {
+        "mac": "verified",
+        "windows": "unverified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://chatgpt.com/"
+      ],
+      "verified_at": "",
+      "cli": "",
+      "category": ""
+    },
+    {
+      "name": "Antigravity",
+      "category": "multi",
+      "site": "https://antigravity.google/",
+      "mac": [
+        [
+          "com.google.antigravity",
+          "Antigravity",
+          "EQHXZ8M8AV"
+        ]
+      ],
+      "windows": [
+        "Antigravity",
+        "Google Antigravity"
+      ],
+      "support": {
+        "mac": "verified",
+        "windows": "unverified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://antigravity.google/"
+      ],
+      "verified_at": "",
+      "web": [],
+      "cli": ""
+    },
+    {
+      "name": "Cursor",
+      "category": "multi",
+      "site": "https://cursor.com/",
+      "mac": [
+        [
+          "com.todesktop.230313mzl4w4u92",
+          "Cursor",
+          ""
+        ],
+        [
+          "com.todesktop.230313mzl4w4u92",
+          "Electron",
+          ""
+        ]
+      ],
+      "windows": [
+        "Cursor"
+      ],
+      "web": [
+        "cursor.com/agents",
+        "cursor.com/agent"
+      ],
+      "support": {
+        "mac": "unverified",
+        "windows": "verified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [
+        "Anysphere, Inc."
+      ],
+      "sources": [
+        "https://cursor.com/",
+        "https://grok.com/news/cursor-is-now-grok-build",
+        "inner EXE extracted and verified via VM WinVerifyTrust/Authenticode (cursor, 2026-12-25)"
+      ],
+      "verified_at": "2026-12-25",
+      "cli": ""
+    },
+    {
+      "name": "Gemini",
+      "site": "https://gemini.google.com/",
+      "mac": [
+        [
+          "com.google.GeminiMacOS",
+          "Gemini",
+          "EQHXZ8M8AV"
+        ]
+      ],
+      "windows": [
+        "Gemini",
+        "Google Gemini"
+      ],
+      "web": [
+        "gemini.google.com"
+      ],
+      "support": {
+        "mac": "verified",
+        "windows": "verified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [
+        "Google LLC"
+      ],
+      "sources": [
+        "https://gemini.google.com/",
+        "inner EXE extracted and verified via VM WinVerifyTrust/Authenticode (gemini, 2026-12-25)"
+      ],
+      "verified_at": "2026-12-25",
+      "cli": "",
+      "category": ""
+    },
+    {
+      "name": "Claude",
+      "site": "https://claude.ai/",
+      "mac": [
+        [
+          "com.anthropic.claudefordesktop",
+          "Claude",
+          "Q6L2SF6YDW"
+        ]
+      ],
+      "windows": [
+        "Claude"
+      ],
+      "web": [
+        "claude.ai"
+      ],
+      "support": {
+        "mac": "verified",
+        "windows": "unverified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://claude.ai/"
+      ],
+      "verified_at": "",
+      "cli": "",
+      "category": ""
+    },
+    {
+      "name": "DeepSeek",
+      "site": "https://www.deepseek.com/",
+      "windows": [
+        "DeepSeek"
+      ],
+      "web": [
+        "chat.deepseek.com"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unverified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://www.deepseek.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "cli": "",
+      "category": ""
+    },
+    {
+      "name": "MiniMax",
+      "site": "https://www.minimax.io/",
+      "windows": [
+        "MiniMax",
+        "MiniMax Agent"
+      ],
+      "web": [
+        "agent.minimax.io",
+        "code.minimax.io",
+        "design.minimax.io",
+        "agent.minimaxi.com"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unverified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://www.minimax.io/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "cli": "",
+      "category": ""
+    },
+    {
+      "name": "Kimi",
+      "site": "https://www.kimi.com/",
+      "windows": [
+        "Kimi"
+      ],
+      "web": [
+        "kimi.moonshot.cn",
+        "www.kimi.com",
+        "kimi.com"
+      ],
+      "mac": [
+        [
+          "com.moonshot.kimichat",
+          "Kimi",
+          "2J9472RW75"
+        ]
+      ],
+      "verified_at": "2026-12-25",
+      "sources": [
+        "codesign local /Applications/Kimi.app (version verified 2026-12-24)",
+        "https://www.kimi.com/",
+        "win-staged Authenticode inner verification (2026-12-24)"
+      ],
+      "windows_signers": [
+        "北京月之暗面科技有限公司"
+      ],
+      "support": {
+        "mac": "verified",
+        "windows": "verified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "cli": "",
+      "category": ""
+    },
+    {
+      "name": "豆包",
+      "site": "https://www.doubao.com/",
+      "windows": [
+        "Doubao",
+        "豆包"
+      ],
+      "mac": [
+        [
+          "com.bot.pc",
+          "Doubao",
+          ""
+        ],
+        [
+          "com.bot.pc",
+          "豆包",
+          ""
+        ],
+        [
+          "com.bot.pc.doubao",
+          "Doubao",
+          "96L78H6LMH"
+        ]
+      ],
+      "web": [
+        "www.doubao.com/chat",
+        "www.doubao.com/thread",
+        "www.doubao.com/space",
+        "www.doubao.com/work"
+      ],
+      "support": {
+        "mac": "verified",
+        "windows": "unverified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://www.doubao.com/",
+        "https://www.bytedance.com/newsroom/introducing-doubao-work?locale=zh",
+        "https://lf-flow-web-cdn.doubao.com/obj/flow-doubao/doubao_pc/2.41.16/Doubao_universal_2.41.16.dmg"
+      ],
+      "verified_at": "2026-12-25",
+      "cli": "",
+      "category": ""
+    },
+    {
+      "name": "千问",
+      "site": "https://www.qianwen.com/",
+      "windows": [
+        "Qianwen",
+        "千问",
+        "通义千问"
+      ],
+      "web": [
+        "www.qianwen.com",
+        "qianwen.com",
+        "tongyi.aliyun.com/qianwen",
+        "tongyi.com/qianwen"
+      ],
+      "support": {
+        "mac": "verified",
+        "windows": "verified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [
+        "ALIBABA (CHINA) NETWORK TECHNOLOGY CO.,LTD."
+      ],
+      "sources": [
+        "https://www.qianwen.com/",
+        "https://qianwen-portal-cdn.tongyi.com/native/app/2.3.1/darwin/universal/qwenclient_setup_2.3.1.2602272247.dmg",
+        "win-staged Authenticode inner verification (2026-12-24)"
+      ],
+      "verified_at": "2026-12-25",
+      "mac": [
+        [
+          "com.alibaba.tongyi",
+          "Qianwen",
+          "8T9NQJXDU3"
+        ]
+      ],
+      "cli": "",
+      "category": ""
+    },
+    {
+      "name": "Qwen",
+      "site": "https://chat.qwen.ai/",
+      "windows": [
+        "Qwen"
+      ],
+      "web": [
+        "chat.qwen.ai"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unverified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://chat.qwen.ai/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "cli": "",
+      "category": ""
+    },
+    {
+      "name": "腾讯元宝",
+      "site": "https://yuanbao.tencent.com/",
+      "windows": [
+        "Yuanbao",
+        "腾讯元宝"
+      ],
+      "web": [
+        "yuanbao.tencent.com"
+      ],
+      "support": {
+        "mac": "verified",
+        "windows": "verified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [
+        "Tencent Technology (Shenzhen) Company Limited"
+      ],
+      "sources": [
+        "https://yuanbao.tencent.com/",
+        "https://cdn-hybrid-prod.hunyuan.tencent.com/Desktop/official/ba264ab6cc72d261ad397b2b6aa47267/yuanbao_2.98.0.607_universal.dmg",
+        "win-staged Authenticode inner verification (2026-12-24)"
+      ],
+      "verified_at": "2026-12-25",
+      "mac": [
+        [
+          "com.tencent.yuanbao",
+          "yuanbao",
+          "88L2Q4487U"
+        ]
+      ],
+      "cli": "",
+      "category": ""
+    },
+    {
+      "name": "智谱清言",
+      "site": "https://chatglm.cn/",
+      "windows": [
+        "ChatGLM",
+        "智谱清言"
+      ],
+      "web": [
+        "chatglm.cn",
+        "chat.z.ai"
+      ],
+      "support": {
+        "mac": "verified",
+        "windows": "verified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [
+        "北京智谱华章科技股份有限公司"
+      ],
+      "sources": [
+        "https://chatglm.cn/",
+        "https://sfile.chatglm.cn/apk/xinyu/windows/chatglm_2.0.9_universal.dmg",
+        "win-staged Authenticode inner verification (2026-12-24)"
+      ],
+      "verified_at": "2026-12-25",
+      "mac": [
+        [
+          "com.zhipu.chatglm",
+          "智谱清言",
+          "8A5X4JJ39T"
+        ]
+      ],
+      "cli": "",
+      "category": ""
+    },
+    {
+      "name": "文心",
+      "site": "https://wenxin.baidu.com/",
+      "windows": [
+        "文心一言",
+        "文心"
+      ],
+      "web": [
+        "wenxin.baidu.com",
+        "yiyan.baidu.com"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unverified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://wenxin.baidu.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "cli": "",
+      "category": ""
+    },
+    {
+      "name": "讯飞星火",
+      "site": "https://xinghuo.xfyun.cn/",
+      "windows": [
+        "讯飞星火"
+      ],
+      "web": [
+        "xinghuo.xfyun.cn/desk",
+        "xinghuo.xfyun.cn/iflygpt"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unverified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://xinghuo.xfyun.cn/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "cli": "",
+      "category": ""
+    },
+    {
+      "name": "秘塔 AI 搜索",
+      "category": "research",
+      "site": "https://metaso.cn/",
+      "web": [
+        "metaso.cn"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://metaso.cn/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "Microsoft Copilot",
+      "site": "https://copilot.microsoft.com/",
+      "windows": [
+        "Copilot",
+        "Microsoft Copilot"
+      ],
+      "web": [
+        "copilot.microsoft.com",
+        "copilot.com",
+        "m365.cloud.microsoft/chat"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unverified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://copilot.microsoft.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "cli": "",
+      "category": ""
+    },
+    {
+      "name": "Perplexity",
+      "category": "research",
+      "site": "https://www.perplexity.ai/",
+      "windows": [
+        "Perplexity"
+      ],
+      "web": [
+        "www.perplexity.ai",
+        "perplexity.ai"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unverified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://www.perplexity.ai/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "cli": ""
+    },
+    {
+      "name": "Grok",
+      "site": "https://grok.com/",
+      "windows": [
+        "Grok"
+      ],
+      "web": [
+        "grok.com",
+        "x.com/i/grok"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unverified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://grok.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "cli": "",
+      "category": ""
+    },
+    {
+      "name": "Poe",
+      "site": "https://poe.com/",
+      "windows": [
+        "Poe"
+      ],
+      "web": [
+        "poe.com"
+      ],
+      "support": {
+        "mac": "verified",
+        "windows": "verified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [
+        "Quora, Inc."
+      ],
+      "sources": [
+        "https://poe.com/",
+        "https://desktop-app.poecdn.net/updates/darwin_arm64/1.1.48.zip",
+        "winget:Quora.Poe"
+      ],
+      "verified_at": "2026-12-25",
+      "mac": [
+        [
+          "com.quora.poe.electron",
+          "Poe",
+          "FGJBMX4XZF"
+        ]
+      ],
+      "cli": "",
+      "category": ""
+    },
+    {
+      "name": "NotebookLM",
+      "category": "research",
+      "site": "https://notebooklm.google/",
+      "web": [
+        "notebooklm.google.com",
+        "notebook.google.com"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://notebooklm.google/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "Le Chat",
+      "site": "https://chat.mistral.ai/",
+      "web": [
+        "chat.mistral.ai"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://chat.mistral.ai/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": "",
+      "category": ""
+    },
+    {
+      "name": "Manus",
+      "category": "multi",
+      "site": "https://manus.im/",
+      "windows": [
+        "Manus"
+      ],
+      "web": [
+        "manus.im/app"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unverified",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://manus.im/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "cli": ""
+    },
+    {
+      "name": "Google AI Studio",
+      "category": "multi",
+      "site": "https://aistudio.google.com/",
+      "web": [
+        "aistudio.google.com/prompts",
+        "aistudio.google.com/apps",
+        "aistudio.google.com/live"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://aistudio.google.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "GitHub Copilot",
+      "category": "multi",
+      "site": "https://github.com/copilot",
+      "web": [
+        "github.com/copilot"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unconfirmable"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://github.com/copilot"
+      ],
+      "verified_at": "2026-12-25",
+      "mac": [],
+      "windows": [],
+      "cli": "unconfirmable"
+    },
+    {
+      "name": "Trae",
+      "category": "multi",
+      "site": "https://www.trae.ai/",
+      "windows": [
+        "Trae",
+        "Trae CN",
+        "Trae Solo",
+        "TRAE SOLO CN"
+      ],
+      "mac": [
+        [
+          "com.trae.app",
+          "Trae",
+          ""
+        ],
+        [
+          "com.trae.app.cn",
+          "Trae CN",
+          ""
+        ],
+        [
+          "cn.trae.app",
+          "Electron",
+          "CG2SCM6AV5"
+        ]
+      ],
+      "support": {
+        "mac": "verified",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "windows_signers": [
+        "SPRING (SG) PTE. LTD",
+        "北京引力弹弓科技有限公司",
+        "北京春田知韵科技有限公司"
+      ],
+      "sources": [
+        "https://www.trae.ai/",
+        "https://lf-cdn.trae.com.cn/obj/trae-com-cn/pkg/app/releases/stable/2.3.122315/darwin/TRAE_CN-darwin-arm64.dmg",
+        "winget:ByteDance.Trae",
+        "inner EXE extracted and verified via VM WinVerifyTrust/Authenticode (traework-cn, 2026-12-25)",
+        "inner EXE extracted and verified via VM WinVerifyTrust/Authenticode (trae-cn, 2026-12-25)"
+      ],
+      "verified_at": "2026-12-25",
+      "web": [],
+      "cli": ""
+    },
+    {
+      "name": "Windsurf",
+      "category": "multi",
+      "site": "https://windsurf.com/",
+      "windows": [
+        "Windsurf"
+      ],
+      "mac": [
+        [
+          "com.exafunction.windsurf",
+          "Windsurf",
+          ""
+        ]
+      ],
+      "support": {
+        "mac": "unverified",
+        "windows": "unverified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://windsurf.com/",
+        "https://devin.ai/desktop"
+      ],
+      "verified_at": "",
+      "web": [],
+      "cli": ""
+    },
+    {
+      "name": "Kiro",
+      "category": "multi",
+      "site": "https://kiro.dev/",
+      "windows": [
+        "Kiro"
+      ],
+      "mac": [
+        [
+          "dev.kiro.desktop",
+          "Kiro",
+          ""
+        ]
+      ],
+      "support": {
+        "mac": "unverified",
+        "windows": "unverified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://kiro.dev/"
+      ],
+      "verified_at": "",
+      "web": [],
+      "cli": ""
+    },
+    {
+      "name": "Lovable",
+      "category": "multi",
+      "site": "https://lovable.dev/",
+      "web": [
+        "lovable.dev/projects"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://lovable.dev/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "v0",
+      "category": "multi",
+      "site": "https://v0.app/",
+      "web": [
+        "v0.app/chat",
+        "v0.dev/chat"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://v0.app/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "Bolt",
+      "category": "multi",
+      "site": "https://bolt.new/",
+      "web": [
+        "bolt.new/~/"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://bolt.new/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "DeepL Write",
+      "category": "writing",
+      "site": "https://www.deepl.com/write",
+      "web": [
+        "www.deepl.com/write",
+        "www.deepl.com/en/write",
+        "www.deepl.com/zh/write"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://www.deepl.com/write"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "QuillBot",
+      "category": "writing",
+      "site": "https://quillbot.com/",
+      "web": [
+        "quillbot.com/paraphrasing-tool",
+        "quillbot.com/summarize",
+        "quillbot.com/ai-writing-tools"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://quillbot.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "Elicit",
+      "category": "research",
+      "site": "https://elicit.com/",
+      "web": [
+        "elicit.com/search",
+        "elicit.com/notebook",
+        "elicit.com/review"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://elicit.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "Consensus",
+      "category": "research",
+      "site": "https://consensus.app/",
+      "web": [
+        "consensus.app/search"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://consensus.app/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "SciSpace",
+      "category": "research",
+      "site": "https://scispace.com/",
+      "web": [
+        "scispace.com/chat",
+        "scispace.com/search",
+        "typeset.io/chat"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://scispace.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "海螺 AI",
+      "category": "media",
+      "site": "https://hailuoai.com/",
+      "web": [
+        "hailuoai.com/create",
+        "hailuoai.video/create",
+        "hailuoai.com/chat"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://hailuoai.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "即梦 AI",
+      "category": "media",
+      "site": "https://jimeng.jianying.com/",
+      "web": [
+        "jimeng.jianying.com/ai-tool"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://jimeng.jianying.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "可灵 AI",
+      "category": "media",
+      "site": "https://klingai.com/",
+      "web": [
+        "app.klingai.com",
+        "klingai.kuaishou.com/ai"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://klingai.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "Midjourney",
+      "category": "media",
+      "site": "https://www.midjourney.com/",
+      "web": [
+        "www.midjourney.com/imagine",
+        "www.midjourney.com/create",
+        "www.midjourney.com/editor"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://www.midjourney.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "Adobe Firefly",
+      "category": "media",
+      "site": "https://firefly.adobe.com/",
+      "web": [
+        "firefly.adobe.com/generate",
+        "firefly.adobe.com/boards"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://firefly.adobe.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "Suno",
+      "category": "media",
+      "site": "https://suno.com/",
+      "web": [
+        "suno.com/create"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://suno.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "Sora",
+      "category": "media",
+      "site": "https://sora.com/",
+      "web": [
+        "sora.com",
+        "sora.chatgpt.com"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://sora.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "Runway",
+      "category": "media",
+      "site": "https://runwayml.com/",
+      "web": [
+        "app.runwayml.com"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://runwayml.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "Ideogram",
+      "category": "media",
+      "site": "https://ideogram.ai/",
+      "web": [
+        "ideogram.ai/generate",
+        "ideogram.ai/canvas"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://ideogram.ai/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "Gamma",
+      "category": "multi",
+      "site": "https://gamma.app/",
+      "web": [
+        "gamma.app/create",
+        "gamma.app/generate"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://gamma.app/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "Genspark",
+      "category": "multi",
+      "site": "https://www.genspark.ai/",
+      "web": [
+        "www.genspark.ai/agents",
+        "www.genspark.ai/ai_slides",
+        "www.genspark.ai/ai_sheets"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://www.genspark.ai/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "扣子",
+      "category": "multi",
+      "site": "https://www.coze.cn/",
+      "web": [
+        "www.coze.cn/space",
+        "www.coze.cn/agent",
+        "www.coze.com/space"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://www.coze.cn/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "百度文库 AI",
+      "category": "writing",
+      "site": "https://wenku.baidu.com/",
+      "web": [
+        "wenku.baidu.com/ai",
+        "wenku.baidu.com/ndproject"
+      ],
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://wenku.baidu.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "cli": ""
+    },
+    {
+      "name": "Muse",
+      "category": "manual",
+      "site": "",
+      "manual": "同名产品较多，请填写实际工具。",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "web": [],
+      "cli": ""
+    },
+    {
+      "name": "Claude Code",
+      "category": "manual",
+      "site": "https://claude.com/product/claude-code",
+      "manual": "终端和编辑器内的助手由学生补记。",
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://claude.com/product/claude-code"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "web": []
+    },
+    {
+      "name": "Office 内的 Copilot",
+      "category": "manual",
+      "site": "https://copilot.microsoft.com/",
+      "manual": "不能根据 Office 停留时间判断。",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "windows_signers": [],
+      "sources": [
+        "https://copilot.microsoft.com/"
+      ],
+      "verified_at": "",
+      "mac": [],
+      "windows": [],
+      "web": [],
+      "cli": ""
+    },
+    {
+      "name": "QoderWork CN",
+      "category": "multi",
+      "site": "https://qoder.cn/",
+      "mac": [
+        [
+          "com.qoder.work.cn",
+          "QoderWork CN",
+          "9DFNGU9AK5"
+        ]
+      ],
+      "windows": [
+        "QoderWork CN"
+      ],
+      "windows_signers": [
+        "Alibaba Cloud Computing Co., Ltd."
+      ],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "verified",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://static.qoder.com.cn/qoder-work-cn/releases/latest/QoderWorkCN-arm64.dmg",
+        "https://static.qoder.com.cn/qoder-work-cn/releases/latest/QoderWorkCN-Setup-User-x64.exe"
+      ],
+      "verified_at": "2026-12-24"
+    },
+    {
+      "name": "DeepSeek Harness",
+      "category": "multi",
+      "site": "https://www.deepseek.com/en/harness/",
+      "mac": [
+        [
+          "com.deepseek.dsh",
+          "DeepSeek Harness",
+          "NAN929V4UM"
+        ]
+      ],
+      "windows": [
+        "DeepSeek Harness"
+      ],
+      "windows_signers": [
+        "Hangzhou DeepSeek Artificial Intelligence Co., Ltd."
+      ],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "verified",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://download.deepseek.com/desktop/dsh-latest-macos-arm64.dmg",
+        "https://download.deepseek.com/desktop/dsh-latest-windows-x64.exe",
+        "win-staged Authenticode inner verification (2026-12-24)"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "Kimi Code",
+      "category": "multi",
+      "site": "https://www.kimi.com/news/kimi-code-desktop",
+      "mac": [
+        [
+          "com.kimi.code.desktop",
+          "Kimi Code",
+          "2J9472RW75"
+        ]
+      ],
+      "windows": [
+        "Kimi Code"
+      ],
+      "windows_signers": [
+        "NOVASCENT PRIVATE LIMITED"
+      ],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "verified",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://code.kimi.com/kimi-code/desktop/download/KimiCode-mac-arm64.dmg",
+        "win-staged Authenticode inner verification (2026-12-24)"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "WorkBuddy",
+      "category": "multi",
+      "site": "https://www.workbuddy.cn/",
+      "mac": [
+        [
+          "com.tencent.workbuddy.mac",
+          "Electron",
+          "FN2V63AD2J"
+        ],
+        [
+          "com.workbuddy.workbuddy-ai",
+          "Electron",
+          "FN2V63AD2J"
+        ]
+      ],
+      "windows": [
+        "WorkBuddy"
+      ],
+      "windows_signers": [
+        "Tencent Technology (Shenzhen) Company Limited"
+      ],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "verified",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "codesign local /Applications/WorkBuddy.app and user read-only package metadata (2026-12-24)",
+        "https://www.workbuddy.cn/",
+        "https://codebuddy-1328495429.cos.accelerate.myqcloud.com/workbuddy/saas/darwin-arm64/WorkBuddy-darwin-arm64-5.13.4.47406245-82cc282b.dmg",
+        "https://download.codebuddy.cn/workbuddy/saas/darwin-arm64/WorkBuddy-darwin-arm64-5.13.2.46730741-396a5079.dmg",
+        "VM local Authenticode verification of official installer (workbuddy-cn, 2026-12-25)"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "Codex CLI",
+      "category": "manual",
+      "site": "https://openai.com/codex/",
+      "mac": [],
+      "windows": [],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://openai.com/codex/"
+      ],
+      "verified_at": "2026-12-24",
+      "windows_signers": []
+    },
+    {
+      "name": "Qwen Code",
+      "category": "manual",
+      "site": "https://github.com/QwenLM/qwen-code",
+      "mac": [],
+      "windows": [],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://github.com/QwenLM/qwen-code"
+      ],
+      "verified_at": "2026-12-24",
+      "windows_signers": []
+    },
+    {
+      "name": "OpenCode",
+      "category": "manual",
+      "site": "https://opencode.ai/product",
+      "mac": [],
+      "windows": [],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://opencode.ai/product"
+      ],
+      "verified_at": "2026-12-24",
+      "windows_signers": []
+    },
+    {
+      "name": "Cherry Studio",
+      "category": "multi",
+      "site": "https://www.cherry-ai.com/",
+      "mac": [
+        [
+          "com.kangfenmao.CherryStudio",
+          "Cherry Studio",
+          "87242QY66T"
+        ]
+      ],
+      "windows": [
+        "Cherry Studio"
+      ],
+      "windows_signers": [
+        "上海千彗科技有限公司"
+      ],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "verified",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://github.com/CherryHQ/cherry-studio/releases",
+        "win inner Authenticode verification (2026-12-24)"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "KimiCU",
+      "category": "multi",
+      "site": "https://www.kimi.com/",
+      "mac": [
+        [
+          "ai.kimi.cu",
+          "kimi-cu",
+          "2J9472RW75"
+        ]
+      ],
+      "windows": [],
+      "windows_signers": [],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "verified",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "codesign local /Applications/KimiCU.app strict verification (2026-12-24)"
+      ],
+      "verified_at": "2026-12-24"
+    },
+    {
+      "name": "Gemini CLI",
+      "category": "manual",
+      "site": "https://github.com/google-gemini/gemini-cli",
+      "mac": [],
+      "windows": [],
+      "windows_signers": [],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://github.com/google-gemini/gemini-cli"
+      ],
+      "verified_at": "2026-12-24"
+    },
+    {
+      "name": "Aider",
+      "category": "manual",
+      "site": "https://aider.chat/",
+      "mac": [],
+      "windows": [],
+      "windows_signers": [],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://aider.chat/"
+      ],
+      "verified_at": "2026-12-24"
+    },
+    {
+      "name": "Chatbox",
+      "category": "multi",
+      "site": "https://chatboxai.app/",
+      "mac": [
+        [
+          "xyz.chatboxapp.app",
+          "Chatbox",
+          "YJ5GSB3AMW"
+        ]
+      ],
+      "windows": [
+        "Chatbox"
+      ],
+      "windows_signers": [
+        "Mediocre, LLC"
+      ],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "verified",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://chatboxai.app/",
+        "https://download.chatboxai.app/releases/Chatbox-1.25.1-arm64.dmg",
+        "win inner Authenticode verification (2026-12-24)"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "AnythingLLM",
+      "category": "multi",
+      "site": "https://anythingllm.com/",
+      "mac": [],
+      "windows": [
+        "AnythingLLM"
+      ],
+      "windows_signers": [],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unverified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://anythingllm.com/"
+      ],
+      "verified_at": "2026-12-24"
+    },
+    {
+      "name": "LobeChat",
+      "category": "multi",
+      "site": "https://lobehub.com/",
+      "mac": [],
+      "windows": [
+        "LobeChat"
+      ],
+      "windows_signers": [],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unverified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://lobehub.com/"
+      ],
+      "verified_at": "2026-12-24"
+    },
+    {
+      "name": "LM Studio",
+      "category": "multi",
+      "site": "https://lmstudio.ai/",
+      "mac": [],
+      "windows": [
+        "LM Studio"
+      ],
+      "windows_signers": [],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unverified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://lmstudio.ai/"
+      ],
+      "verified_at": "2026-12-24"
+    },
+    {
+      "name": "CodeBuddy",
+      "category": "multi",
+      "site": "https://www.codebuddy.ai/ide/",
+      "mac": [
+        [
+          "com.tencent.codebuddy",
+          "Electron",
+          "FN2V63AD2J"
+        ]
+      ],
+      "windows": [
+        "CodeBuddy"
+      ],
+      "windows_signers": [],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "verified",
+        "windows": "unverified",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://www.codebuddy.ai/ide/",
+        "https://codebuddy-1328495429.cos.accelerate.myqcloud.com/aiide/darwin-arm64/CodeBuddy-darwin-arm64-4.12.2.41207131-425ab70e.zip"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "CodeBuddy CN",
+      "category": "multi",
+      "site": "https://copilot.tencent.com/ide/",
+      "mac": [
+        [
+          "com.tencent.codebuddycn",
+          "Electron",
+          "FN2V63AD2J"
+        ]
+      ],
+      "windows": [
+        "CodeBuddy CN"
+      ],
+      "windows_signers": [
+        "Tencent Technology (Shenzhen) Company Limited"
+      ],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "verified",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://copilot.tencent.com/ide/",
+        "https://acc-1258344699.cos.accelerate.myqcloud.com/aiide/darwin-arm64/CodeBuddy-darwin-arm64-5.0.0.45707234-80058dbc-cn.zip",
+        "inner EXE extracted and verified via VM WinVerifyTrust/Authenticode (codebuddy-cn, 2026-12-25)"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "Qoder",
+      "category": "multi",
+      "site": "https://qoder.com/",
+      "mac": [
+        [
+          "com.qoder.app",
+          "Qoder",
+          "B6U242QL73"
+        ]
+      ],
+      "windows": [
+        "Qoder"
+      ],
+      "windows_signers": [
+        "BRIGHT ZENITH PRIVATE LIMITED"
+      ],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "verified",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://qoder.com/",
+        "https://docs.qoder.com/cli/overview",
+        "https://download.qoder.com/qoder-app/releases/0.6.12/Qoder-mac-arm64.zip",
+        "win-staged Authenticode inner verification (2026-12-24)",
+        "inner EXE extracted and verified via VM WinVerifyTrust/Authenticode (qoder-ide, 2026-12-25)"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "Qoder IDE",
+      "category": "multi",
+      "site": "https://qoder.com/",
+      "mac": [],
+      "windows": [
+        "Qoder IDE"
+      ],
+      "windows_signers": [
+        "BRIGHT ZENITH PRIVATE LIMITED"
+      ],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "unsupported",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://qoder.com/",
+        "inner EXE extracted and verified via VM WinVerifyTrust/Authenticode (qoder-ide, 2026-12-25)"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "Qoder CN",
+      "category": "multi",
+      "site": "https://qoder.cn/",
+      "mac": [
+        [
+          "com.qodercn.app",
+          "Qoder CN",
+          "9DFNGU9AK5"
+        ]
+      ],
+      "windows": [
+        "Qoder CN"
+      ],
+      "windows_signers": [
+        "Alibaba Cloud Computing Co., Ltd."
+      ],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "verified",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://qoder.cn/",
+        "https://static.qoder.com.cn/qoder-app/releases/0.6.12/Qoder-CN-mac-arm64.zip",
+        "win inner Authenticode verification (2026-12-24)"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "Qoder CN IDE",
+      "category": "multi",
+      "site": "https://qoder.cn/",
+      "mac": [],
+      "windows": [
+        "Qoder CN IDE"
+      ],
+      "windows_signers": [
+        "Alibaba Cloud Computing Co., Ltd."
+      ],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "unsupported",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://qoder.cn/",
+        "inner EXE extracted and verified via VM WinVerifyTrust/Authenticode (qoder-ide-cn, 2026-12-25)"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "QoderWork",
+      "category": "multi",
+      "site": "https://qoder.com/qoderwork",
+      "mac": [],
+      "windows": [
+        "QoderWork"
+      ],
+      "windows_signers": [
+        "BRIGHT ZENITH PRIVATE LIMITED"
+      ],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "unsupported",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://qoder.com/qoderwork",
+        "https://download.qoder.com.cn/qoder-work/releases/latest/QoderWork-Setup-User-x64.exe",
+        "win inner Authenticode verification (2026-12-24)"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "MiniMax Code",
+      "category": "multi",
+      "site": "https://code.minimax.io/about",
+      "mac": [],
+      "windows": [
+        "MiniMax Code"
+      ],
+      "windows_signers": [
+        "上海稀宇科技有限公司"
+      ],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "unsupported",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://code.minimax.io/about",
+        "win inner Authenticode verification (2026-12-24)"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "MiniMax Hub",
+      "category": "multi",
+      "site": "https://www.minimax.io/",
+      "mac": [],
+      "windows": [
+        "MiniMax Hub"
+      ],
+      "windows_signers": [
+        "NANONOBLE PTE. LTD."
+      ],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "unsupported",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://www.minimax.io/",
+        "https://hub.minimax.io/",
+        "win inner Authenticode verification (2026-12-24)"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "Grok Bot",
+      "category": "multi",
+      "site": "https://x.ai/bot",
+      "mac": [],
+      "windows": [
+        "Grok Bot"
+      ],
+      "windows_signers": [
+        "Anysphere, Inc."
+      ],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "unsupported",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://x.ai/bot",
+        "https://grok.com/product/download",
+        "winget:xAI.GrokBot"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "ZCode",
+      "category": "multi",
+      "site": "https://zcode.z.ai/en/",
+      "mac": [
+        [
+          "dev.zcode.app",
+          "ZCode",
+          "8A5X4JJ39T"
+        ]
+      ],
+      "windows": [
+        "ZCode"
+      ],
+      "windows_signers": [
+        "北京智谱华章科技股份有限公司"
+      ],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "verified",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://zcode.z.ai/en/",
+        "https://github.com/zai-org/zcode",
+        "https://cdn-zcode.z.ai/zcode/electron/releases/4.2.1/macos-arm64/ZCode-4.2.1-mac-arm64.dmg",
+        "VM local Authenticode verification of official installer (zcode, 2026-12-25)"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "Zed",
+      "category": "multi",
+      "site": "https://zed.dev/",
+      "mac": [
+        [
+          "dev.zed.Zed",
+          "zed",
+          "MQ55VZLNZQ"
+        ]
+      ],
+      "windows": [
+        "Zed"
+      ],
+      "windows_signers": [],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "verified",
+        "windows": "unverified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://zed.dev/",
+        "https://github.com/zed-industries/zed/releases",
+        "https://github.com/zed-industries/zed/releases/download/v1.33.0/Zed-aarch64.dmg"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "T3 Code",
+      "category": "multi",
+      "site": "https://t3.codes/",
+      "mac": [
+        [
+          "com.t3tools.t3code",
+          "T3 Code (Beta)",
+          "ARK85ZXQ4Z"
+        ]
+      ],
+      "windows": [
+        "T3 Code"
+      ],
+      "windows_signers": [],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "verified",
+        "windows": "unverified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://t3.codes/",
+        "https://github.com/pingdotgg/t3code",
+        "https://github.com/pingdotgg/t3code/releases/download/v0.1.17/T3-Code-0.1.17-arm64.dmg"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "DuMate",
+      "category": "multi",
+      "site": "https://dumate.baidu.com/",
+      "mac": [],
+      "windows": [
+        "DuMate"
+      ],
+      "windows_signers": [
+        "Beijing Baidu Netcom Science and Technology Co., Ltd."
+      ],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "unsupported",
+        "windows": "verified",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://dumate.baidu.com/",
+        "https://dumate-app-public.cdn.bcebos.com/release-info/artifacts-update/DuMate-Setup-1.0.104-x64.exe",
+        "VM local Authenticode verification of official installer (dumate, 2026-12-25)"
+      ],
+      "verified_at": "2026-12-25"
+    },
+    {
+      "name": "OpenClaw",
+      "category": "multi",
+      "site": "https://openclaw.ai/",
+      "mac": [],
+      "windows": [
+        "OpenClawCompanion"
+      ],
+      "windows_signers": [],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unverified",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://openclaw.ai/",
+        "https://github.com/openclaw/openclaw-windows-node"
+      ],
+      "verified_at": ""
+    },
+    {
+      "name": "Devin",
+      "category": "multi",
+      "site": "https://devin.ai/",
+      "mac": [],
+      "windows": [],
+      "windows_signers": [],
+      "web": [
+        "app.devin.ai"
+      ],
+      "cli": "",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "verified",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://devin.ai/",
+        "https://app.devin.ai/"
+      ],
+      "verified_at": ""
+    },
+    {
+      "name": "Orca",
+      "category": "multi",
+      "site": "https://orca.dev/",
+      "mac": [],
+      "windows": [],
+      "windows_signers": [],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://orca.dev/docs"
+      ],
+      "verified_at": ""
+    },
+    {
+      "name": "Hermes Agent",
+      "category": "multi",
+      "site": "https://hermes-agent.nousresearch.com/",
+      "mac": [],
+      "windows": [],
+      "windows_signers": [],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://hermes-agent.nousresearch.com/",
+        "https://hermes-agent.nousresearch.com/docs"
+      ],
+      "verified_at": ""
+    },
+    {
+      "name": "Bionic",
+      "category": "multi",
+      "site": "https://lmstudio.ai/bionic",
+      "mac": [],
+      "windows": [],
+      "windows_signers": [],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://lmstudio.ai/bionic",
+        "https://bionic-installers.lmstudio.ai/darwin/arm64/1.2.9-2/Bionic-1.2.9-2-arm64.dmg"
+      ],
+      "verified_at": ""
+    },
+    {
+      "name": "Jan",
+      "category": "multi",
+      "site": "https://jan.ai/",
+      "mac": [],
+      "windows": [],
+      "windows_signers": [],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://jan.ai/",
+        "https://docs.jan.ai/desktop",
+        "https://formulae.brew.sh/cask/jan"
+      ],
+      "verified_at": ""
+    },
+    {
+      "name": "Ollama",
+      "category": "multi",
+      "site": "https://ollama.com/",
+      "mac": [],
+      "windows": [],
+      "windows_signers": [],
+      "web": [],
+      "cli": "",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unsupported"
+      },
+      "sources": [
+        "https://ollama.com/",
+        "https://docs.ollama.com/quickstart",
+        "https://formulae.brew.sh/cask/ollama-app"
+      ],
+      "verified_at": ""
+    },
+    {
+      "name": "Pi",
+      "category": "manual",
+      "site": "https://pi.dev/",
+      "mac": [],
+      "windows": [],
+      "windows_signers": [],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://pi.dev/",
+        "https://github.com/earendil-works/pi"
+      ],
+      "verified_at": "2026-12-25",
+      "manual": "Pi 终端编码智能体，与 node 等通用运行时混同，由用户主动补记。"
+    },
+    {
+      "name": "Oh My Pi",
+      "category": "manual",
+      "site": "https://omp.sh/",
+      "mac": [],
+      "windows": [],
+      "windows_signers": [],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://omp.sh/",
+        "https://github.com/can1357/oh-my-pi"
+      ],
+      "verified_at": "2026-12-25",
+      "manual": "Oh My Pi 终端编码智能体，与通用运行时混同，由用户主动补记。"
+    },
+    {
+      "name": "Crush",
+      "category": "manual",
+      "site": "https://github.com/charmbracelet/crush",
+      "mac": [],
+      "windows": [],
+      "windows_signers": [],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://github.com/charmbracelet/crush"
+      ],
+      "verified_at": "2026-12-25",
+      "manual": "Charm 出品的终端 AI 编码智能体。"
+    },
+    {
+      "name": "Kimi CLI",
+      "category": "manual",
+      "site": "https://github.com/MoonshotAI/kimi-cli",
+      "mac": [],
+      "windows": [],
+      "windows_signers": [],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://github.com/MoonshotAI/kimi-cli"
+      ],
+      "verified_at": "2026-12-25",
+      "manual": "Kimi 官方命令行智能体。"
+    },
+    {
+      "name": "Qoder CLI",
+      "category": "manual",
+      "site": "https://qoder.com/",
+      "mac": [],
+      "windows": [],
+      "windows_signers": [],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://qoder.com/",
+        "https://docs.qoder.com/cli/overview"
+      ],
+      "verified_at": "2026-12-25",
+      "manual": "Qoder 官方命令行工具，与通用终端运行时混同。"
+    },
+    {
+      "name": "Grok Build CLI",
+      "category": "manual",
+      "site": "https://grok.com/",
+      "mac": [],
+      "windows": [],
+      "windows_signers": [],
+      "web": [],
+      "cli": "unconfirmable",
+      "support": {
+        "mac": "unsupported",
+        "windows": "unsupported",
+        "web": "unsupported",
+        "cli": "unconfirmable"
+      },
+      "sources": [
+        "https://grok.com/",
+        "https://grok.com/news/cursor-is-now-grok-build",
+        "https://cursor.com/"
+      ],
+      "verified_at": "2026-12-25",
+      "manual": "原 Grok Build TUI / Cursor CLI 终端编码工具。"
+    }
   ]
 }

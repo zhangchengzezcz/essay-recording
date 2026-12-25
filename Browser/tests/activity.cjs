@@ -30,7 +30,10 @@ for (const [url,answer] of [
   ["http://chat.deepseek.com",""],["https://chatgpt.com.evil.invalid/codex",""],
   ["https://chatgpt.com@evil.invalid",""], ["https://claude.ai:1234",""],
   ["https://chatgpt.com/%70ricing",""],["https://chatgpt.com/codex/docs",""],
-  ["file:///chatgpt.com",""],["https://agent.minimax.io/agent","MiniMax"]
+  ["file:///chatgpt.com",""],["https://agent.minimax.io/agent","MiniMax"],
+  ["https://www.doubao.com/work/tasks/1","豆包"],["https://www.doubao.com/work/docs",""],
+  ["https://www.doubao.com/working",""],["https://app.devin.ai/workspaces/1","Devin"],
+  ["https://app.devin.ai/login",""],["https://app.devin.ai.evil.invalid/",""]
 ]) assert.equal(identify(url,catalog),answer,url);
 
 (async function() {
